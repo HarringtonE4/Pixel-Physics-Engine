@@ -176,6 +176,8 @@ function makeField() {
       if (head >= tail) { busy = false; const t = live; live = work; work = t; }
     },
     steps(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= N || cz >= N ? FAR : live.dist[cx + cz * N]; },
+    // The floor height the way passes at here.
+    high(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= N || cz >= N || live.dist[cx + cz * N] === FAR ? null : live.high[cx + cz * N]; },
     // The direction to walk from here, or null if no way is known.
     way(x, z) {
       let cx = Math.floor(x / G), cz = Math.floor(z / G);

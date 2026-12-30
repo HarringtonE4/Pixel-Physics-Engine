@@ -11,7 +11,7 @@ const TYPES = {
   lancer: { name: 'Lancer', hp: 70, shield: 45, armor: 1, speed: 17, half: 1.5, tall: 10.6, step: 3, jump: 42, pace: .55, blob: 2.3, gore: GORE, bits: 22, eye: 9.5, col: [.1, .4, .45], head: 1.8 },
   raider: { name: 'Raider', hp: 55, shield: 40, armor: 1, speed: 19, half: 1.5, tall: 9, step: 3, jump: 42, pace: .6, blob: 2.2, gore: GORE, bits: 20, eye: 8, col: [.4, .05, .05], head: 1.8 },
   spitter: { name: 'Spitter', hp: 600, shield: 0, armor: .35, speed: 9, half: 4.4, tall: 17, step: 4, jump: 0, pace: .22, blob: 6.5, gore: METAL, bits: 70, eye: 11, col: [.3, .4, .15], big: true },
-  drone: { name: 'Wasp', hp: 28, shield: 22, armor: 1, speed: 28, half: 1.9, tall: 2.2, step: 0, jump: 0, pace: 0, blob: 1.6, gore: DARK, bits: 10, eye: 1, col: [.3, .3, .35], fly: true },
+  drone: { name: 'Wasp', hp: 28, shield: 22, armor: 1, speed: 28, half: 1.9, tall: 2.2, step: 3, jump: 34, pace: 0, blob: 1.6, gore: DARK, bits: 10, eye: 1, col: [.3, .3, .35], fly: true },
   brute: { name: 'Brute', hp: 650, shield: 0, armor: .5, speed: 15, half: 3.6, tall: 13, step: 4, jump: 0, pace: .3, blob: 5.2, gore: GORE, bits: 80, eye: 11, col: [.45, .2, .12], big: true, head: 1.5 }
 };
 const RANGE = { pyro: 24, cryo: 48, grenadier: 56, slinger: 64 };
@@ -29,7 +29,7 @@ function spawn(type, kind, x, z) {
     type, kind: kind || type, model: type === 'raider' ? kind : type, T, name: NAMES[kind] || T.name, x, y, z, vx: 0, vy: 0, vz: 0, half: T.half, tall: T.tall, step: T.step, jump: T.jump, ground: false, wet: 0,
     yaw: Math.atan2(G.player.x - x, G.player.z - z), walk: rand(6), swing: 0, aim: 0, act: 0, kick: 0, ram: 0, t: rand(10), seed: rand(6),
     hp: T.hp, top: T.hp, shield: T.shield, topShield: T.shield, calm: 0, flash: 0, flashC: WHITE, shown: 0, lit: 1,
-    state: 'move', wait: rand(1, 2.5), clock: 0, stuck: 0, jam: 0, detour: 0, roam: 0, lost: 0, hop: false, stun: 0, look: rand(.3), sees: false, far: 999, side: pick([-1, 1]), px: 0, pz: 0,
+    state: 'move', wait: rand(1, 2.5), clock: 0, stuck: 0, jam: 0, detour: 0, roam: 0, lost: 0, blind: 0, ry: 0, dark: 0, close: 0, hop: false, stun: 0, look: rand(.3), sees: false, far: 999, side: pick([-1, 1]), px: 0, pz: 0,
     bite: 0, leap: 0, burst: 0, tick: 0, wait2: 0, run: 0, runIn: rand(6, 14), job: type === 'skitter' && Math.random() < .3 ? 'core' : 'hunt', orbit: rand(6.3), born: G.time,
     mats: new Float32Array(16 * 12)
   };
@@ -117,7 +117,7 @@ const BRAINS = {
   lancer(e, dt, P, dx, dz, far) {
     if (e.state === 'move') {
       skirmish(e, dt, P, dx, dz, far, 58);
-      if (e.sees && far < 100 && e.wait < 0 && !P.dead) { e.state = 'charge'; e.clock = .9; e.act = 1; Sound.charge(far); }
+      if (e.sees && far < 100 && e.wait < 0 && !P.dead && G.time > (G.beamAt || 0)) { e.state = 'charge'; e.clock = .9; e.act = 1; Sound.charge(far); G.beamAt = G.time + 1.6; }   // two never open up in the same breath
       return;
     }
     stand(e, dt);
@@ -131,7 +131,7 @@ const BRAINS = {
       const k = Math.min(1, dt * 2.1), d = e.bd = unit([e.bd[0] + (want[0] - e.bd[0]) * k, e.bd[1] + (want[1] - e.bd[1]) * k, e.bd[2] + (want[2] - e.bd[2]) * k]);
       const hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .15);
       let t = hit ? hit.t : 230;
-      if (tp >= 0 && tp < t) { t = tp; G.hurt(30 * dt, e, 'beam'); }
+      if (tp >= 0 && tp < t) { t = tp; G.hurt(24 * dt, e, 'beam'); }
       else if (hit && (e.tick -= dt) < 0) { e.tick = .07; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); }
       const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
       Fx.beam(m, end, PINK, .3, 2.5); Fx.beam(m, end, WHITE, .1, 3);
@@ -217,7 +217,11 @@ const BRAINS = {
     e.orbit += dt * .45 * e.side;
     if ((e.runIn -= dt) < 0 && !e.run && !P.dead) { e.run = 5; e.runIn = rand(9, 15); }
     const ground = World.floorAt(e.x, e.z, Math.min(60, Math.floor(e.y) + 2), 2);
-    const want = [P.x + Math.cos(e.orbit) * 38, clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, 57), P.z + Math.sin(e.orbit) * 38];
+    // It circles high and wide. A player it has lost sight of (under a roof, say) it comes looking for along the ground, by the way the walkers take.
+    e.dark = e.sees ? 0 : e.dark + dt; e.close -= dt;
+    const hunting = e.dark > 4 && !P.dead, wide = e.close > 0 ? 9 : 38;
+    const want = [P.x + Math.cos(e.orbit) * wide, e.close > 0 ? P.y + 5 : clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, 57), P.z + Math.sin(e.orbit) * wide];
+    if (hunting) { go(e, dt, P.x, P.z, e.T.speed * .9); e.close = 7; e.run = 0; e.aim = 0; return; }       // it drops and skims the ground, as a walker would go
     if (e.run > 0) {                                    // now and then one flies straight over and lets a bomb go
       e.run -= dt; want[0] = P.x + P.vx * .5; want[2] = P.z + P.vz * .5; want[1] = Math.min(57, want[1] + 3);
       if (far < 7 && e.y > P.y + 9) {
@@ -226,15 +230,18 @@ const BRAINS = {
         G.marks.push({ p: [e.x + e.vx * .25, P.y, e.z + e.vz * .25], r: 4, c: [1, .2, .1], t: .9 }); Sound.zap(far);
       }
     }
+    // Caught in a pocket (under a wing, inside the cargo bay): it tries another way out for a moment.
+    if (e.jam > .8) { e.jam = 0; e.roam = 1.5; const a = rand(6.283); e.rx = e.x + Math.cos(a) * 40; e.rz = e.z + Math.sin(a) * 40; e.ry = e.y + rand(-10, 6); }
+    if (e.roam > 0) { e.roam -= dt; want[0] = e.rx; want[1] = e.ry; want[2] = e.rz; }
     let v = [want[0] - e.x, want[1] - e.y, want[2] - e.z];
     const l = Math.hypot(...v) || 1, s = Math.min(e.T.speed, l * 2);
     v = v.map(q => q / l * s);
     const k = Math.min(1, dt * 2.5);
     e.vx += (v[0] - e.vx) * k; e.vy += (v[1] - e.vy) * k; e.vz += (v[2] - e.vz) * k;
     const nx = clamp(e.x + e.vx * dt, 3, 252), ny = e.y + e.vy * dt, nz = clamp(e.z + e.vz * dt, 3, 252);
-    if (!World.touches(e, nx, ny, nz)) { e.x = nx; e.y = ny; e.z = nz; }
-    else if (!World.touches(e, e.x, e.y + 22 * dt, e.z)) { e.y += 22 * dt; e.vx *= .5; e.vz *= .5; }
-    else { e.side = -e.side; e.vx = -e.vx; e.vz = -e.vz; }
+    if (!World.touches(e, nx, ny, nz)) { e.x = nx; e.y = ny; e.z = nz; e.jam = Math.max(0, e.jam - dt * .5); }
+    else if (e.roam <= 0 && e.close <= 0 && !World.touches(e, e.x, e.y + 22 * dt, e.z)) { e.y += 22 * dt; e.vx *= .5; e.vz *= .5; e.jam += dt * .3; }
+    else { e.side = -e.side; e.vx = -e.vx; e.vz = -e.vz; e.jam += dt * (e.roam > 0 ? 4 : 1); }
     e.swing = clamp(Math.hypot(e.vx, e.vz) / e.T.speed, 0, 1);
     e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 6); e.aim = Math.atan2(P.y + P.tall * .6 - e.y, far);
     if (e.burst > 0) {
@@ -244,7 +251,7 @@ const BRAINS = {
       const d = unit([to[0] + P.vx * lead * .5 - m[0] + rand(-1.6, 1.6), to[1] - m[1] + rand(-1.2, 1.2), to[2] + P.vz * lead * .5 - m[2] + rand(-1.6, 1.6)]);
       G.shots.push({ kind: 'zap', foe: true, x: m[0], y: m[1], z: m[2], vx: d[0] * 120, vy: d[1] * 120, vz: d[2] * 120, g: 0, life: 2, dmg: 5, r: .2, from: e });
       Sound.zap(far);
-    } else if (e.sees && e.wait < 0 && far < 80 && !P.dead) { e.burst = 3; e.tick = 0; e.wait = rand(2.4, 3.6); }
+    } else if (e.sees && e.wait < 0 && far < 80 && !P.dead && G.time > (G.zapAt || 0)) { e.burst = 3; e.tick = 0; e.wait = rand(2.6, 3.8); G.zapAt = G.time + 1; }   // they take turns
   },
 
   // Walks through whatever is in its way. When it has a clear line it lowers its head and runs, and nothing stops that but the ship's hull.
@@ -421,9 +428,11 @@ function update(dt) {
     BRAINS[e.type](e, dt, P, dx, dz, far);
     // One that has been caught on something for a long time, out of sight, starts again from the nearest way in.
     e.lost = e.jam > 1 ? e.lost + dt : Math.max(0, e.lost - dt);
-    if (e.lost > 12 && !e.sees && far > 45) {
+    // So does the last of a wave that has not laid eyes on the player for a long time, so that a wave can always end.
+    e.blind = e.sees || G.left > 0 || (e.job === 'core' && !e.T.fly) ? 0 : e.blind + dt;
+    if ((e.lost > 12 && !e.sees && far > 45) || (e.blind > (e.T.fly ? 25 : 30) && far > 22)) {
       const g = LEVEL.spawns.slice().sort((a, b) => Math.hypot(a[0] - e.x, a[1] - e.z) - Math.hypot(b[0] - e.x, b[1] - e.z))[0];
-      e.x = clamp(g[0] + rand(-5, 5), 6, 249); e.z = clamp(g[1] + rand(-5, 5), 6, 249); e.y = World.floorAt(e.x, e.z, 60, e.tall); e.lost = e.jam = 0; e.job = 'hunt';
+      e.x = clamp(g[0] + rand(-5, 5), 6, 249); e.z = clamp(g[1] + rand(-5, 5), 6, 249); e.y = World.floorAt(e.x, e.z, 60, e.tall) + (e.T.fly ? 16 : 0); e.lost = e.jam = e.blind = 0; e.job = 'hunt';
     }
     // Nobody stands inside anybody: small ones are kept off the player, big ones push the player aside.
     const room = (e.half + P.half) * .9, ax = e.x - P.x, az = e.z - P.z, af = Math.hypot(ax, az);

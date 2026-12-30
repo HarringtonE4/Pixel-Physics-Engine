@@ -163,7 +163,21 @@ void main(){
   outC=vec4(tone(vG>.5?col:haze(col,rd,length(vP-eye))),1);
 }`;
 
+// The plain way to colour a model, for a graphics card that shows nothing with the code above: no shadows, haze or lamps on it.
+const MESH_PLAIN = `#version 300 es
+precision highp float;
+uniform vec4 flash;uniform float fade;
+in vec3 vP,vN,vC;in float vG;out vec4 outC;
+void main(){
+  vec3 n=normalize(vN),c=vC*(vG>.5?1.6:.5+.12*n.y+.85*max(dot(n,normalize(vec3(.42,.7,.58))),0.));
+  c=mix(c,flash.rgb,flash.a);
+  if(fade<1.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.)>=fade*4.)discard;
+  outC=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1);
+}`;
+
 let gl, world, mesh, U = {}, M = {}, blank, boxVao, boxBuf, error = '';
+// How models are drawn: 0 the full way, 1 plain colours, 2 plain colours in front of everything, 3 nothing worked.
+let plain = 0, query = null, asked = false, counting = false, empty = 0, seen = 0, sure = false, trouble = '';
 const models = new Map();
 
 function program(vs, fs, attribs) {
@@ -186,7 +200,7 @@ function setup(canvas, palette) {
   if (!gl) { error = 'This page needs WebGL 2, which this browser does not offer.'; return false; }
   try {
     world = program(VERT, FRAG); U = locs(world);
-    mesh = program(MESH_VERT, MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh);
+    mesh = program(MESH_VERT, plain ? MESH_PLAIN : MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh); query = null; asked = false;
   } catch (e) { error = 'The graphics card refused the drawing code: ' + String(e.message).split('\n')[0].slice(0, 200); console.error(e); return false; }
   blank = gl.createVertexArray();
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -252,18 +266,51 @@ function begin(v, w, h, time, shadows, blobs, lamps) {
   gl.uniform4fv(U['lamp[0]'], lp); gl.uniform3fv(U['lampCol[0]'], lc); gl.uniform1i(U.lamps, nl);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.useProgram(mesh); gl.depthFunc(gl.LESS);
+  if (plain > 1) gl.clear(gl.DEPTH_BUFFER_BIT);
+  lit = [lp, lc, nl]; frame();
+}
+// What the model drawing code needs to know about this picture.
+let lit = null;
+function frame() {
+  const v = view;
   gl.uniform3fv(M.eye, v.eye); gl.uniformMatrix3fv(M.cam, false, [...v.r, ...v.u, ...v.f]);
-  gl.uniform2f(M.res, w, h); gl.uniform1f(M.focal, v.focal);
-  gl.uniform4fv(M['lamp[0]'], lp); gl.uniform3fv(M['lampCol[0]'], lc); gl.uniform1i(M.lamps, nl);
+  gl.uniform2f(M.res, size[0], size[1]); gl.uniform1f(M.focal, v.focal);
+  if (plain) return;
+  gl.uniform1i(M.info, 1);
+  gl.uniform4fv(M['lamp[0]'], lit[0]); gl.uniform3fv(M['lampCol[0]'], lit[1]); gl.uniform1i(M.lamps, lit[2]);
 }
 // A model with one matrix per part. flash: [r, g, b, amount] laid over its colours. lit: 0 in shade to 1 in the sun. fade: 1 = whole.
-function draw(name, mats, flash, lit = 1, fade = 1) {
+// watch: this one is known to be in plain view, so the card can be asked whether any of it reached the screen.
+function draw(name, mats, flash, lit = 1, fade = 1, watch = false) {
   const m = models.get(name);
   if (!m) return;
   gl.bindVertexArray(m.vao);
   gl.uniformMatrix4fv(M['part[0]'], false, mats);
   gl.uniform4fv(M.flash, flash || [0, 0, 0, 0]); gl.uniform1f(M.lit, lit); gl.uniform1f(M.fade, fade);
+  counting = watch && check();
+  if (counting) gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
   gl.drawArrays(gl.TRIANGLES, 0, m.count);
+  if (counting) { gl.endQuery(gl.ANY_SAMPLES_PASSED); counting = false; }
+}
+// If nothing of the watched model reaches the screen many times in a row, the drawing code is at fault on this card: try a plainer way.
+function check() {
+  if (sure || plain > 2) return false;
+  if (asked) {
+    if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) return false;
+    asked = false;
+    if (gl.getQueryParameter(query, gl.QUERY_RESULT)) { empty = 0; sure = ++seen >= 3; }
+    else if (++empty >= 12) { empty = 0; plainer(); return false; }
+  }
+  query = query || gl.createQuery();
+  return asked = true;
+}
+// One step plainer: first plain colours, then plain colours drawn in front of everything.
+function plainer() {
+  plain++;
+  const x = gl.getExtension('WEBGL_debug_renderer_info'), card = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  if (plain === 1) { try { mesh = program(MESH_VERT, MESH_PLAIN, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh); gl.useProgram(mesh); frame(); } catch (e) { plain = 3; } }
+  trouble = (plain > 2 ? 'Characters could not be drawn on this graphics card' : 'Characters are drawn the plain way on this graphics card') + ' (' + card + ')';
+  console.warn(trouble);
 }
 // Loose boxes already in map positions: sparks, tracers, beams.
 const ident = new Float32Array(MOST_PARTS * 16); ident[0] = ident[5] = ident[10] = ident[15] = 1;
@@ -277,5 +324,5 @@ function boxes(data, count) {
 }
 function end() { gl.disable(gl.DEPTH_TEST); }
 
-return { setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

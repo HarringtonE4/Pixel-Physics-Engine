@@ -165,6 +165,7 @@ function restart(fromWave) {
   tell({ level: true, paused: false });
   G.enemies.length = G.shots.length = G.pickups.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
   G.player = newPlayer(); G.core = 1; G.coreHit = 0; G.msg = null; G.shake = 0; queue = []; G.marks.length = 0; G.tips.length = 0;
+  G.zapAt = G.beamAt = 0;
   if (!fromWave) { G.kills = 0; G.time = 0; G.wave = 0; G.phase = 'intro'; G.intro = true; G.seen.clear(); }
   else { G.wave = fromWave - 1; G.phase = 'opening'; G.intro = true; G.clock = 5; G.cmds.push({ k: 'door' }); say('Wave ' + fromWave, 'Again, from the top.', 4); }
   G.state = 'play'; show(null); lock(); Sound.start(); Sound.music(true, 0);
@@ -193,7 +194,7 @@ function camera(dt) {
   const P = G.player, sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), sp = Math.sin(P.pitch), cp = Math.cos(P.pitch);
   cam.f = [cp * sy, sp, cp * cy]; cam.r = [-cy, 0, sy]; cam.u = [-sp * sy, cp, -sp * cy];
   cam.aimK = mix(cam.aimK, P.aiming ? 1 : 0, Math.min(1, dt * 10));
-  const k = cam.aimK, head = [P.x, P.y + P.tall * .9, P.z], side = mix(2.7, 2.2, k), up = mix(1.3, .7, k), back = mix(13, 7, k);
+  const k = cam.aimK, head = [P.x, P.y + P.tall * .9, P.z], side = mix(3.7, 2.6, k), up = mix(1.9, .9, k), back = mix(14.5, 7.5, k);
   const hs = World.ray(head, cam.r, side + 1), s = hs ? Math.max(0, hs.t - 1) : side, hu = World.ray(head, [0, 1, 0], up + 1), h = hu ? Math.max(0, hu.t - 1) : up;
   const pivot = [head[0] + cam.r[0] * s, head[1] + h, head[2] + cam.r[2] * s], away = [-cam.f[0], -cam.f[1], -cam.f[2]];
   const hb = World.ray(pivot, away, back + 1.2), d = hb ? Math.max(.6, hb.t - 1.2) : back;
@@ -343,7 +344,7 @@ function use() {
 G.hurt = (amount, from, kind) => {
   const P = G.player;
   if (P.dead || G.god || G.state !== 'play' || (P.dash > 0 && kind !== 'fire' && kind !== 'acid')) return;
-  amount *= G.hard;
+  amount *= G.hard * .8;
   P.calm = 0;
   const loud = amount > 2 || G.time - P.lastHurt > .3;
   if (loud) P.lastHurt = G.time;
@@ -414,9 +415,10 @@ function playerStep(dt) {
     }
   } else { P.cool = Math.max(P.cool, 0); if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5); }
 
-  // Shields come back when nothing has hit them for a while. Health does not.
+  // Shields come back when nothing has hit them for a while. Health comes back only as far as the top of the third it is in.
   if (P.nades < 3 && (P.nadeBack = (P.nadeBack || 0) + dt) > 25) { P.nades++; P.nadeBack = 0; }
   P.calm += dt; P.pulse = Math.max(0, P.pulse - dt); P.nadeWait = Math.max(0, P.nadeWait - dt); P.chill = Math.max(0, P.chill - dt); P.crush -= dt;
+  if (P.calm > 6 && !P.dead && P.hp < 100) P.hp = Math.min(Math.ceil((P.hp - .01) / 33.4) * 33.4, 100, P.hp + dt * 5);
   if (P.calm > 3.5 && P.shield < 100) { if (P.shield <= 0) Sound.shieldUp(); P.shield = Math.min(100, Math.max(P.shield, 0) + dt * 30); }
   G.hazard = null;
   for (const up of [.5, 3, 6]) { const hz = HAZARD[World.mat(Math.floor(P.x), Math.floor(P.y + up), Math.floor(P.z))]; if (hz) G.hurt(hz[0] * dt, null, hz[1]); }
@@ -565,6 +567,11 @@ function director(dt) {
       }
     }
   } else if (G.phase === 'rest') { if ((G.clock -= dt) < 0) startWave(G.wave + 1); }
+  // The last few of a wave are pointed out, so nobody has to search the forest for them.
+  if (G.phase === 'wave' && !G.left && G.enemies.length && G.enemies.length <= 2 && !G.goal) {
+    G.lastFor = (G.lastFor || 0) + dt;
+    if (G.lastFor > 8) { const e = G.enemies.reduce((a, b) => (a.far < b.far ? a : b)); if (!e.sees || e.far > 60) G.goal = { p: [e.x, e.y + e.tall, e.z], label: 'Last ' + (G.enemies.length > 1 ? 'hostiles' : 'hostile') }; }
+  } else G.lastFor = 0;
   if (G.coreHit > 0) G.goal = { p: LEVEL.core, label: 'Reactor' };
   if (G.phase !== 'intro' && G.core < LOSE_AT) finish(false, 'core');
   // How busy the music is.
@@ -644,7 +651,7 @@ function frame(now) {
   for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob]);
   Fx.build();
   Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6));
-  if (inGame && !P.dead) Render.draw('hero', Models.mats('hero', posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 1.5) / 3, .25, 1));
+  if (inGame && !P.dead) Render.draw('hero', Models.mats('hero', posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 3) / 5, .25, 1), cam.back > 9);
   for (const e of near) Render.draw(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));
   for (const p of G.pickups) Render.draw(p.kind, Models.mats(p.kind, { x: p.x, y: p.y + .6 + Math.sin(p.t * 3) * .5, z: p.z, yaw: p.t * 1.5 }, scratch), NONE, 1);
   for (const s of G.shots) {

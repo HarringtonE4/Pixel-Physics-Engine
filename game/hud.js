@@ -125,6 +125,8 @@ function draw(dt, fps) {
   const bx = 28 * S, by = H - 30 * S;
   bar(bx, by - 34 * S, 250 * S, 11 * S, P.shield / 100, BLUE);
   bar(bx - 5.5 * S, by - 20 * S, 250 * S, 15 * S, P.hp / 100, P.hp < 35 ? RED : '#e9eef2');
+  c.fillStyle = 'rgba(8,12,18,.8)';                           // health mends only up to the next of these marks
+  for (const k of [1 / 3, 2 / 3]) { const x = bx - 5.5 * S + 250 * S * k; c.beginPath(); c.moveTo(x + 7.5 * S, by - 20 * S); c.lineTo(x + 9.5 * S, by - 20 * S); c.lineTo(x + 2 * S, by - 5 * S); c.lineTo(x, by - 5 * S); c.fill(); }
   bar(bx - 13 * S, by - 2 * S, 120 * S, 4 * S, P.fuel / 1.1, TEAL);
   label('SHIELD', bx + 262 * S, by - 25 * S, 12, BLUE); label(String(Math.ceil(P.hp)), bx + 256 * S, by - 6 * S, 20, WHITE, 'left', 700);
 
@@ -180,6 +182,7 @@ function draw(dt, fps) {
   bar(rx - 190 * S, 37 * S, 184 * S, 10 * S, rest, hot ? RED : rest < .35 ? AMBER : '#40d8ff');
   label(Math.round(rest * 100) + '%', rx - 198 * S, 47 * S, 16, hot ? RED : WHITE, 'right', 700);
   if (G.coreHit > 0) label('REACTOR UNDER ATTACK', rx, 66 * S, 14, RED, 'right', 700);
+  if (Render.trouble) label(Render.trouble, 28 * S, H - 14 * S, 11, 'rgba(255,255,255,.55)');
   if (G.debug) label(`${Math.round(fps)} fps  game ${(G.ms || 0).toFixed(1)} ms  frame ${(G.ms2 || 0).toFixed(1)} ms  sim ${(G.cost || 0).toFixed(1)} ms  ${Math.round(G.rate || 0)} ticks/s  flying ${G.flying || 0}  foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.7)');
 
   // A card on the left the first time a kind of enemy turns up.
