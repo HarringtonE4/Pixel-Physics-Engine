@@ -26,7 +26,10 @@ const LEVEL2 = {
   gallery: [100, 157, 82, 99, 18],                           // x from, to, z from, to, the height of its deck
   key: [286.5, 15, 92.5],                                    // the command key, on the cargo master's desk
   cage: [268, 304, 84, 110],
-  keyDoor: [308, 128],                                       // the door the key opens
+  keyDoor: [308, 128],
+  loft: [225, 240, 166, 173, 20],                            // the block the ballast hopper stands on: x from, to, z from, to, the height of its top
+  armoury: { x: 468, wall: 96, fuse: 112 },                  // in the lock before the Cut: its wall, and where the powder trail to the charge ends
+  wreck: [506, 522, 70, 84, 15],                             // a piece of the ship adrift in the Cut: x from, to, z from, to, the height of its floor                                       // the door the key opens
   gantry: [468.5, 12, 164.5],                                // the console that runs the gantry out over the Cut
   beams: [[485, 494, 96, 104, 9], [505, 512, 92, 100, 8], [524, 532, 97, 105, 8], [542, 551, 96, 104, 9]],   // what is left of the keel in the gap, to jump along: x from, to, z from, to, top
   relays: [[615.5, 14, 105.5], [660.5, 15, 116.5], [708.5, 6, 160.5]],     // in the coolant pool, on the catwalk over the reactor, in the crawlway

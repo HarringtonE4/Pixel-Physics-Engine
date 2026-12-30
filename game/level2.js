@@ -248,13 +248,21 @@ function cargo() {
   fillBox(k[0] - 4, FL, k[2] - 2, k[0] + 4, FL + 2, k[2] + 2, (x, Y) => Y === FL + 2 || x === k[0] - 4 || x === k[0] + 4 ? WOOD : 0);
   fillBox(k[0], FL + 3, k[2], k[0] + 1, FL + 4, k[2] + 1, CORE);
   watch(k[0], FL + 3, k[2], k[0] + 1, FL + 4, k[2] + 1, CORE);
-  for (const [name, x, z, more, y] of [['container', 170, 88], ['container', 170, 98], ['container', 172, 90, 0, FL + 9], ['container', 214, 86], ['container', 250, 92, 1], ['container', 170, 158], ['container', 206, 160],
-    ['container', 208, 162, 0, FL + 9], ['container', 246, 156, 1], ['container', 262, 160], ['container', 286, 150, 1],
+  for (const [name, x, z, more, y] of [['container', 170, 88], ['container', 170, 98], ['container', 172, 90, 0, FL + 9], ['container', 214, 86], ['container', 250, 92, 1], ['container', 170, 158], ['container', 196, 160],
+    ['container', 198, 162, 0, FL + 9], ['container', 246, 156, 1], ['container', 262, 160], ['container', 286, 150, 1],
     ['crate', 182, 126], ['crate', 188, 132], ['woodCrate', 216, 120], ['barrel', 222, 136], ['crate', 250, 124], ['barrier', 256, 132, 1], ['drum', 262, 118], ['woodCrate', 290, 122], ['barrel', 296, 136],
     ['barrier', 176, 116, 1], ['tank', 228, 100, OIL], ['crate', 274, 90], ['crate', 296, 100], ['woodCrate', 276, 100], ['pipe', 176, 138], ['desk', 298, 86, 1]])
     THINGS[name](x, z, more, y);
   for (const [x, z] of [[166, 110], [166, 144], [216, 128], [256, 108], [256, 146], [300, 114], [300, 142], [280, 104]]) lightPost(x, z);
+  // The ballast hopper: an open-topped glass bin of sand on a block of the frame too high to climb, with a pier either side of
+  // the ground in front of it. Break the glass front and the sand runs out between the piers into a slope that can be walked up,
+  // into the bin, where the cargo master kept what was not on the manifest.
+  const [lx0, lx1, lz0, lz1, ly] = LEVEL.loft;
+  frameBox(lx0, FL, lz0, lx1, ly - 1, lz1);
+  for (const x of [lx0 + 2, lx1 - 3]) frameBox(x, FL, lz0 - 12, x + 1, ly - 1, lz0 - 1);
+  fillBox(lx0 + 3, ly, lz0, lx1 - 3, ly + 8, lz1, (X, Y, Z) => X === lx0 + 3 || X === lx1 - 3 || Z === lz0 || Z === lz1 || Y === ly ? ((X - lx0) % 4 === 3 && Z !== lz0 ? DARK : GLASS) : SAND);
 }
+
 // A cargo pod under a crane's beam. Two hooks come down from the beam, and the pod's only hold is a red clamp on the toe of each:
 // shoot both clamps away and it comes down on whatever is underneath.
 function hungPod(x) {
@@ -308,12 +316,25 @@ function cut() {
   for (const [x0, x1, z0, z1, top] of LEVEL.beams) frameBox(x0, S2.keel, z0, x1, top - 1, z1);
   // What is left of the plating hangs over both edges.
   for (const x of [484, 552]) for (let z = S2.zc - S2.half + 2; z < S2.zc + S2.half - 2; z++) { const n = Math.floor(hash2(z, x, 71) * 4); for (let k = 1; k <= n; k++) if (Math.abs(z - 128) > 6) frame(x === 484 ? x + k : x - k, FL - 1 - (k > 2 ? 1 : 0), z); }
+  // A piece of the ship that never drifted off: part of a cabin, north of the keel stumps. The jump to it can only be made out here.
+  const [wx0, wx1, wz0, wz1, wy] = LEVEL.wreck;
+  frameBox(wx0, wy - 2, wz0, wx1, wy - 1, wz1);
+  for (let x = wx0; x <= wx1; x++) for (let z = wz0; z <= wz1; z++) { const edge = x === wx0 || z === wz0; if (edge && hash2(x, z, 77) < .8) for (let y = wy; y < wy + 3 + Math.floor(hash2(x, z, 78) * 7); y++) set(x, y, z, (x + z) % 5 === 0 ? DARK : HULL); }
+  fillBox(wx0 + 3, wy, wz0 + 3, wx0 + 8, wy + 1, wz0 + 5, (X, Y) => Y === wy + 1 ? PLASTIC : DARK);            // a bunk
+  // The ship's armoury, in the north end of the lock. The raiders got as far as setting a charge on its wall and laying a powder
+  // trail back to cover. Nobody lit it. A spark or a blast on the powder will.
+  const A = LEVEL.armoury;
+  for (let x = 460; x <= 475; x++) for (let y = FL; y < RF; y++) for (const z of [A.wall, A.wall + 1]) set(x, y, z, x % 5 === 0 || y === FL + 9 ? DARK : HULL);
+  fillBox(A.x - 1, FL + 1, A.wall + 2, A.x + 1, FL + 3, A.wall + 2, TNT);
+  for (let z = A.wall + 3; z <= A.fuse; z++) { set(A.x, FL, z, GUN); if (z % 3 === 0) set(A.x + 1, FL, z, GUN); }
+  fillBox(A.x - 1, FL, A.fuse + 1, A.x + 1, FL + 1, A.fuse + 2, (X, Y) => Y === FL + 1 ? REDP : DARK);              // the raiders' plunger box
+  for (const z of [84, 85]) fillBox(462, FL, z, 473, FL + 7, z, (X, Y) => Y % 4 === 3 ? DARK : X % 4 === 2 ? 0 : METAL);    // racks along the back wall
   // The lock on the near side: the gantry's console. The lock on the far side: stores.
   const g = LEVEL.gantry.map(Math.floor);
   fillBox(g[0] - 3, FL, g[2] + 2, g[0] + 3, FL + 4, g[2] + 4, (X, Y) => Y === FL + 4 ? CORE : Y === FL + 3 ? REDP : DARK);
-  for (const [name, x, z, more] of [['crate', 462, 90], ['crate', 468, 96], ['barrier', 464, 112, 1], ['barrier', 464, 140, 1], ['woodCrate', 462, 154], ['crate', 562, 96], ['barrier', 566, 114, 1], ['barrier', 566, 138, 1], ['drum', 570, 160], ['crate', 564, 150]])
+  for (const [name, x, z, more] of [['crate', 462, 88], ['barrier', 464, 114, 1], ['barrier', 464, 140, 1], ['woodCrate', 462, 154], ['crate', 562, 96], ['barrier', 566, 114, 1], ['barrier', 566, 138, 1], ['drum', 570, 160], ['crate', 564, 150]])
     THINGS[name](x, z, more);
-  for (const [x, z] of [[470, 86], [460, 168], [562, 86], [562, 168]]) lightPost(x, z, FL, 7);
+  for (const [x, z] of [[471, 88], [460, 168], [562, 86], [562, 168]]) lightPost(x, z, FL, 7);
 }
 function runBridge() { if (gantryStage < 0) gantryStage = 0; }
 function gantryTick() {
@@ -382,9 +403,9 @@ function fabricator(n) {
     }
     if (a < 2 || a > 8 || b < 2 || b > 8 || y > 6) return 0;
     if (a === 2 || a === 8 || b === 2 || b === 8 || y === 1) return y === 6 ? DARK : BONE;      // the crucible, with a dark rim
-    return y < 6 ? LAVA : 0;
+    return y < 5 ? LAVA : 0;
   });
-  watch(x - 2, FL + 2, z - 2, x + 2, FL + 5, z + 2, LAVA);
+  watch(x - 2, FL + 2, z - 2, x + 2, FL + 4, z + 2, LAVA);
 }
 function foundry() {
   // What is left of the crew's cabins along both sides: thin hull walls.
@@ -400,6 +421,14 @@ function foundry() {
     for (let Y = 26; Y <= 28; Y++) for (let z = 127; z <= 129; z++) set(x, Y, z, x > 746 && x < 870 && Y === 27 && z === 128 ? ACID : GLASS);
   }
   for (const [x, z] of [[788, 136], [828, 116]]) { frameBox(x, FL, z, x + 5, FL + 3, z + 5); THINGS.tank(x, z, ACID, FL + 4); }
+  // Coolant: a glass pipe of water runs in from the hull over each fabricator's vent. Shot open above the vent, it quenches the crucible.
+  for (const [x, z] of LEVEL.fabs) {
+    const z0 = z < 128 ? 82 : z - 3, z1 = z < 128 ? z + 3 : 173;
+    for (let Z = z0; Z <= z1; Z++) {
+      if (Z % 8 === 4) frameBox(x - 3, 25, Z, x + 2, 25, Z);
+      for (let Y = 26; Y <= 29; Y++) for (let X = x - 2; X <= x + 1; X++) set(X, Y, Z, (Y === 27 || Y === 28) && (X === x - 1 || X === x) && Z > z0 && Z < z1 ? WATER : (Z - z0) % 6 === 0 ? DARK : GLASS);
+    }
+  }
   for (const [name, x, z, more] of [['crate', 746, 112], ['barrier', 760, 120, 1], ['barrier', 760, 134, 1], ['crate', 780, 120], ['woodCrate', 796, 112], ['barrel', 812, 130], ['barrier', 820, 138, 1], ['crate', 836, 136],
     ['drum', 850, 122], ['barrier', 858, 118, 1], ['barrier', 858, 136, 1], ['crate', 864, 144], ['woodCrate', 864, 108], ['desk', 760, 90], ['desk', 792, 164], ['desk', 828, 90]])
     THINGS[name](x, z, more);

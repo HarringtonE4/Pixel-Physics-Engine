@@ -50,17 +50,18 @@ const POSTS = [
 const CACHES = [
   ['arc', 146, 95, IN], ['medkit', 176, 168, IN], ['ammo', 108, 160, IN], ['melter', 296, 94, IN], ['medkit', 236, 168, IN], ['ammo', 330, 168, IN], ['arc', 384, 170, IN], ['medkit', 452, 100, IN],
   ['ammo', 466, 104, IN], ['medkit', 566, 166, IN], ['arc', 588, 152, IN], ['ammo', 648, 170, IN], ['medkit', 714, 168, 9], ['melter', 744, 170, IN], ['ammo', 782, 128, IN], ['medkit', 870, 170, IN],
-  ['arc', 886, 88, IN], ['medkit', 890, 168, IN], ['ammo', 944, 128, IN]
+  ['arc', 886, 88, IN], ['medkit', 890, 168, IN], ['ammo', 944, 128, IN],
+  ['arc', 464, 90, IN], ['medkit', 471, 92, IN], ['freezer', 512, 78, IN], ['ammo', 517, 80, IN]      // the armoury, the cabin adrift
 ];
 // Checkpoints: x, z, name, the height to look down from.
 const CHECKS = [[150, 128, 'the hangar door', IN], [298, 120, 'the cargo spine', IN], [446, 128, 'the garden', IN], [468, 128, 'the airlock', IN], [588, 128, 'engineering', IN], [728, 128, 'the bow field', IN], [866, 128, 'the foundry', IN], [946, 128, 'the bridge', IN]];
-const SECRETS = [[724, 166, 7, 'The stash at the end of the crawlway', ['medkit', 'arc']], [150, 90, 6, 'The hangar master\'s booth', ['ammo']]];
+const SECRETS = [[232.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', ['bomber', 'medkit']], [467, 89, 6, 'The ship\'s armoury', ['ammo']], [514, 77, 6, 'The cabin adrift in the Cut', ['medkit']], [724, 166, 7, 'The stash at the end of the crawlway', ['medkit', 'arc']]];
 
 // What the worker last said: how much is left of each thing it watches, where the ship is losing air, how far out the gantry is.
 const seen = { left: [], vents: [], gantry: -1 };
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, ran: false, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
-  relays: 3, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, helm: false, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, boarded: false, ventTold: 0, carried: false });
+  relays: 3, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, helm: false, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false });
 const state = () => { if (!M || M.journey !== G.posts) M = fresh(); return M; };
 
 // Somebody arrives and hunts at once: put down inside the ship, not on its roof.
@@ -110,6 +111,7 @@ const mission = {
     const n = [2, 3, 4, 5].filter(d => !m.doors[d] && near(doorAt(d), 12)).sort((a, b) => Math.abs(doorAt(a)[0] - P.x) - Math.abs(doorAt(b)[0] - P.x))[0];
     if (n) return ['lock' + n, m.lockA || n !== 2 ? 'Cycle the airlock' : 'Open the airlock'];
     if (m.fabsDown && !m.helm && near(L.helm, 10)) return ['helm', 'Take the helm'];
+    if (!G.has.heavy && near([467, 0, 86], 6)) return ['heavy', 'Take the heavy rounds'];
     return null;
   },
   use(id) {
@@ -133,6 +135,9 @@ const mission = {
       m.doors[n] = true; m.doors[o] = false; if (n === 2) m.lockA = true;
       cmd({ k: 'act', what: 'field', name: 'door' + o, up: true }, { k: 'act', what: 'field', name: 'door' + n }); Sound.door();
       if (n === 3 || n === 4) tipOnce('vacuum', 'No air', 'Your suit holds about forty seconds of air. It fills again wherever there is air to breathe. Out in the Cut there is hardly any weight either: jumps carry a long way.');
+    } else if (id === 'heavy') {
+      G.has.heavy = true; Sound.pickup();
+      say('Heavy rounds', 'The machine gun now hits half again as hard, on plate and on cubes.', 5);
     } else if (id === 'helm') {
       m.helm = true; m.hold = 60; m.wave = 2; Sound.pickup(); Sound.alarm();
       say('You have the helm', 'The engines are coming up. One minute. Everything aboard knows where you are.', 6);
@@ -223,7 +228,7 @@ const mission = {
     // ---- The fabricators ----
     if (G.domeDown) L.fabs.forEach((f, n) => {
       if (!m.fabs[n]) return;
-      if (seen.left[WATCH2.fabs[n]] < .55) {
+      if (seen.left[WATCH2.fabs[n]] < .75) {
         m.fabs[n] = false;
         cmd({ k: 'boom', x: f[0], y: FL + 5, z: f[1], r: 7, who: 1 }); Fx.light([f[0], FL + 6, f[1]], 60, [2.2, 1.2, .4], 1); Sound.alarm();
         const n2 = m.fabs.filter(Boolean).length;
@@ -236,14 +241,46 @@ const mission = {
       if (G.enemies.filter(e => e.type === 'scrapper' && !e.dead).length >= 7) return;
       const z = f[1] + (f[1] < 128 ? 9 : -9), e = arrive('scrapper', f[0], z);
       Fx.light([f[0], FL + 5, z], 34, [2, 1.1, .3], .5); Fx.burst([f[0], FL + 3, z], 14, { c: [1, .7, .25], speed: 16, up: 8, life: .5, size: .25 }); Sound.thump(e.far || 60);
-      tipOnce('fab', 'Fabricator', 'Each one builds a scrapper every few seconds out of the molten metal in its crucible. Shoot through a glass port to crack the crucible, drop a grenade down the vent in its top, or quench it with water. Mind where the metal runs.');
+      tipOnce('fab', 'Fabricator', 'Each one builds a scrapper every few seconds out of the molten metal in its crucible. Shoot through a glass port to crack the crucible, drop a grenade down the vent in its top, or shoot open the coolant pipe that runs over it and quench it. Mind where the metal runs.');
     });
-    // ---- Boarders ----
-    if (!m.boarded && P.x > 352) {
-      m.boarded = true; Sound.alarm();
-      say('Boarders', 'The raiders followed the rescue ship up. They are aboard, and they want the Meridian as much as you do.', 6);
-      for (const [what, x, z] of [['slinger', 432, 118], ['slinger', 436, 140], ['pyro', 428, 128], ['sniper', 446, 126]]) arrive(what, x, z);
+    // ---- Boarders: the raiders followed the rescue ship up, and they come in through the garden's glass roof ----
+    const pane = [408.5, S2.roof + 1, 120.5];
+    if (!m.board && P.x > 350 && P.x < 440) {
+      m.board = 1; m.boardT = 3; Sound.alarm();
+      say('Boarders', 'The raiders followed the rescue ship up. They are cutting in through the garden roof. Crouch, and hold on.', 6);
+    } else if (m.board === 1) {
+      Fx.glow(pane, 60, [2.4 * (Math.sin(G.time * 14) > 0 ? 1 : .2), .25, .15]);
+      if ((m.boardT -= dt) < 0) { m.board = 2; m.boardT = 9; cmd({ k: 'boom', x: pane[0], y: pane[1], z: pane[2], r: 5.5, who: 2 }, { k: 'boom', x: pane[0] + 2, y: pane[1] - 1, z: pane[2] - 2, r: 4, who: 2 }); G.shake = Math.max(G.shake, .7); }
+    } else if (m.board === 2) {
+      m.boardT -= dt;
+      if (m.boardT < 0 || (m.boardT < 7 && !seen.vents.some(v => v.room === 2))) {
+        m.board = 3; Sound.wave();
+        [['slinger', -5, -3], ['slinger', 5, 4], ['pyro', 0, 6], ['sniper', 4, -6], ['slinger', -6, 5]].forEach(([what, ax, az]) => {
+          const e = arrive(what, pane[0] + ax, pane[2] + az);
+          Fx.tracer([e.x, S2.roof, e.z], [e.x, e.y, e.z], [.9, .85, .7], .12, 1.2);                       // down a line
+        });
+        tipOnce('feud', 'Three sides', 'The raiders want the ship; the machines want it for scrap. They shoot at each other as readily as at you. Let them.');
+      }
     }
+    // Raiders and machines are no friends. Now and then each raider near a machine trades fire with it.
+    if ((m.feud -= dt) < 0) {
+      m.feud = .45;
+      const awake = G.enemies.filter(e => !e.dead && e.far < 170), raiders = awake.filter(e => e.type === 'raider' && !e.idle).slice(0, 6);
+      for (const r of raiders) {
+        let best = null, far = 50;
+        for (const o of awake) { if (o.type === 'raider' || Math.abs(o.y - r.y) > 14) continue; const d = Math.hypot(o.x - r.x, o.z - r.z); if (d < far) { far = d; best = o; } }
+        if (!best || !World.sees(Enemies.eye(r), Enemies.chest(best))) continue;
+        if (best.idle) Enemies.wake(best, true);
+        const a = Enemies.eye(r), b = Enemies.chest(best), dir = [(b[0] - a[0]) / far, 0, (b[2] - a[2]) / far];
+        if (Math.random() < .7) { Fx.tracer(a, b, [1, .5, .25], .14, .09); Enemies.damage(best, r.kind === 'sniper' ? 14 : 6, dir, null, r.kind === 'pyro' ? 'fire' : null); }
+        if (!best.dead && !best.T.fixed && Math.random() < .55) { Fx.tracer(b, a, best.type === 'scrapper' ? [1, .8, .3] : [1, .2, .8], .14, .09); Enemies.damage(r, best.type === 'scrapper' && far > 9 ? 0 : 6, [-dir[0], 0, -dir[2]], null, null); }
+      }
+    }
+    // ---- Things worth a word the first time the player comes by ----
+    if (P.x < 40 && G.opened) tipOnce('mouth', 'Field emitters', 'The two lit columns by the stern hold the air in across the hangar\'s open mouth. Without them the hangar would empty into space, and take everything loose with it.');
+    if (P.x > 166 && P.x < 200) tipOnce('hung', 'Hung cargo', 'The pod under each crane hangs from two red clamps. Shoot both away and it comes down on whatever stands beneath.');
+    if (Math.hypot(P.x - 233, P.z - 150) < 16) tipOnce('sand', 'Ballast', 'An open glass bin of sand, up out of reach. Glass breaks. Sand runs, and piles up where it lands.');
+    if (Math.hypot(P.x - 468, P.z - 114) < 9) tipOnce('fuse', 'A powder trail', 'Somebody laid gunpowder from this box to a charge on the armoury wall, and never lit it. A spark or a blast will: the Arc caster, or a grenade.');
     // ---- The bridge ----
     if (m.helm && m.hold > 0) {
       m.hold -= dt;
