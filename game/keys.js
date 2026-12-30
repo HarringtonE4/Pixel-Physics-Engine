@@ -5,8 +5,8 @@ const Keys = (() => {
 const ACTIONS = [
   ['forward', 'Move forward', 'KeyW'], ['back', 'Move back', 'KeyS'], ['left', 'Move left', 'KeyA'], ['right', 'Move right', 'KeyD'],
   ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['sprint', 'Sprint', 'ShiftLeft'], ['jump', 'Jump', 'Space'],
-  ['dash', 'Dash', 'KeyC'], ['crouch', 'Crouch (hold)', 'KeyX'], ['grenade', 'Grenade', 'KeyG'], ['oil', 'Oil grenade', 'KeyH'],
-  ['melee', 'Kinetic pulse (melee, it digs)', 'KeyV'], ['vent', 'Vent the gun\'s heat', 'KeyR'],
+  ['dash', 'Dash', 'KeyV'], ['crouch', 'Crouch (hold)', 'KeyC'], ['grenade', 'Grenade', 'KeyG'], ['oil', 'Oil grenade', 'KeyH'],
+  ['melee', 'Kinetic pulse (melee, it digs)', 'KeyQ'], ['vent', 'Vent the gun\'s heat', 'KeyR'],
   ['swap', 'Swap to a picked-up gun', 'KeyF'], ['use', 'Use', 'KeyE'],
   ['pause', 'Pause', 'KeyP'], ['sound', 'Sound on or off', 'KeyM'], ['readout', 'Speed readout', 'KeyT']
 ];
@@ -30,13 +30,15 @@ const shortOf = code => SHORT[code] || nameOf(code).replace('Num ', 'N').toUpper
 
 function index() { of.clear(); for (const [a] of ACTIONS) of.set(bind[a], a); }
 function reset() { for (const [a, , code] of ACTIONS) bind[a] = code; index(); }
-function save() { try { localStorage.setItem(STORE, JSON.stringify(bind)); } catch { /* no storage here: the choice lasts until the page closes */ } }
+function save() { try { localStorage.setItem(STORE, JSON.stringify({ ...bind, v: 2 })); } catch { /* no storage here: the choice lasts until the page closes */ } }
 const SPARE = ['KeyX', 'KeyZ', 'KeyB', 'KeyN', 'KeyQ', 'KeyL', 'KeyK', 'KeyJ', 'KeyU', 'KeyY', 'KeyI', 'KeyO', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
 function load() {
   reset();
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (!saved || typeof saved !== 'object') return;
+    // A save from before the usual keys changed: a key that was only ever the old usual one moves to the new one.
+    if (saved.v !== 2) for (const [a, was] of [['melee', 'KeyV'], ['crouch', 'KeyX'], ['dash', 'KeyC']]) if (saved[a] === was) delete saved[a];
     // Each saved choice is kept if it still makes sense. An action the save does not know (a new one) takes its usual key,
     // or the first spare letter if that key has been given to something else.
     const used = new Set(), left = [];
