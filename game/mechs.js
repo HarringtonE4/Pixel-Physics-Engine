@@ -35,7 +35,7 @@ BRAINS.scrapper = (e, dt, P, dx, dz, far) => {
       G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r: 2.4, d: [e.lx, .1, e.lz], force: .5, chance: 1, only: 2.5 });
       Fx.burst(p, 2, { c: [1, .8, .35], speed: 20, up: 6, life: .3, size: .2 });
     }
-    if (far < reach + 1 && Math.abs(dy) < 6 && e.bite <= 0 && !P.dead) { e.bite = 1; G.hurt(15, e, 'saw'); P.vx += e.lx * 30; P.vz += e.lz * 30; }
+    if (far < reach + 1 && Math.abs(dy) < 6 && e.bite <= 0 && !P.dead) { e.bite = 1; G.hurt(30, e, 'saw'); P.vx += e.lx * 30; P.vz += e.lz * 30; }
     if ((e.clock -= dt) <= 0 || (Math.hypot(e.x - bx, e.z - bz) < 20 * dt && e.clock < .65)) { e.state = 'rest'; e.clock = rand(.9, 1.3); }
   } else if (e.state === 'rest') {                          // the saw runs down
     stand(e, dt);
@@ -46,7 +46,7 @@ BRAINS.scrapper = (e, dt, P, dx, dz, far) => {
     const out = clamp((far - 16) / 30, 0, 1) * 14 * e.side;
     if (go(e, dt, P.x - dz / far * out, P.z + dx / far * out, T.speed) > 1.2 && (e.tick -= dt) < 0) { e.tick = .4; const p = front(e, e.half + 1, 2); G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r: 2, d: [Math.sin(e.yaw), .1, Math.cos(e.yaw)], force: .4, chance: .9, only: 2.5 }); }
     if (far < 38 && far > 7 && e.sees && e.wait < 0 && Math.abs(dy) < 8 && e.ground) { e.state = 'wind'; e.clock = .55; Sound.charge(far); }
-    else if (far < reach && Math.abs(dy) < 6 && e.bite <= 0 && !P.dead) { e.bite = .8; G.hurt(7, e, 'saw'); }
+    else if (far < reach && Math.abs(dy) < 6 && e.bite <= 0 && !P.dead) { e.bite = .8; G.hurt(14, e, 'saw'); }
   }
 };
 

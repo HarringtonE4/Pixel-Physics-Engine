@@ -791,7 +791,7 @@ function land(s, at, d, hit, who) {
     Fx.burst(at, 22, { c: MATS[9].rgb, speed: 20, up: 8, life: .6, size: .35, glow: 0 }); Sound.hit('dirt', far);
     for (const e of G.enemies) if (!e.T.fly && Math.hypot(e.x - at[0], e.z - at[2]) < 8) e.oiled = 8;
   }
-  else if (s.kind === 'bomb') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: s.small ? 3.2 : s.foe ? 4.6 : 5.6, who: s.foe ? 2 : 1 });
+  else if (s.kind === 'bomb') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: s.small ? 3.2 : s.foe ? 4.6 : 5.6, who: s.small ? 3 : s.foe ? 2 : 1 });
   else if (s.kind === 'ice') {
     let onWater = hit && hit.m === 8, c = [at[0] + d[0] * 2, at[1] - 1.2, at[2] + d[2] * 2];      // on water it freezes a wide sheet: enough of them make a bridge
     if (hit && !onWater) {
@@ -848,7 +848,7 @@ function onBlast(b) {
   Fx.burst([b.x, b.y, b.z], Math.min(50, 12 + b.r * 5), { c: [1, .7, .25], c2: [1, .95, .7], speed: b.r * 10, up: 6, life: .7, size: .3 });
   if (far < reach && G.state === 'play') {
     const k = 1 - far / reach;
-    G.hurt(b.r * 13 * k * (b.who === 1 ? .5 : 1), b, 'blast');
+    G.hurt(b.r * 13 * k * (b.who === 1 ? .5 : b.who === 3 ? 2 : 1), b, 'blast');      // who 3: a wasp's bomb
     P.vx += d[0] / far * 60 * k; P.vz += d[2] / far * 60 * k; P.vy = Math.max(P.vy, 32 * k); if (k > .3) P.ground = false;
   }
   Enemies.blast(b); Enemies.noise(b.x, b.z, 110);

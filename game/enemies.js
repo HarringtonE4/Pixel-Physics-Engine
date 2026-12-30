@@ -198,7 +198,7 @@ const BRAINS = {
       const k = Math.min(1, dt * 2.1), d = e.bd = unit([e.bd[0] + (want[0] - e.bd[0]) * k, e.bd[1] + (want[1] - e.bd[1]) * k, e.bd[2] + (want[2] - e.bd[2]) * k]);
       const hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .15);
       let t = hit ? hit.t : 230;
-      if (tp >= 0 && tp < t) { t = tp; G.hurt(24 * dt, e, 'beam'); }
+      if (tp >= 0 && tp < t) { t = tp; G.hurt(48 * dt, e, 'beam'); }
       else if (hit && (e.tick -= dt) < 0) { e.tick = .07; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); }
       const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
       Fx.beam(m, end, PINK, .3, 2.5); Fx.beam(m, end, WHITE, .1, 3);
@@ -366,25 +366,40 @@ const BRAINS = {
     const ground = World.floorAt(e.x, e.z, Math.min(60, Math.floor(e.y) + 2), 2);
     // It circles high and wide. A player close by that it has lost sight of (under a roof, say) it comes looking for along the ground, by the way the walkers take.
     e.dark = e.sees ? 0 : e.dark + dt; e.close -= dt;
-    const hunting = e.dark > 4 && far < 48 && !P.dead, wide = e.close > 0 ? 9 : 38;      // from farther off it keeps to the air and flies over to look
-    const want = [P.x + Math.cos(e.orbit) * wide, e.close > 0 ? P.y + 5 : clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, 57), P.z + Math.sin(e.orbit) * wide];
-    if (hunting) { go(e, dt, P.x, P.z, e.T.speed * .9); e.close = 7; e.run = 0; e.aim = 0; return; }       // it drops and skims the ground, as a walker would go
+    const keep = bug ? 0 : 16, fa = far || 1;            // a wasp stays this far off to the side: it does not sit on the player's head
+    if (keep) {
+      // The point it flies for is never far round the circle from where it is, so its way there does not cross over the player.
+      const at = Math.atan2(-dz, -dx), turn = Math.atan2(Math.sin(e.orbit - at), Math.cos(e.orbit - at));
+      e.orbit = at + clamp(turn, -.7, .7);
+      // Under a roof it flies below it instead of pushing against it.
+      if ((e.roofIn = (e.roofIn || 0) - dt) < 0) { e.roofIn = .3; let y = e.y; while (y < e.y + 18 && !World.touches(e, e.x, y + 1.5, e.z)) y += 1.5; e.roof = y; }
+    }
+    const hunting = e.dark > 4 && far < 48 && !P.dead, wide = e.close > 0 ? (bug ? 9 : 20) : 38;      // from farther off it keeps to the air and flies over to look
+    const want = [P.x + Math.cos(e.orbit) * wide, e.close > 0 ? P.y + (bug ? 5 : 8) : clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, 57), P.z + Math.sin(e.orbit) * wide];
+    if (hunting && (bug || far > keep + 8)) { go(e, dt, P.x, P.z, e.T.speed * .9); e.close = 7; e.run = 0; e.aim = 0; return; }
+    if (hunting) e.close = 7;                           // a wasp stops short and looks for the player from there       // it drops and skims the ground, as a walker would go
     if (e.run > 0) {                                    // now and then one flies straight over and lets a bomb go
-      e.run -= dt; want[0] = P.x + P.vx * .5; want[2] = P.z + P.vz * .5; want[1] = Math.min(57, want[1] + 3);
-      if (far < 7 && e.y > P.y + 9) {
+      e.run -= dt; want[0] = P.x + P.vx * .5 - dx / fa * keep; want[2] = P.z + P.vz * .5 - dz / fa * keep; want[1] = Math.min(57, want[1] + 3);
+      if (bug ? far < 7 && e.y > P.y + 9 : far < keep + 7 && e.y > P.y + 6 && e.sees) {
         e.run = 0;
         if (bug) {
           G.shots.push({ kind: 'acid', foe: true, x: e.x, y: e.y - 1.5, z: e.z, vx: e.vx * .5, vy: -4, vz: e.vz * .5, g: 120, life: 4, r: .6, from: e });
           G.marks.push({ p: [e.x + e.vx * .25, P.y, e.z + e.vz * .25], r: 3.5, c: [.5, 1, .1], t: .9 }); Sound.spit(far);
         } else {
-          G.shots.push({ kind: 'bomb', foe: true, x: e.x, y: e.y - 1.5, z: e.z, vx: e.vx * .5, vy: -4, vz: e.vz * .5, g: 120, life: 4, r: .6, from: e, small: true });
-          G.marks.push({ p: [e.x + e.vx * .25, P.y, e.z + e.vz * .25], r: 4, c: [1, .2, .1], t: .9 }); Sound.zap(far);
+          // The wasp throws its bomb from where it hangs: it lands where the player will be in a third of a second.
+          const to = [P.x + P.vx * .3, P.y, P.z + P.vz * .3], fall = Math.max(1, e.y - 1.5 - P.y), t = (Math.sqrt(16 + 240 * fall) - 4) / 120;
+          G.shots.push({ kind: 'bomb', foe: true, x: e.x, y: e.y - 1.5, z: e.z, vx: (to[0] - e.x) / t, vy: -4, vz: (to[2] - e.z) / t, g: 120, life: 4, r: .6, from: e, small: true });
+          G.marks.push({ p: to, r: 4, c: [1, .2, .1], t: .9 }); Sound.zap(far);
         }
       }
     }
     // Caught in a pocket (under a wing, inside the cargo bay): it tries another way out for a moment.
-    if (e.jam > .8) { e.jam = 0; e.roam = 1.5; const a = rand(6.283); e.rx = e.x + Math.cos(a) * 40; e.rz = e.z + Math.sin(a) * 40; e.ry = e.y + rand(-10, 6); }
+    if (e.jam > .8) { e.jam = 0; e.roam = 1.5; const a = keep ? Math.atan2(-dz, -dx) + rand(-1.7, 1.7) : rand(6.283); e.rx = e.x + Math.cos(a) * 40; e.rz = e.z + Math.sin(a) * 40; e.ry = e.y + rand(-10, 6); }
     if (e.roam > 0) { e.roam -= dt; want[0] = e.rx; want[1] = e.ry; want[2] = e.rz; }
+    if (keep) {
+      want[1] = Math.min(want[1], e.roof - .5);
+      if (far < keep + 2) { want[0] = e.x + (-dx * 20 + dz * e.side * 9) / fa; want[2] = e.z + (-dz * 20 - dx * e.side * 9) / fa; }      // too near: it backs off, and slides along a wall that is in its way
+    }
     let v = [want[0] - e.x, want[1] - e.y, want[2] - e.z];
     const l = Math.hypot(...v) || 1, s = Math.min(e.T.speed, l * 2);
     v = v.map(q => q / l * s);
@@ -408,7 +423,7 @@ const BRAINS = {
       e.tick = .16; e.burst--;
       const m = Models.point('drone', e, 1, [0, -1, 6]), to = chest(P), lead = far / 120;
       const d = unit([to[0] + P.vx * lead * .5 - m[0] + rand(-1.6, 1.6), to[1] - m[1] + rand(-1.2, 1.2), to[2] + P.vz * lead * .5 - m[2] + rand(-1.6, 1.6)]);
-      G.shots.push({ kind: 'zap', foe: true, x: m[0], y: m[1], z: m[2], vx: d[0] * 120, vy: d[1] * 120, vz: d[2] * 120, g: 0, life: 2, dmg: 5, r: .2, from: e });
+      G.shots.push({ kind: 'zap', foe: true, x: m[0], y: m[1], z: m[2], vx: d[0] * 120, vy: d[1] * 120, vz: d[2] * 120, g: 0, life: 2, dmg: 10, r: .2, from: e });
       Sound.zap(far);
     } else if (e.sees && e.wait < 0 && far < 80 && !P.dead && G.time > (G.zapAt || 0)) { e.burst = 3; e.tick = 0; e.wait = rand(2.6, 3.8); G.zapAt = G.time + 1; }   // they take turns
   },
@@ -534,7 +549,7 @@ function blast(b) {
     if (far > reach + e.half || e.dead) continue;
     const k = clamp(1 - (far - e.half) / reach, 0, 1);
     if (!e.T.big) { e.vx += d[0] / (far || 1) * 60 * k; e.vz += d[2] / (far || 1) * 60 * k; e.vy = Math.max(e.vy, 34 * k); e.ground = false; e.stun = Math.max(e.stun, .7 * k); }
-    damage(e, b.r * 26 * k * (b.who === 2 ? .5 : 1), unit(d), null, 'blast');
+    damage(e, b.r * 26 * k * (b.who >= 2 ? .5 : 1), unit(d), null, 'blast');
   }
 }
 // The kinetic pulse and anything else that throws them without a blast.
