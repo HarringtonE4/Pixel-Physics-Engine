@@ -25,7 +25,12 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 | `render.js` | Drawing: the cubes by ray, then the characters and effects |
 | `models.js` | The characters, built from small cubes, and how they move |
 | `fx.js`, `hud.js`, `audio.js` | Sparks and beams, the interface, and the sound |
-| `test-level.cjs`, `test-game.cjs` | Tests, run with Node.js |
+| `places2.js`, `level2.js` | Level two's places, and its map: the carrier Meridian, built in the same worker in place of level one |
+| `mission2.js` | Level two's objectives, who lives where, hull breaches, suit air and the airlocks |
+| `mechs.js` | Level two's own machine, the scrapper, and its model |
+| `test-level.cjs`, `test-game.cjs`, `test-level2.cjs` | Tests, run with Node.js (`load.cjs` and `load2.cjs` join the files the way the page does) |
+
+Level two (first pass) follows on from the rescue: the ship sets down in the hangar of the carrier Meridian, in low orbit, and the carrier is overrun by machines. The way leads from the stern to the bow through seven areas: the hangar, the cargo spine, a garden under a glass roof, the Cut where the machines have sawn the ship in two, engineering, a foundry and the bridge. The ship's frame cannot be broken, but its hull plates and windows can: a hole right through the hull empties the room of air, drags out whatever is not bolted down, puts out fires, and is closed after a few seconds by an emergency field. Crouching locks the player's boots to the deck. Out in the Cut there is no air and little weight. The level is chosen on the title screen, or reached with "Continue" after level one. `game.js` plays any level after the first as a "mission" (`GAME.missions`), so both levels share the player, the guns and the enemies.
 
 `game/sim.js` started as a copy of `test-map/sim.js`. A fix to one does not reach the other by itself.
 

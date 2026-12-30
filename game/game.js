@@ -117,6 +117,14 @@ const TIPS = {
   brute: ['Brute', 'It walks through anything. Sidestep the charge, then shoot it while it gets its breath back.']
 };
 const MOST_ALIVE = 34;
+// ---- Other levels ----
+// Level one is written into this file. Any other level is a "mission" that its own file adds to GAME.missions: the files its map is
+// built from, its places, its lists (stages, posts and so on), and what it does where level one does something of its own.
+// G.mission is the one being played, or null for level one.
+const MISSIONS = {}, LISTS = { STAGES, POSTS, AMBUSHES, CACHES, CHECKS, SECRETS };
+const ONE = { PLACES: { ...LEVEL }, lead: document.querySelector('#title .lead').textContent };
+for (const k in LISTS) ONE[k] = [...LISTS[k]];
+G.mission = null; G.levelNo = 1;
 
 // ---- Setting up ----
 G.sun = unit([.42, .7, .58]);
@@ -128,22 +136,27 @@ for (const [name, m] of Object.entries(Models.MODELS)) Render.addModel(name, m.d
 
 function newPlayer() {
   const [x, y, z] = LEVEL.start;
-  return { x, y, z, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0, yaw: Math.PI, pitch: 0,
+  return { x, y, z, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0, yaw: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw, pitch: 0,
     walk: 0, swing: 0, aim: 0, act: 0, kick: 0, t: 0, hp: 100, shield: 100, calm: 9, heat: 0, cool: 0, quiet: 9, venting: 0, low: 0, crouch: false,
-    nades: 3, oil: 2, melee: 0, steam: 0, nadeWait: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0, alt: null, gun: 0, face: Math.PI };
+    nades: 3, oil: 2, melee: 0, steam: 0, nadeWait: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0, alt: null, gun: 0, face: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw };
 }
 G.player = newPlayer();
 
 // ---- The cubes, in their worker ----
 let worker = null, held = null, fresh = false, waited = false, info = null;
 const changed = new Set();
+let connects = 0;
 async function connect() {
+  const mine = ++connects;                                    // a level chosen while another is still loading takes its place
   try {
-    const parts = await Promise.all(['level.js', 'sim.js'].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f + ' did not load'); return r.text(); })));
-    worker = new Worker(URL.createObjectURL(new Blob([parts[0], '\n', parts[1]], { type: 'text/javascript' })));
+    const parts = await Promise.all((G.mission ? G.mission.files : ['level.js', 'sim.js']).map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f + ' did not load'); return r.text(); })));
+    if (mine !== connects) return;
+    worker = new Worker(URL.createObjectURL(new Blob(parts.flatMap(p => [p, '\n']), { type: 'text/javascript' })));
   } catch (e) { fail('The map could not start: ' + e.message); return; }
   worker.onerror = e => fail('The map stopped: ' + (e.message || 'unknown error'));
+  const w = worker;
   worker.onmessage = ({ data: m }) => {
+    if (w !== worker) return;
     worker.postMessage({ got: 1 });
     // Copy the blocks that changed into the page's own picture of the map.
     const vox = World.vox || (World.vox = new Uint8Array(MAPW * MAPH * MAPD * 2)), CW = MAPW >> 4, CD = MAPD >> 4, UP = MAPW * MAPD;
@@ -156,10 +169,11 @@ async function connect() {
     info = m.f; fresh = true;
     G.count = m.count; G.tick = m.tick; G.cost = m.cost; G.rate = m.rate; G.flying = m.flying;
     G.marksNow = m.epoch === (G.epoch || 0) ? m.marks : null;
-    if (m.spots) { LEVEL.cell[1] = m.spots[0]; LEVEL.generator[1] = m.spots[1]; LEVEL.console[1] = m.spots[2]; LEVEL.winch[1] = m.spots[3]; for (let k = 0; k < 3; k++) LEVEL.pylons[k][1] = m.spots[4 + k]; LEVEL.alarm[1] = m.spots[7]; }
+    if (m.spots && !G.mission) { LEVEL.cell[1] = m.spots[0]; LEVEL.generator[1] = m.spots[1]; LEVEL.console[1] = m.spots[2]; LEVEL.winch[1] = m.spots[3]; for (let k = 0; k < 3; k++) LEVEL.pylons[k][1] = m.spots[4 + k]; LEVEL.alarm[1] = m.spots[7]; }
     for (const b of m.events) onBlast(b);
     crush(m.moving);
-    if (!G.ready) { G.ready = true; $('go').disabled = false; $('go').textContent = 'Start'; G.player.y = World.floorAt(G.player.x, G.player.z, 14, 9); }
+    if (!G.ready) { G.ready = true; $('go').disabled = false; $('go').textContent = 'Start'; G.player.y = G.mission ? LEVEL.start[1] : World.floorAt(G.player.x, G.player.z, 14, 9); }
+    if (G.mission && G.mission.report) G.mission.report(m);
   };
 }
 const tell = m => { if (worker) worker.postMessage(m); };
@@ -245,7 +259,8 @@ function begin() {
   G.state = 'play'; show(null); lock();
   tell({ paused: false });
   Sound.music(true, 0);
-  if (G.phase === 'intro' && !G.msg) say('Ironwood', 'The ship is down and nobody knows where. Open the cargo door when you are ready.', 6);
+  if (G.phase === 'intro' && !G.msg && G.mission) say(...G.mission.intro, 6);
+  else if (G.phase === 'intro' && !G.msg) say('Ironwood', 'The ship is down and nobody knows where. Open the cargo door when you are ready.', 6);
 }
 function pause(on) {
   if (on && G.state === 'play') { G.state = 'pause'; show('pause'); tell({ paused: true }); Sound.music(false); Sound.beam(-1); if (locked) document.exitPointerLock(); }
@@ -263,6 +278,8 @@ function finish(won) {
   $('endTitle').textContent = won ? 'Level one complete: rating ' + rating : 'You are down';
   $('endText').textContent = won ? `The rescue ship has you. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Times down: ${G.downs}. Secrets found: ${found} of ${SECRETS.length}. Nests destroyed: ${burned} of ${NEST_N}. The alarm ${quiet ? 'never got through' : 'got through'}. The siege mech ${G.mechDead ? 'destroyed' : 'left standing'}.`
     : `You got as far as ${G.check ? G.check[2] : 'the ship'}. Kills ${G.kills}. Time ${clock(G.time)}.`;
+  if (G.mission) [$('endTitle').textContent, $('endText').textContent] = G.mission.ending(won, clock);
+  $('next').hidden = !(won && MISSIONS[G.levelNo + 1]);
   $('retry').hidden = won;
   $('retry').textContent = 'Back to ' + (G.check ? G.check[2] : 'the ship');
   setTimeout(() => { show('end'); if (locked) document.exitPointerLock(); }, won ? 2500 : 1800);
@@ -283,7 +300,7 @@ function restart() {
 function revive() {
   const P = G.player, c = G.check || [LEVEL.start[0], LEVEL.start[2], 'the ship'], had = { alt: P.alt, nades: P.nades, oil: P.oil };
   G.player = Object.assign(newPlayer(), { x: c[0], z: c[1], alt: had.alt, nades: Math.max(2, had.nades), oil: Math.max(1, had.oil || 0) });
-  G.player.y = c === G.check ? World.floorAt(c[0], c[1], 40, 9) : LEVEL.start[1];
+  G.player.y = c === G.check ? World.floorAt(c[0], c[1], c[3] || 40, 9) : LEVEL.start[1];
   G.shots.length = 0; G.dirs.length = 0; G.msg = null; G.shake = 0;
   for (let k = G.enemies.length - 1; k >= 0; k--) {
     const e = G.enemies[k];
@@ -296,6 +313,33 @@ function revive() {
   // Down during the rescue: a ship already on the pad stays there. One still on its way is set back a little, and the waves start over.
   if (G.rescue) { const R = G.rescue; R.next = 6; if (!R.landed) { R.t = Math.max(0, Math.min(R.t, RESCUE.eta - RESCUE.down - 5) - 20); R.wave = Math.max(0, R.wave - 2); R.told = false; G.ship.shown = false; } }
 }
+// Another level: its lists and places take the place of the ones in use, and its map is built in a new worker.
+// The game goes back to the title screen, with that level's words on it. carry: what the player brings along from the level before.
+function setLevel(n, carry) {
+  const M = MISSIONS[n] || null, from = M || ONE;
+  if (G.mission && G.mission.leave) G.mission.leave();
+  G.mission = M; G.levelNo = M ? n : 1; G.carry = carry || null;
+  for (const k in LISTS) LISTS[k].splice(0, LISTS[k].length, ...(from[k] || []));
+  for (const k in LEVEL) if (!(k in ONE.PLACES)) delete LEVEL[k];
+  Object.assign(LEVEL, ONE.PLACES, M ? M.PLACES : null);
+  if (M && M.enter) M.enter();
+  Render.space = M && M.space || 0;
+  if (worker) { worker.terminate(); worker = null; }
+  G.ready = false; G.epoch = 0; G.marksNow = null; fresh = false; changed.clear();
+  if (World.vox) World.vox.fill(0);
+  G.enemies.length = G.shots.length = G.pickups.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
+  G.player = newPlayer(); G.msg = null; G.shake = 0; G.marks.length = 0; G.tips.length = 0; G.zapAt = G.beamAt = 0;
+  G.kills = 0; G.time = 0; G.phase = 'intro'; G.intro = true; G.seen.clear();
+  newJourney();
+  Sound.music(false);
+  document.querySelector('#title .lead').textContent = M ? M.lead : ONE.lead;
+  for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', +b.dataset.level === G.levelNo);
+  $('go').disabled = true; $('go').textContent = M ? M.loading : 'Loading the forest';
+  G.state = 'title'; show('title'); if (locked) document.exitPointerLock();
+  connect();
+}
+for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => { if (+b.dataset.level !== G.levelNo) setLevel(+b.dataset.level); };
+$('next').onclick = () => { const P = G.player; setLevel(G.levelNo + 1, { alt: P.alt, nades: P.nades, oil: P.oil, heavy: G.has.heavy }); };
 $('go').onclick = begin;
 $('resume').onclick = () => pause(false);
 $('retry').onclick = revive;
@@ -332,7 +376,8 @@ function camera(dt) {
 }
 // Before the game starts the camera circles the ship.
 function orbit(t) {
-  const a = t * .07 + 2.2, eye = [128 + Math.cos(a) * 92, 44, 150 + Math.sin(a) * 92], f = unit([128 - eye[0], 14 - eye[1], 160 - eye[2]]);
+  const [ox, oy, oz, far, high] = G.mission && G.mission.orbit || [128, 14, 160, 92, 44];      // what it looks at, from how far and how high
+  const a = t * .07 + 2.2, eye = [ox + Math.cos(a) * far, high, oz - 10 + Math.sin(a) * far], f = unit([ox - eye[0], oy - eye[1], oz - eye[2]]);
   const r = unit([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   cam.eye = eye; cam.f = f; cam.r = [r[0], 0, r[2]]; cam.u = u; cam.focal = 1.5;
 }
@@ -552,6 +597,7 @@ function shock(at, who, foe, power = 1, from = null) {
 // What the E key would do here, if anything: [what, the words shown].
 function usable() {
   const P = G.player, near = (p, r) => Math.hypot(P.x - p[0], P.z - p[2]) < r;
+  if (G.mission) return G.mission.usable(P, near);
   if (!G.opened && near(LEVEL.panel, 13)) return ['door', 'Lower the ramp'];
   if (!G.has.cell && near(LEVEL.cell, 6.5) && Math.abs(P.y - LEVEL.cell[1]) < 9) return ['cell', 'Take the power cell'];
   if (!G.has.heavy && near(LEVEL.locker, 7)) return ['heavy', 'Open the locker'];
@@ -563,6 +609,7 @@ function usable() {
 function use() {
   const u = usable();
   if (!u) return;
+  if (G.mission && G.mission.use(u[0])) return;
   if (u[0] === 'door') {
     G.cmds.push({ k: 'door' }); G.opened = true; G.intro = false; G.phase = 'out';
     Sound.door();
@@ -1022,14 +1069,14 @@ function director(dt) {
   if (P.x > LEVEL.out[0] - 6) G.through = true;
   if (P.x > LEVEL.out2[0] - 6) G.through2 = true;
   if (P.x > rimX(P.z, 1) + 3) G.over = true;                       // on the far side of the gorge, however it was crossed
-  const done = [G.opened, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.domeDown, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
+  const done = G.mission ? G.mission.done(P) : [G.opened, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.domeDown, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
   let st = 0;
   while (st < STAGES.length - 1 && done[st]) st++;
   if (st !== G.stage) { G.stage = st; say(STAGES[st].title, STAGES[st].hint, 7); Sound.ui(); }
   G.stageNow = STAGES[G.stage];
   const S = STAGES[G.stage], c = LEVEL.cell, g = LEVEL.generator, k = LEVEL.console;
   const b1 = LEVEL.bore, b2 = LEVEL.bore2;
-  G.goal = S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' }
+  G.goal = G.mission ? G.mission.goal(S, P) : S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' }
     : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10, b1[1]], label: 'The worm bore', find: true } : { p: [LEVEL.out[0], 12, LEVEL.out[1]], label: 'Way out' })
     : S.id === 'cell' ? { p: [LEVEL.pod[0], c[1] + 8, LEVEL.pod[1]], label: 'Cargo pod', find: true }
     : S.id === 'gorge' ? (G.bridged ? { p: [LEVEL.span[0], GORGE.west + 6, LEVEL.span[1]], label: 'Drawbridge' } : { p: [LEVEL.winch[0], LEVEL.winch[1] + 12, LEVEL.winch[2] + 8], label: 'Winch house', find: true })
@@ -1038,7 +1085,7 @@ function director(dt) {
     : S.id === 'pass2' ? (P.x < b2[0] + 6 ? { p: [b2[0] + 4, 10, b2[1]], label: 'The last bore', find: true } : { p: [LEVEL.out2[0], 12, LEVEL.out2[1]], label: 'Way out' })
     : S.id === 'beacon' ? { p: [k[0], k[1] + 4, k[2]], label: 'Beacon' } : { p: [LEVEL.landing[0], k[1] + 2, LEVEL.landing[1] + (S.id === 'board' ? 16 : 0)], label: S.id === 'board' ? 'Rescue ship' : 'Landing pad' };
   // A place that has to be found shows on the compass only, until the player is near enough to see it.
-  if (G.goal.find && Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z) > 110) G.goal.vague = true;
+  if (G.goal && G.goal.find && Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z) > 110) G.goal.vague = true;
   if (G.rescue && G.rescue.aboard) G.goal = null;
   rescueStep(dt);
   G.gen.hit = Math.max(0, G.gen.hit - dt);
@@ -1051,9 +1098,9 @@ function director(dt) {
     o.done = true;
     if (more && more.nest !== undefined && !G.nest[more.nest].alive) continue;
     const type = RAIDERS.has(what) ? 'raider' : what;
-    Enemies.spawn(type, RAIDERS.has(what) ? what : null, x, z, { x, z, group, hold: more && more.hold, nest: more ? more.nest : undefined, from: more && more.from });
+    Enemies.spawn(type, RAIDERS.has(what) ? what : null, x, z, { x, z, group, hold: more && more.hold, nest: more ? more.nest : undefined, from: more && more.from, top: more && more.top });
   }
-  if (!G.cachesOut) { G.cachesOut = true; for (const [kind, x, z] of CACHES) G.pickups.push({ kind, x, y: World.floorAt(x, z, 40, 4) + 1, z, t: rand(6) }); }
+  if (!G.cachesOut) { G.cachesOut = true; for (const [kind, x, z, from] of CACHES) G.pickups.push({ kind, x, y: World.floorAt(x, z, from || 40, 4) + 1, z, t: rand(6) }); }
   for (const o of G.ambushes) { const [x, z, r, n, what] = o.a; if (!o.done && Math.hypot(x - P.x, z - P.z) < r) { o.done = true; ambush(P.x, P.z, n, what); } }
   // Checkpoints are taken in passing, when nothing is on the player's heels.
   for (const o of G.checks) {
@@ -1064,6 +1111,7 @@ function director(dt) {
     o.done = true; G.check = o.c;
     if (G.time > 2) say('', 'Checkpoint: ' + name, 2.5);
   }
+  if (G.mission) { G.mission.tick(dt, P); return; }           // everything below belongs to level one
   G.pylon.forEach((p, n) => { p.hit = Math.max(0, p.hit - dt); if (p.hp > 0 && G.marksNow && G.marksNow[NEST_N + n] !== undefined && G.marksNow[NEST_N + n] < .85) hitPylon(n, 999); });      // its core has shifted or broken: what it stood on gave way, or something fell on it
   // The alarm on the way up to the stronghold: once anyone there has seen the player it rings, and if its lamp is still whole
   // when it has rung out, the fort sends more.
@@ -1227,7 +1275,8 @@ requestAnimationFrame(frame);
 
 // For tests and for trying things out from the console.
 window.GAME = {
-  G, cam, begin, restart, revive, pause, finish, say, hitGenerator, ambush,
+  missions: MISSIONS, setLevel, tipOnce, MATS,
+  G, cam, begin, restart, revive, pause, finish, say, hitGenerator, hitPylon, ambush,
   spawn: (what, x, z) => Enemies.spawn(RAIDERS.has(what) ? 'raider' : what, RAIDERS.has(what) ? what : null, x, z),
   fire: on => { fireHeld = on; }, aim: on => { aimHeld = on; }, key: (code, on) => { on ? keys.add(code) : keys.delete(code); },
   use, pulse: melee, grenade, melee, vent, take, swap, tell, shock, ALTS, get free() { return free; }, set free(v) { free = v; }

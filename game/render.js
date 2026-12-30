@@ -10,7 +10,41 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
 const SHARED = `
 const vec3 SUN=normalize(vec3(.42,.7,.58));
 uniform vec4 lamp[${MOST_LAMPS}];uniform vec3 lampCol[${MOST_LAMPS}];uniform int lamps;
+// space: 0 under the forest's sky. 1 aboard a ship in low orbit: stars above, the planet turning below, no haze.
+// The part over 1 is how hard the air glows as the ship starts to skim it. ptime: seconds, for the planet to turn by.
+uniform float space,ptime;
+float h21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return vnoise(p)*.5+vnoise(p*2.1+7.)*.27+vnoise(p*4.3+19.)*.15+vnoise(p*8.9+3.)*.08;}
+vec3 spaceSky(vec3 rd){
+  float burn=max(space-1.,0.),limb=-.13+.07*min(burn,1.);          // how far under level the planet's edge lies
+  vec3 col=vec3(.004,.006,.012);
+  // Stars: one small square in a few of the cells the sky is cut into, as everything here is made of squares.
+  vec3 g=rd*170.,c=floor(g);float h=h31(c);
+  if(h>.9955){vec3 f=abs(fract(g)-.5);col+=vec3(.75,.85,1.)*step(max(f.x,max(f.y,f.z)),.22)*(.35+.65*fract(h*917.));}
+  float s=max(dot(rd,SUN),0.);col+=vec3(1.,.93,.8)*(smoothstep(.9992,.9996,s)*6.+pow(s,900.)*1.5+pow(s,40.)*.12);
+  if(rd.y<limb){
+    // The ground, as far below as the ship is high: seas, land, cloud, all sliding west as the ship flies east.
+    float d=limb-rd.y,t=.35/(d+.02);vec2 u=rd.xz*t+vec2(ptime*.012,0.);
+    float land=fbm(u*.9),cloud=fbm(u*1.7+vec2(ptime*.004,5.)),lat=fbm(u*.25+31.);
+    vec3 sea=mix(vec3(.02,.09,.22),vec3(.04,.2,.34),land*1.6),ground=mix(vec3(.10,.26,.10),vec3(.34,.30,.18),smoothstep(.45,.75,lat));
+    vec3 p=mix(sea,ground,smoothstep(.5,.56,land));
+    p=mix(p,vec3(.92,.95,1.),smoothstep(.52,.78,cloud)*.85);
+    p*=.55+.6*smoothstep(-.6,.5,SUN.x*rd.x+SUN.z*rd.z+.4);      // day, a little dimmer toward the far side
+    float rim=exp(-d*9.);
+    col=mix(p,vec3(.35,.62,1.),rim*.8)+vec3(.25,.5,1.)*rim*.35;
+    col=mix(col,vec3(1.,.42,.12),min(burn,1.)*.35*smoothstep(.6,0.,d));
+  }else{
+    float air=exp(-(rd.y-limb)*26.);col+=vec3(.2,.45,1.)*air*.55;   // the thin blue line of the air
+    col+=vec3(1.,.4,.1)*burn*exp(-(rd.y-limb)*5.)*.8;
+  }
+  return col;
+}
+vec3 fogOf(vec3 rd);
+float fogk(){return space>.5?.0009:.0028;}
 vec3 sky(vec3 rd){
+  if(space>.5)return spaceSky(rd);
   float h=rd.y;
   vec3 col=mix(vec3(.96,.74,.55),vec3(.27,.45,.63),smoothstep(-.05,.5,h));
   col=mix(col,vec3(.09,.19,.37),smoothstep(.35,1.,h)*.7);
@@ -23,7 +57,11 @@ vec3 sky(vec3 rd){
   if(h<0.)col=mix(col,vec3(.12,.17,.13),smoothstep(0.,-.12,h));
   return col;
 }
-vec3 haze(vec3 col,vec3 rd,float far){float k=1.-exp(-far*.0028);return mix(col,mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35),k);}
+vec3 fogOf(vec3 rd){return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*max(space-1.,0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
+vec3 haze(vec3 col,vec3 rd,float far){float k=1.-exp(-far*fogk());return mix(col,fogOf(rd),k);}
+// The light that comes from everywhere, and the colour that glowing cubes throw. Aboard the ship both are cooler and the first is dimmer.
+vec3 skyLight(vec3 n){return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+max(space-1.,0.)*vec3(.16,.05,.0):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
+vec3 glowLight(){return space>.5?vec3(2.3,2.4,2.7):vec3(3.4,1.9,.9);}
 vec3 lampLight(vec3 p,vec3 n){
   vec3 sum=vec3(0);
   for(int i=0;i<${MOST_LAMPS};i++){if(i>=lamps)break;vec3 d=lamp[i].xyz-p;float l=length(d),k=max(0.,1.-l/lamp[i].w);sum+=lampCol[i]*k*k*(.35+.65*max(dot(n,d/max(l,.01)),0.));}
@@ -82,15 +120,15 @@ vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
   float sun=max(dot(n,SUN),0.);
   if(sun>0.&&shadows)sun*=sunlight(p+n*.02);
   float g=texture(info,(p+n*4.).xzy/vec3(${W},${D},${H})).g;
-  vec3 skyl=vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;
-  return base*((skyl*corners(c,n,p)+sun*vec3(1.05,.88,.66))*blobShade(p)+g*g*vec3(3.4,1.9,.9)+lampLight(p,n));
+  vec3 skyl=skyLight(n);
+  return base*((skyl*corners(c,n,p)+sun*vec3(1.05,.88,.66))*blobShade(p)+g*g*glowLight()+lampLight(p,n));
 }
 void main(){
   vec2 q=(gl_FragCoord.xy*2.-res)/res.y;
   vec3 ro=eye,rd=normalize(cam*vec3(q,focal));
   rd+=vec3(lessThan(abs(rd),vec3(1e-5)))*2e-5;
   vec3 inv=1./rd,s=step(0.,rd),sum=vec3(0);float clear=1.,far=1e9,veil=1e9;
-  vec3 fog=mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);        // worked out once a ray, not once a wisp of smoke
+  vec3 fog=fogOf(rd);float fk=fogk();        // worked out once a ray, not once a wisp of smoke
   vec3 lo=vec3(1),hi=vec3(TOP);
   vec3 a=(lo-ro)*inv,b=(hi-ro)*inv,nr=min(a,b),fr=max(a,b);float t=max(max3(nr),skip),tf=min3(fr);
   if(t<tf){
@@ -108,10 +146,11 @@ void main(){
         else{
           if(m==17&&(c.y&3)==3)base=vec3(.8,.72,.6);
           if(m==27)base*=.86+.28*fract(sin(float(c.x*13+c.z*7))*43.7);                 // patchy grass
-          if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
+          if(m==1&&space>.5){ivec3 q=c&7;base*=(q.x==0||q.y==0||q.z==0?.74:1.)*vec3(.92,.97,1.06);}      // the ship's frame: plates with seams
+          else if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
           base=light(base,p,n,c);
         }
-        sum+=clear*mix(base,fog,1.-exp(-t*.0028));clear=0.;break;
+        sum+=clear*mix(base,fog,1.-exp(-t*fk));clear=0.;break;
       }
       float t2=advance(c,ro,rd,inv,s,jump,n);
       if(m!=0){
@@ -126,7 +165,7 @@ void main(){
         }
         if(before!=m&&m==19){float f=pow(1.-abs(dot(rd,n0)),2.);al=max(al,.1+.5*f);}
         if(veil>1e8&&al>.3)veil=t;
-        sum+=clear*al*mix(col,fog,1.-exp(-t*.0028));clear*=1.-al;
+        sum+=clear*al*mix(col,fog,1.-exp(-t*fk));clear*=1.-al;
       }
       before=m;t=t2;
       if(clear<.03||t>=tf-1e-4)break;
@@ -155,8 +194,8 @@ void main(){
   if(vG>.5)col=vC*(1.2+vG*.6);
   else{
     float g=texture(info,(vP+n*3.).xzy/vec3(${W},${D},${H})).g;
-    vec3 skyl=vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;
-    col=vC*(skyl+max(dot(n,SUN),0.)*lit*vec3(1.05,.88,.66)+g*g*vec3(3.4,1.9,.9)+lampLight(vP,n));
+    vec3 skyl=skyLight(n);
+    col=vC*(skyl+max(dot(n,SUN),0.)*lit*vec3(1.05,.88,.66)+g*g*glowLight()+lampLight(vP,n));
     col+=pow(1.-max(dot(n,-rd),0.),3.)*.07;                    // a thin rim, so characters stand out from the ground
   }
   col=mix(col,flash.rgb,flash.a);
@@ -264,7 +303,7 @@ function upload(vox, info, changed) {
 }
 
 // One picture. view: { eye, r, u, f, focal, skip }. blobs: [x, y, z, radius] of each character. lamps: [x, y, z, reach, r, g, b].
-let view = null, size = [2, 2];
+let view = null, size = [2, 2], space = 0;
 function begin(v, w, h, time, shadows, blobs, lamps) {
   view = v; size = [w, h];
   gl.viewport(0, 0, w, h);
@@ -273,7 +312,7 @@ function begin(v, w, h, time, shadows, blobs, lamps) {
   gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f);
   gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
-  gl.uniform1i(U.shadows, shadows);
+  gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.ptime, time % 4000);
   const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
   for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
   gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
@@ -292,7 +331,7 @@ function frame() {
   gl.uniform3fv(M.eye, v.eye); gl.uniformMatrix3fv(M.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(M.res, size[0], size[1]); gl.uniform1f(M.focal, v.focal);
   if (plain) return;
-  gl.uniform1i(M.info, 1);
+  gl.uniform1i(M.info, 1); gl.uniform1f(M.space, space);
   gl.uniform4fv(M['lamp[0]'], lit[0]); gl.uniform3fv(M['lampCol[0]'], lit[1]); gl.uniform1i(M.lamps, lit[2]);
 }
 // A model with one matrix per part. flash: [r, g, b, amount] laid over its colours. lit: 0 in shade to 1 in the sun. fade: 1 = whole.
@@ -340,5 +379,5 @@ function boxes(data, count) {
 }
 function end() { gl.disable(gl.DEPTH_TEST); }
 
-return { setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { get space() { return space; }, set space(v) { space = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

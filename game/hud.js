@@ -101,7 +101,7 @@ function draw(dt, fps) {
       c.beginPath(); c.arc(cx, cy, r, a1 - (a1 - a0) * P.heat, a1); c.stroke();
     }
     if (P.venting) label('VENTING', cx, cy + r + 20 * S, 14, AMBER, 'center');
-    const tr = !target && G.aim && G.aim.far < 90 && TRAITS[G.aim.m];
+    const tr = !target && G.aim && G.aim.far < 90 && (G.mission && G.mission.traits && G.mission.traits[G.aim.m] || TRAITS[G.aim.m]);
     if (tr) { c.globalAlpha = .8; label(tr[0].toUpperCase(), cx + 46 * S, cy + 3 * S, 13, WHITE, 'left', 700); label(tr[1], cx + 46 * S, cy + 18 * S, 13, 'rgba(242,245,247,.75)'); c.globalAlpha = 1; }
     // A hit: a cross. Wider and red for a kill, amber for a weak spot.
     if (G.hitMark > 0) {
@@ -176,8 +176,9 @@ function draw(dt, fps) {
   // Top left: what to do now. Top right: what is carried, the nest, and the generator while it is being broken.
   if (G.opened && G.stageNow) {
     label(G.stageNow.title.toUpperCase(), 28 * S, 34 * S, 20, WHITE, 'left', 700);
-    const dead = G.nest.filter(n => !n.alive).length;
-    label(`Nests destroyed  ${dead} / ${G.nest.length}`, 28 * S, 54 * S, 14, dead === G.nest.length ? TEAL : 'rgba(242,245,247,.75)');
+    const dead = G.nest.filter(n => !n.alive).length, note = G.mission && G.mission.note ? G.mission.note() : null;
+    if (G.mission) { if (note) label(note, 28 * S, 54 * S, 14, 'rgba(242,245,247,.75)'); }
+    else label(`Nests destroyed  ${dead} / ${G.nest.length}`, 28 * S, 54 * S, 14, dead === G.nest.length ? TEAL : 'rgba(242,245,247,.75)');
   }
   let ry = 30 * S;
   if (G.has.cell && !G.lit) { label('POWER CELL', rx, ry, 14, TEAL, 'right', 700); ry += 18 * S; }
@@ -204,10 +205,11 @@ function draw(dt, fps) {
   if (G.pylon) G.pylon.forEach((p, n) => {
     const q = LEVEL.pylons[n];
     if (p.hp <= 0 || !(p.hit > 0 || (p.hp < p.top && Math.hypot(P.x - q[0], P.z - q[2]) < 50))) return;
-    label('SHIELD PYLON', rx, ry, 14, p.hit > 0 ? RED : 'rgba(242,245,247,.8)', 'right');
+    label(G.mission && G.mission.pylonName || 'SHIELD PYLON', rx, ry, 14, p.hit > 0 ? RED : 'rgba(242,245,247,.8)', 'right');
     bar(rx - 190 * S, ry + 7 * S, 184 * S, 10 * S, p.hp / p.top, '#40d8ff');
     ry += 30 * S;
   });
+  if (G.mission && G.mission.hud) G.mission.hud({ c, label, bar, S, W, H, cx, rx, ry, TEAL, RED, AMBER, WHITE });      // another level's own read-outs
   if (Render.trouble) label(Render.trouble, 28 * S, H - 14 * S, 11, 'rgba(255,255,255,.55)');
   if (G.debug) {
     label(`${Math.round(fps)} frames/s   picture ${Math.round((G.scale || 1) * (G.res || 1) * 100)}%   game ${(G.ms || 0).toFixed(1)} ms   frame ${(G.ms2 || 0).toFixed(1)} ms   map ${(G.cost || 0).toFixed(1)} ms x ${Math.round(G.rate || 0)}/s   sent ${Math.round(Render.sent / 1024)} KB   fire ${G.count ? G.count[13] : 0}   smoke ${G.count ? G.count[14] : 0}   flying ${G.flying || 0}   foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.8)');

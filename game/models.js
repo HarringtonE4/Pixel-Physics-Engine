@@ -282,5 +282,5 @@ function point(name, a, part, p, size = 1) {
 }
 const scratch = new Float32Array(16 * 12);
 
-return { MODELS, mats, point, face, C };
+return { MODELS, RIGS, build, side, person, mats, point, face, C };
 })();

@@ -58,6 +58,7 @@ input[type=range]{accent-color:var(--teal);width:130px}
     <div class="keys"></div>
     <div class="keyrow"><span class="keyhelp"></span><button type="button" class="quiet resetkeys">Reset keys</button></div>
     <div class="row"><button id="go" disabled>Loading the forest</button>
+      <span class="pick" role="group" aria-label="Level"><button class="quiet on" data-level="1">Level 1</button><button class="quiet" data-level="2">Level 2</button></span>
       <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span></div>
   </div>
 </div>
@@ -82,12 +83,13 @@ input[type=range]{accent-color:var(--teal);width:130px}
   <div class="card">
     <h2 id="endTitle">The ship is safe</h2>
     <p id="endText" class="lead"></p>
-    <div class="row"><button id="retry">Back to the checkpoint</button><button id="again" class="quiet">Start over</button></div>
+    <div class="row"><button id="next" hidden>Continue to the next level</button><button id="retry">Back to the checkpoint</button><button id="again" class="quiet">Start over</button></div>
   </div>
 </div>
 <div id="note" hidden></div>
 
 <script src="level.js"></script>
+<script src="places2.js"></script>
 <script src="world.js"></script>
 <script src="models.js"></script>
 <script src="render.js"></script>
@@ -96,6 +98,8 @@ input[type=range]{accent-color:var(--teal);width:130px}
 <script src="keys.js"></script>
 <script src="enemies.js"></script>
 <script src="hud.js"></script>
+<script src="mechs.js"></script>
 <script src="game.js"></script>
+<script src="mission2.js"></script>
 </body>
 </html>

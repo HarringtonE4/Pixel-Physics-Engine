@@ -503,7 +503,8 @@ function die(e, dir) {
   const T = e.T, c = chest(e), far = toPlayer(e), v = dir ? [dir[0] * .35, .12, dir[2] * .35] : [0, .15, 0];
   G.cmds.push({ k: 'gibs', x: c[0], y: c[1], z: c[2], n: T.bits, t: T.gore, v, wide: T.big ? .55 : .32, size: Math.max(1, T.half * .8) });
   Fx.burst(c, T.big ? 60 : 18, { c: T.col, c2: T.gore === GORE ? [.6, .1, .3] : [1, .7, .2], speed: T.big ? 45 : 24, up: 10, life: .8, size: T.big ? .5 : .3, glow: T.gore === GORE ? 0 : 1 });
-  if (e.type === 'spitter') {
+  if (T.onDie) T.onDie(e, c, far, v);                           // a kind that another file added says for itself what its death does
+  else if (e.type === 'spitter') {
     G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 7, who: 2 }, { k: 'fill', x: c[0], y: c[1] + 3, z: c[2], r: 3.6, t: ACID }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 40, t: DARK, wide: .6, size: 3 });
   } else if (e.type === 'brute') { G.cmds.push({ k: 'pulse', x: c[0], y: e.y + 1, z: c[2], r: 12, force: 1 }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 36, t: STONE, wide: .45, size: 3 }); Sound.growl(far); G.shake = Math.max(G.shake, .6); }
   else if (e.type === 'drone') { G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 2.6, who: 2 }); }
@@ -606,9 +607,9 @@ function idle(e, dt, P, far) {
   const quiet = P.crouch ? .55 : 1;                      // a crouching player is seen from little more than half as far
   if ((e.sees && far < (T.fly ? 95 : 80) * quiet && !P.dead) || far < 13 * quiet) { wake(e, true); return; }
   if (T.fly) {                                           // a wasp hangs over its post, drifting round it
-    const a = e.t * .35 + e.seed, tx = (e.hear ? e.hear.x : post.x) + Math.cos(a) * 7, tz = (e.hear ? e.hear.z : post.z) + Math.sin(a) * 7, ty = World.floorAt(tx, tz, 60, 4) + 13 + Math.sin(e.t * 1.3) * 1.5;
+    const a = e.t * .35 + e.seed, tx = (e.hear ? e.hear.x : post.x) + Math.cos(a) * 7, tz = (e.hear ? e.hear.z : post.z) + Math.sin(a) * 7, ty = World.floorAt(tx, tz, post.from || 60, 4) + 13 + Math.sin(e.t * 1.3) * 1.5;
     const k = Math.min(1, dt * (e.hear ? 1.2 : 2));
-    e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.y += (Math.min(56, ty) - e.y) * Math.min(1, dt * 2); e.yaw = turnTo(e.yaw, a + Math.PI / 2, dt * 3);
+    e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.y += (Math.min(post.top || 56, ty) - e.y) * Math.min(1, dt * 2); e.yaw = turnTo(e.yaw, a + Math.PI / 2, dt * 3);
     if (e.hear && (e.hear.t -= dt) < -4) e.hear = null;
     return;
   }
@@ -678,5 +679,5 @@ function update(dt) {
   for (let k = list.length - 1; k >= 0; k--) if (list[k].dead) list.splice(k, 1);
 }
 
-return { TYPES, WEAK, WEAK_WORDS, spawn, update, damage, die, blast, shove, scorch, freeze, shock, chest, eye, noise, wake };
+return { TYPES, BRAINS, go, stand, skirmish, batter, front, WEAK, WEAK_WORDS, spawn, update, damage, die, blast, shove, scorch, freeze, shock, chest, eye, noise, wake };
 })();
