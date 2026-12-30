@@ -194,12 +194,23 @@ addEventListener('mousemove', e => {
   lookX += e.movementX || 0; lookY += e.movementY || 0;
 });
 addEventListener('contextmenu', e => e.preventDefault());
+// The mouse's back and forward buttons would take the browser off the page, and the game with it. Where the browser tells the page
+// about the press, the press is swallowed here (it can still be given to an action in the key settings).
+for (const type of ['mousedown', 'mouseup', 'auxclick', 'pointerdown', 'pointerup']) addEventListener(type, e => { if (e.button === 3 || e.button === 4) e.preventDefault(); }, true);
+// Some browsers go back without telling the page. For those, the game keeps one spare step in the browser's history while it is being
+// played: going back lands on that step, the page stays, and the step is put back at the next key or click.
+let spareStep = false, wantStep = false;
+function keepStep() { if (!wantStep || spareStep) return; try { history.pushState({ ironwood: 1 }, ''); spareStep = true; } catch { wantStep = false; } }
+addEventListener('popstate', () => { spareStep = false; if (G.state === 'play') pause(true); });
+for (const type of ['keydown', 'mousedown']) addEventListener(type, keepStep, true);
+addEventListener('beforeunload', e => { if (G.state === 'play' || G.state === 'pause') { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') pause(true); });
 
 // ---- Screens ----
 function show(id) { for (const s of ['title', 'pause', 'end']) $(s).hidden = s !== id; }
 function begin() {
   if (!G.ready) return;
+  wantStep = true; keepStep();
   Sound.start();
   G.state = 'play'; show(null); lock();
   tell({ paused: false });
