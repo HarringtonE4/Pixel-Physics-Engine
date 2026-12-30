@@ -6,7 +6,7 @@
 const { G, say, tipOnce, MATS } = GAME;
 const L = LEVEL2, S2 = SHIP2, FL = S2.floor, IN = 29;          // IN: the height to look down from to find a deck, not the roof
 const RAID = new Set(['slinger', 'pyro', 'sniper']);
-const cmd = m => G.cmds.push(m);
+const cmd = (...m) => G.cmds.push(...m);                      // one or several at once
 const doorAt = n => [WALLS2[n][0] + 2, 18, 128];
 const PAIR = { 2: 3, 3: 2, 4: 5, 5: 4 };                        // the two doors of each airlock: one opens, the other shuts
 
@@ -172,6 +172,7 @@ const mission = {
       const n = +id.slice(4), o = PAIR[n];
       m.doors[n] = true; m.doors[o] = false; if (n === 2) m.lockA = true;
       cmd({ k: 'act', what: 'field', name: 'door' + o, up: true }, { k: 'act', what: 'field', name: 'door' + n }); Sound.door();
+      if (n === 3 && !m.ran) say('The gantry is not out', 'Its console is at the south end of this lock. Without it the only way over is along the stumps of the keel, to the north.', 6);
       if (n === 3 || n === 4) tipOnce('vacuum', 'No air', 'Your suit holds about forty seconds of air. It fills again wherever there is air to breathe. Out in the Cut there is hardly any weight either: jumps carry a long way.');
     } else if (id === 'heavy') {
       G.has.heavy = true; Sound.pickup();
