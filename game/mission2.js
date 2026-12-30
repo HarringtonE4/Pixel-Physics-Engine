@@ -62,7 +62,7 @@ const SECRETS = [[298.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', 
 const seen = { left: [], vents: [], gantry: -1 };
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, ran: false, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
-  relays: 3, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false,
+  relays: 3, through6: false, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false,
   cells: L.cells.map(() => ({ dead: false, t: rand(2, 5) })), steam: L.steam.map(() => ({ on: 0, hiss: 0 })), sparks: [], scald: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Render.space = 1; } return M; };
 
@@ -118,7 +118,7 @@ const mission = {
   space: 1,
   orbit: [70, 16, 128, 30, 24],                                // the title screen's camera: round the rescue ship in the hangar
   pylonName: 'FIELD RELAY',
-  traits: { 1: ['Frame', 'the ship\'s bones: nothing breaks them'], 19: ['Glass', 'a hole through the hull lets the air out'], 25: ['Hull plate', 'a hole through the hull lets the air out'], 33: ['Field', 'holds air in, and you out'], 26: ['Core', 'lit, and hard: blasts and electricity break it'], 36: ['Ceramic', 'cracks under fire, and holds molten metal'], 10: ['Molten metal', 'burns whatever stands in it; water turns it to stone'] },
+  traits: { 1: ['Outer hull', 'the keel, the ribs and the roof: nothing breaks them'], 23: ['Metal', 'the ship is built of it: hard, but beams, blasts and acid get through'], 24: ['Plastic', 'panels and lockers: bullets go straight through'], 19: ['Glass', 'a hole through the hull lets the air out'], 25: ['Hull plate', 'a hole through the hull lets the air out'], 33: ['Field', 'holds air in, and you out'], 26: ['Core', 'lit, and hard: blasts and electricity break it'], 36: ['Ceramic', 'cracks under fire, and holds molten metal'], 10: ['Molten metal', 'burns whatever stands in it; water turns it to stone'] },
 
   enter() {                                                    // the lancers aboard are machines through and through
     G.overseerCalls = e => { if (G.enemies.filter(o => o.type === 'scrapper' && !o.dead).length < 5) { say('', 'The overseer is calling scrappers', 3); for (const z of [110, 146]) arrive('scrapper', 886, z); } };
@@ -129,6 +129,13 @@ const mission = {
     M = null; seen.left = []; seen.vents = []; seen.gantry = -1;
   },
   leave() { Object.assign(Enemies.TYPES.lancer, mission.was); },
+
+  // A lancer's beam has landed on cube c: here it cuts.
+  cut(c, d) {
+    cmd({ k: 'act', what: 'cut', c, d });
+    const P = G.player;
+    if (Math.hypot(c[0] - P.x, c[2] - P.z) < 14) tipOnce('cut', 'Cutting beam', 'A lancer\'s beam burns through whatever you stand behind: plastic at once, metal a moment later. Cover buys you a second, no more. Keep moving, or get to the lancer first.');
+  },
 
   report(m) {
     const k = m.marks;
@@ -192,7 +199,16 @@ const mission = {
       if (G.carry && G.time < 1) { P.alt = G.carry.alt ? { ...G.carry.alt } : null; P.nades = Math.max(P.nades, G.carry.nades || 0); P.oil = Math.max(P.oil, G.carry.oil || 0); G.has.heavy = !!G.carry.heavy; }
     }
     if (P.x > 580) m.crossed = true;
-    return [G.opened, m.gate, m.door1, m.lockA, m.crossed, G.domeDown, m.fabsDown, m.helm];
+    // Everything inside the hull can be broken, the walls across the ship too. Whoever cuts a way through one has got past its
+    // door: the door opens behind them and its stage counts as done.
+    if (G.opened && !P.dead) {
+      const own = small => say('Your own way through', small, 5);
+      if (!m.gate && P.x > 166) { m.gate = true; cmd({ k: 'gate' }); own('That was a wall. The inner door opens behind you.'); }
+      if (!m.door1 && P.x > 316) { m.door1 = true; cmd({ k: 'act', what: 'field', name: 'door1' }); own('No key needed after all. The door opens behind you.'); }
+      if (!m.lockA && P.x > 464) m.lockA = true;
+      if (!m.through6 && !G.domeDown && P.x > 744) { m.through6 = true; own('The field across the bow still stands, and you are past it.'); }
+    }
+    return [G.opened, m.gate, m.door1, m.lockA, m.crossed, G.domeDown || m.through6, m.fabsDown, m.helm];
   },
   goal(S, P) {
     const m = state(), id = S.id, near = list => list.reduce((a, b) => Math.hypot(a[0] - P.x, a[2] - P.z) < Math.hypot(b[0] - P.x, b[2] - P.z) ? a : b);
@@ -265,7 +281,7 @@ const mission = {
       else tell('The field is down', 'The way to the bow is open. What lies beyond used to be the crew deck.', 6);
     }
     // ---- The fabricators ----
-    if (G.domeDown) L.fabs.forEach((f, n) => {
+    if (G.domeDown || m.through6) L.fabs.forEach((f, n) => {
       if (!m.fabs[n]) return;
       if (seen.left[WATCH2.fabs[n]] < .75) {
         m.fabs[n] = false;
@@ -353,7 +369,7 @@ const mission = {
       }
     }
     // ---- Things worth a word the first time the player comes by ----
-    if (G.domeDown && P.x > 740 && P.x < 752) tipOnce('melt', 'The melt', 'The trench is where the machines dissolve what they strip, and the glass vat on the causeway is what they dissolve it in. A trench holds whatever is poured into it.');
+    if ((G.domeDown || m.through6) && P.x > 740 && P.x < 752) tipOnce('melt', 'The melt', 'The trench is where the machines dissolve what they strip, and the glass vat on the causeway is what they dissolve it in. A trench holds whatever is poured into it.');
     if (P.x < 40 && G.opened) tipOnce('mouth', 'Field emitters', 'The two lit columns by the stern hold the air in across the hangar\'s open mouth. Without them the hangar would empty into space, and take everything loose with it.');
     if (P.x > 166 && P.x < 200) tipOnce('hung', 'Hung cargo', 'The pod under each crane hangs from two red clamps. Shoot both away and it comes down on whatever stands beneath.');
     if (m.gate && P.x > 162 && P.x < 180) tipOnce('hold', 'The hold', 'Two storeys. The steps ahead go down into the pit, where the cargo and most of the machines are. The steps either side go up to the galleries along the walls, which look down into it.');

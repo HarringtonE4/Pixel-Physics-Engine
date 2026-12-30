@@ -1,7 +1,8 @@
 // Level two: the Meridian, a carrier in low orbit, overrun by machines. This file is joined between places2.js and sim.js in the
 // worker (and in the tests), where it builds the ship out of cubes. The page never loads it: it reads places2.js for where things are.
-// The decks, the ribs, the roof and the walls across the ship are the frame: bedrock, which nothing breaks and which never falls.
-// Everything else stands on the frame and can be shot apart: hull panels, windows, doors, cargo, machinery.
+// Only the outer shell is bedrock, which nothing breaks and which never falls: the keel under the deck, the ribs and the bands of
+// the side walls, the roof, the stern and the bow. Everything inside it is metal or plastic and can be shot, blown or cut apart:
+// the deck plating, the walls across the ship, galleries, stairs, cranes, cargo, machinery. What is cut off from the deck falls.
 
 const MAPW = 1024, MAPH = 64, MAPD = 256;
 const LEVEL = LEVEL2;
@@ -15,8 +16,8 @@ function hash2(x, z, s) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-// The decks here are bedrock, and nearly everything aboard stands straight on them. The simulation's test for a standing piece
-// that is top-heavy looks at every height down to the bottom of the map, so anything standing on bedrock counted as toppling.
+// The keel is bedrock, and some things aboard stand straight on it. The simulation's test for a standing piece that is top-heavy
+// looks at every height down to the bottom of the map, so anything standing on bedrock counted as toppling.
 // This is the same test, stopped at the piece's own foot. buildLevel puts it in place of the simulation's.
 function weakSpot2(cells, n, id) {
   above.fill(0); rims.fill(-1e9);
@@ -45,6 +46,13 @@ const frameBox = (x0, y0, z0, x1, y1, z1) => { for (let y = y0; y <= y1; y++) fo
 const carve = (x0, y0, z0, x1, y1, z1) => { for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) hollow(at(x, y, z), EMPTY); };
 const set = (x, y, z, t) => put(at(x, y, z), t);                // never changes the frame
 const fillBox = (x0, y0, z0, x1, y1, z1, t) => { for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) put(at(x, y, z), typeof t === 'function' ? t(x, y, z) : t); };
+// What the inside of the ship is built of: metal plate with a dark seam every eight cubes. It breaks like anything else.
+const DECK = FL - 4;                                            // the deck plating is four cubes of it, over the keel
+const plate = (x, y, z) => x % 8 === 0 || z % 8 === 0 ? DARK : METAL;
+const girder = (x, y, z) => y % 6 === 0 ? DARK : METAL;
+// A raised deck: two cubes of plate on a body of plastic panels between metal posts.
+const raised = top => (x, y, z) => y >= top - 1 ? plate(x, y, z) : x % 6 === 0 || z % 6 === 0 ? METAL : PLASTIC;
+const build = (x0, y0, z0, x1, y1, z1, t = plate) => fillBox(x0, y0, z0, x1, y1, z1, t);
 const onShell = (a, y, b, w, h, d) => a === 0 || b === 0 || a === w - 1 || b === d - 1 || y === 0 || y === h - 1;
 
 // A loose thing: one piece that only rests where it is, so bullets and blasts can knock it about. what(a, y, b): the material of
@@ -114,7 +122,8 @@ function hullShell() {
     if (x >= S2.cut[0] && x <= S2.cut[1]) continue;
     const hw = shipHalf2(x), zA = S2.zc - hw, zB = S2.zc + hw - 1, rib = x % 16 < 2, fill = bayOf(x);
     for (let z = zA; z <= zB; z++) {
-      for (let y = S2.keel; y < FL; y++) frame(x, y, z);
+      const inner = !torn(x) && z >= zA + 2 && z <= zB - 2 && x >= S2.x0 + 2 && x < S2.x1 - 2;      // under the walls, and where the ship is torn open, the keel comes right up
+      for (let y = S2.keel; y < FL; y++) { if (inner && y >= DECK) set(x, y, z, plate(x, y, z)); else frame(x, y, z); }
       if (torn(x)) continue;
       for (let y = RF; y < RF + 2; y++) frame(x, y, z);
       // The side walls are two cubes thick.
@@ -132,12 +141,12 @@ function hullShell() {
   const hb = shipHalf2(S2.x1 - 1);
   for (let z = S2.zc - hb; z < S2.zc + hb; z++) for (let y = FL; y < RF; y++) for (const x of [S2.x1 - 2, S2.x1 - 1]) { if (y < FL + 2 || y > RF - 3 || z < S2.zc - hb + 2 || z >= S2.zc + hb - 2) frame(x, y, z); else { hollow(at(x, y, z), EMPTY); set(x, y, z, GLASS); } }
 }
-// The walls across the ship, each with one doorway. Some doorways are shut by a field until the game opens them.
+// The walls across the ship, each with one doorway: four cubes of metal. Some doorways are shut by a field until the game opens them.
 const FIELDS = { mouth: [] }, opening = [];             // FIELDS: every cube of each field, by name. opening: the ones going down
 function crossWalls() {
   WALLS2.forEach(([x, shut], n) => {
     const hw = shipHalf2(x);
-    frameBox(x, FL, S2.zc - hw + 2, x + 3, RF - 1, S2.zc + hw - 3);
+    build(x, FL, S2.zc - hw + 2, x + 3, RF - 1, S2.zc + hw - 3, (X, Y, Z) => Z % 8 === 0 || Y === FL + 15 || (Y <= DOOR2.top + 1 && (Z === DOOR2.z0 - 1 || Z === DOOR2.z1 + 1)) || (Y === DOOR2.top + 1 && Z >= DOOR2.z0 && Z <= DOOR2.z1) ? DARK : METAL);
     carve(x, FL, DOOR2.z0, x + 3, DOOR2.top, DOOR2.z1);
     const list = FIELDS['door' + n] = [];
     for (let y = FL; y <= DOOR2.top; y++) for (let z = DOOR2.z0; z <= DOOR2.z1; z++) for (const X of [x + 1, x + 2]) list.push(at(X, y, z));
@@ -155,7 +164,7 @@ function raiseField(name, only) {
 let rampCells = [], rampStage = -1;
 function rescueShip() {
   const { x0, x1, z0, z1, y } = LEVEL.pod, top = y + 12;                        // y: the first cube of air over its floor
-  for (const [x, z] of [[x0 + 3, z0 + 2], [x0 + 3, z1 - 5], [x1 - 9, z0 + 2], [x1 - 9, z1 - 5]]) frameBox(x, FL, z, x + 3, y - 3, z + 3);      // the skids it stands on
+  for (const [x, z] of [[x0 + 3, z0 + 2], [x0 + 3, z1 - 5], [x1 - 9, z0 + 2], [x1 - 9, z1 - 5]]) build(x, FL, z, x + 3, y - 3, z + 3, girder);      // the skids it stands on
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
     const nose = Math.max(0, x - (x1 - 8)), lo = z0 + nose, hi = z1 - nose;      // the nose draws in
     if (z < lo || z > hi) continue;
@@ -195,7 +204,7 @@ function rampTick() {
 // A shuttle the machines have been taking apart: the plating is gone from one side and from the roof.
 function hulk(x0, z0, long, wide, seed) {
   const y = FL + 2, top = y + 9;
-  for (const [x, z] of [[x0 + 3, z0 + 2], [x0 + 3, z0 + wide - 6], [x0 + long - 8, z0 + 2], [x0 + long - 8, z0 + wide - 6]]) frameBox(x, FL, z, x + 3, y - 1, z + 3);
+  for (const [x, z] of [[x0 + 3, z0 + 2], [x0 + 3, z0 + wide - 6], [x0 + long - 8, z0 + 2], [x0 + long - 8, z0 + wide - 6]]) build(x, FL, z, x + 3, y - 1, z + 3, girder);
   for (let x = x0; x < x0 + long; x++) for (let z = z0; z < z0 + wide; z++) for (let Y = y; Y <= top; Y++) {
     const wall = x < x0 + 2 || x >= x0 + long - 2 || z < z0 + 2 || z >= z0 + wide - 2, slab = Y < y + 2 || Y > top - 2;
     if (!wall && !slab) continue;
@@ -206,12 +215,12 @@ function hulk(x0, z0, long, wide, seed) {
 }
 function hangar() {
   rescueShip();
-  hulk(96, 136, 40, 22, 7); hulk(104, 104, 30, 20, 9);
+  hulk(96, 136, 40, 22, 7);
   // The gallery along the north wall, the stairs up to it, and the control booth at its far end.
   const [gx0, gx1, gz0, gz1, gy] = LEVEL.gallery;
-  frameBox(gx0, FL, gz0, gx1, gy - 1, gz1);
-  for (let x = gx0; x <= gx1; x++) for (let Y = FL; Y < gy; Y++) set(x, Y, gz1 + 1, x % 6 === 0 || Y === gy - 1 ? DARK : (x % 6 === 3 && Y === FL + 3) ? REDP : HULL);      // lockers along its face
-  for (let i = 0; i < gy - FL; i++) frameBox(gx0 - 2 * (gy - FL) + i * 2, FL, gz0 + 2, gx0 - 2 * (gy - FL) + i * 2 + 1, FL + i, gz0 + 9);
+  build(gx0, FL, gz0, gx1, gy - 1, gz1, raised(gy - 1));
+  for (let x = gx0; x <= gx1; x++) for (let Y = FL; Y < gy; Y++) set(x, Y, gz1 + 1, x % 6 === 0 || Y === gy - 1 ? DARK : (x % 6 === 3 && Y === FL + 3) ? REDP : PLASTIC);      // lockers along its face
+  for (let i = 0; i < gy - FL; i++) build(gx0 - 2 * (gy - FL) + i * 2, FL, gz0 + 2, gx0 - 2 * (gy - FL) + i * 2 + 1, FL + i, gz0 + 9);
   for (let x = gx0; x <= gx1; x++) if (x < 138) for (let Y = gy; Y <= gy + 2; Y++) if (Y === gy + 2 || x % 4 === 0) set(x, Y, gz1, METAL);      // the rail
   for (let z = gz0; z <= gz1; z++) for (let Y = gy; Y < RF; Y++) if (!(z >= gz0 + 8 && z <= gz0 + 14 && Y < gy + 12)) set(138, Y, z, Y < gy + 3 ? METAL : GLASS);   // the booth's front, with a doorway
   for (let x = 139; x <= gx1; x++) for (let Y = gy; Y < RF; Y++) set(x, Y, gz1, Y < gy + 3 ? METAL : GLASS);
@@ -223,8 +232,7 @@ function hangar() {
     fillBox(27, FL, z, 31, FL + 1, z + 4, DARK); fillBox(28, FL + 2, z + 1, 30, FL + 8, z + 3, CORE); fillBox(27, FL + 9, z, 31, FL + 9, z + 4, DARK);
     watch(28, FL + 2, z + 1, 30, FL + 8, z + 3, CORE);
   }
-  for (const [name, x, z, more] of [['crate', 60, 100], ['crate', 66, 101], ['woodCrate', 82, 150], ['barrel', 92, 122], ['barrel', 118, 128], ['drum', 126, 132], ['barrier', 134, 112], ['barrier', 138, 138],
-    ['barrier', 146, 122, 1], ['pipe', 100, 168], ['crate', 110, 86], ['crate', 122, 90], ['woodCrate', 132, 86], ['tank', 72, 86, WATER], ['container', 60, 152], ['crate', 150, 150], ['drum', 152, 160], ['desk', 153, 88, 1]])
+  for (const [name, x, z, more] of [['crate', 60, 100], ['barrel', 92, 122], ['barrier', 134, 112], ['barrier', 146, 122, 1], ['pipe', 100, 168], ['crate', 122, 90], ['tank', 72, 86, WATER], ['container', 60, 152], ['desk', 153, 88, 1]])
     THINGS[name](x, z, more);
   for (const [x, z] of [[40, 92], [40, 162], [88, 110], [128, 150], [150, 108], [112, 170]]) lightPost(x, z);
   lightPost(120, 92, LEVEL.gallery[4], 5);
@@ -236,17 +244,17 @@ function hangar() {
 // either down or up. The key is up on the north gallery, at its far end, and the machines have cut a stretch out of that gallery.
 function cargo() {
   const H = LEVEL.hold, LOW = H.low, UPY = H.up, [n0, n1] = H.notch, [b0, b1] = H.bridge;
-  frameBox(H.x0, FL, 82, H.x1, UPY - 1, H.z0 - 1); frameBox(H.x0, FL, H.z1 + 1, H.x1, UPY - 1, 173);
+  build(H.x0, FL, 82, H.x1, UPY - 1, H.z0 - 1, raised(UPY - 1)); build(H.x0, FL, H.z1 + 1, H.x1, UPY - 1, 173, raised(UPY - 1));
   carve(H.x0, LOW, H.z0, H.x1, FL - 1, H.z1);
   carve(n0, LOW, 82, n1, UPY - 1, H.z0 - 1);
   // Steps: down from each landing into the pit, as wide as the doorways; up from the landings to the galleries; and up the
   // north side of the notch, from the pit to what is left of the north gallery beyond it.
-  for (let i = 0; i < FL - LOW - 1; i++) { frameBox(H.x0 + 2 * i, LOW, DOOR2.z0, H.x0 + 2 * i + 1, FL - 2 - i, DOOR2.z1); frameBox(H.x1 - 2 * i - 1, LOW, DOOR2.z0, H.x1 - 2 * i, FL - 2 - i, DOOR2.z1); }
+  for (let i = 0; i < FL - LOW - 1; i++) { build(H.x0 + 2 * i, LOW, DOOR2.z0, H.x0 + 2 * i + 1, FL - 2 - i, DOOR2.z1); build(H.x1 - 2 * i - 1, LOW, DOOR2.z0, H.x1 - 2 * i, FL - 2 - i, DOOR2.z1); }
   for (let i = 0; i < UPY - FL; i++) {
-    for (const [z0, z1] of [[88, 99], [156, 167]]) frameBox(H.x0 - 8 + 2 * i, FL, z0, H.x0 - 7 + 2 * i, FL + i, z1);
-    frameBox(H.x1 + 7 - 2 * i, FL, 150, H.x1 + 8 - 2 * i, FL + i, 153);
+    for (const [z0, z1] of [[88, 99], [156, 167]]) build(H.x0 - 8 + 2 * i, FL, z0, H.x0 - 7 + 2 * i, FL + i, z1);
+    build(H.x1 + 7 - 2 * i, FL, 150, H.x1 + 8 - 2 * i, FL + i, 153);
   }
-  for (let i = 0; i < UPY - LOW; i++) frameBox(n0 + 2 * i, LOW, 82, n0 + 2 * i + 1, LOW + i, 91);
+  for (let i = 0; i < UPY - LOW; i++) build(n0 + 2 * i, LOW, 82, n0 + 2 * i + 1, LOW + i, 91);
   // Rails: along the galleries over the pit, and along the landings either side of their steps.
   const rail = (x, y, z, post) => { for (let Y = y; Y <= y + 2; Y++) if (Y === y + 2 || post) set(x, Y, z, METAL); };
   for (let x = H.x0; x <= H.x1; x++) for (const z of [H.z0 - 1, H.z1 + 1]) if (!(x >= b0 && x <= b1) && !(z < 128 && x >= n0 && x <= n1)) rail(x, UPY, z, x % 4 === 0);
@@ -256,8 +264,8 @@ function cargo() {
   for (let z = H.z0; z <= H.z1; z++) for (const x of [b0, b1]) for (let Y = UPY; Y <= UPY + 2; Y++) if (Y === UPY + 2 || z % 4 === 0) set(x, Y, z, Y === UPY + 2 ? REDP : DARK);
   // Crane frames across the pit. A cargo pod hangs beside each cross beam from two red clamps: shoot them away and it comes down.
   for (const x of [196, 236, 276]) {
-    frameBox(x, LOW, 108, x + 3, RF - 1, 111); frameBox(x, LOW, 144, x + 3, RF - 1, 147);
-    frameBox(x, 27, 112, x + 3, RF - 1, 143);
+    build(x, LOW, 108, x + 3, RF - 1, 111, girder); build(x, LOW, 144, x + 3, RF - 1, 147, girder);
+    build(x, 27, 112, x + 3, RF - 1, 143, (X, Y, Z) => Z % 6 === 0 ? DARK : METAL);
     hungPod(x);
   }
   // The cargo master's cage, across the far end of the north gallery: bars, a plastic door, a desk, and the command key on the desk.
@@ -272,32 +280,32 @@ function cargo() {
   watch(k[0], UPY + 3, k[2], k[0] + 1, UPY + 4, k[2] + 1, CORE);
   // The sump: the lowest corner of the pit, behind a kerb, a cube deep in water.
   const [s0, s1, sz0, sz1] = H.sump;
-  for (let x = s0; x <= s1; x++) for (let z = sz0; z <= sz1; z++) { if (x === s0 || x === s1 || z === sz0 || z === sz1) frame(x, LOW, z); else set(x, LOW, z, WATER); }
-  { const [cx, , cz] = LEVEL.cells[9]; frameBox(cx - 1, LOW, cz - 1, cx + 3, LOW, cz + 3); }                   // a foot for the cell that stands in it
+  for (let x = s0; x <= s1; x++) for (let z = sz0; z <= sz1; z++) { if (x === s0 || x === s1 || z === sz0 || z === sz1) set(x, LOW, z, DARK); else set(x, LOW, z, WATER); }
+  { const [cx, , cz] = LEVEL.cells[9]; build(cx - 1, LOW, cz - 1, cx + 3, LOW, cz + 3, () => DARK); }                   // a foot for the cell that stands in it
   for (const [name, x, z, more, y] of [
-    ['crate', 164, 104], ['barrier', 168, 112], ['barrier', 168, 142], ['woodCrate', 164, 146], ['tank', 164, 84, OIL],                                   // the near landing
-    ['container', 204, 112, 0, LOW], ['container', 206, 138, 0, LOW], ['container', 208, 138, 0, LOW + 9], ['crate', 228, 118, 0, LOW], ['barrel', 232, 138, 0, LOW],
-    ['drum', 226, 128, 0, LOW], ['woodCrate', 242, 114, 0, LOW], ['crate', 278, 112, 0, LOW], ['barrel', 280, 138, 0, LOW], ['container', 206, 94, 0, LOW],     // the pit, and the notch: this one is a step between the stub of the gallery and the steps
-    ['crate', 198, 86, 0, UPY], ['barrier', 186, 100, 0, UPY], ['crate', 232, 84, 0, UPY], ['woodCrate', 240, 98, 0, UPY], ['barrier', 256, 88, 1, UPY],       // the north gallery
-    ['crate', 284, 100, 0, UPY], ['desk', 284, 84, 1, UPY],                                                                                                // in the cage
-    ['container', 190, 160, 0, UPY], ['crate', 214, 152, 0, UPY], ['barrier', 224, 158, 1, UPY], ['tank', 254, 166, WATER, UPY], ['barrier', 276, 156, 1, UPY], ['crate', 282, 166, 0, UPY],   // the south gallery
-    ['crate', 300, 86], ['woodCrate', 300, 140], ['barrier', 292, 112]])                                                                                 // the far landing
+    ['barrier', 168, 112], ['tank', 164, 84, OIL],                                                                                                       // the near landing
+    ['container', 204, 112, 0, LOW], ['container', 206, 138, 0, LOW], ['barrel', 232, 138, 0, LOW], ['crate', 278, 112, 0, LOW],
+    ['container', 206, 94, 0, LOW],                                    // in the notch: this one is a step between the stub of the gallery and the steps
+    ['barrier', 186, 100, 0, UPY], ['crate', 232, 84, 0, UPY],                                                                                            // the north gallery
+    ['desk', 284, 84, 1, UPY],                                                                                                                           // in the cage
+    ['container', 190, 160, 0, UPY], ['barrier', 224, 158, 1, UPY], ['tank', 254, 166, WATER, UPY],                                                       // the south gallery
+    ['barrier', 292, 112]])                                                                                                                              // the far landing
     THINGS[name](x, z, more, y);
   for (const [x, z, y, high] of [[166, 116], [166, 138], [300, 114], [300, 142], [222, 128, LOW], [248, 108, LOW], [186, 84, UPY, 8], [236, 90, UPY, 8], [200, 152, UPY, 8], [250, 168, UPY, 8]]) lightPost(x, z, y, high);
-  // The ballast hopper: an open-topped glass bin of sand on a block of the frame too high to climb, with a pier either side of
+  // The ballast hopper: an open-topped glass bin of sand on a block of plate too high to climb, with a pier either side of
   // the ground in front of it. Break the glass front and the sand runs out between the piers into a slope that can be walked up,
   // into the bin, where the cargo master kept what was not on the manifest.
   const [lx0, lx1, lz0, lz1, ly] = LEVEL.loft;
-  frameBox(lx0, FL, lz0, lx1, ly - 1, lz1);
-  for (const x of [lx0 + 2, lx1 - 3]) frameBox(x, FL, lz0 - 12, x + 1, ly - 1, lz0 - 1);
+  build(lx0, FL, lz0, lx1, ly - 1, lz1);
+  for (const x of [lx0 + 2, lx1 - 3]) build(x, FL, lz0 - 12, x + 1, ly - 1, lz0 - 1, girder);
   fillBox(lx0 + 3, ly, lz0, lx1 - 3, ly + 8, lz1, (X, Y, Z) => X === lx0 + 3 || X === lx1 - 3 || Z === lz0 || Z === lz1 || Y === ly ? ((X - lx0) % 4 === 3 && Z !== lz0 ? DARK : GLASS) : SAND);
 }
 
-// A cargo pod under a crane's beam. Two hooks come down from the beam, and the pod's only hold is a red clamp on the toe of each:
-// shoot both clamps away and it comes down on whatever is underneath.
+// A cargo pod under a crane's beam. A hook comes down from the beam past each end of it, and the pod's only hold is the red clamp
+// between each hook and its end: shoot both clamps away and it comes down on whatever is underneath.
 function hungPod(x) {
-  for (const [zh, zt] of [[117, 119], [138, 136]]) { frameBox(x + 1, 22, Math.min(zh, zh + 1), x + 2, 26, Math.max(zh, zh + 1)); frameBox(x + 1, 22, zt, x + 2, 22, zt); fillBox(x + 1, 23, zt, x + 2, 24, zt, REDP); }
-  fillBox(x - 3, 22, 120, x + 6, 26, 135, (X, Y, Z) => onShell(X - x + 3, Y - 22, Z - 120, 10, 5, 16) ? ((Z - 120) % 5 === 0 || Y === 22 ? DARK : METAL) : 0);
+  for (const [zh, zt] of [[117, 119], [137, 136]]) { build(x + 1, 22, zh, x + 2, 26, zh + 1, () => DARK); fillBox(x + 1, 23, zt, x + 2, 24, zt, REDP); }
+  fillBox(x - 3, 21, 120, x + 6, 25, 135, (X, Y, Z) => onShell(X - x + 3, Y - 21, Z - 120, 10, 5, 16) ? ((Z - 120) % 5 === 0 || Y === 21 ? DARK : METAL) : 0);      // a cube clear of the beam
 }
 
 // ---- The garden ----
@@ -328,13 +336,13 @@ function garden() {
   let k = 0;
   for (let gx = 0; gx < 9; gx++) for (let gz = 0; gz < 6; gz++) {
     const x = x0 + 10 + gx * 15 + Math.floor(hash2(gx, gz, 61) * 7), z = 86 + gz * 14 + Math.floor(hash2(gx, gz, 62) * 6);
-    if (path(x, z) || path(x + 1, z + 1) || path(x - 3, z) || path(x + 4, z) || hash2(gx, gz, 63) < .22 || x > x1 - 12) continue;
+    if (path(x, z) || path(x + 1, z + 1) || path(x - 3, z) || path(x + 4, z) || hash2(gx, gz, 63) < .45 || x > x1 - 12) continue;
     set(x, FL, z, EMPTY); set(x + 1, FL, z, EMPTY); set(x, FL, z + 1, EMPTY); set(x + 1, FL, z + 1, EMPTY);
     tree2(x, z, k++);
   }
   // Benches, planters, and the stores of whoever kept the place.
-  for (const [x, z] of [[340, 122], [352, 133], [420, 122], [432, 133]]) fillBox(x, FL, z, x + 7, FL + 2, z + 1, (X, Y) => Y === FL + 2 || X === x || X === x + 7 ? WOOD : 0);
-  for (const [name, x, z, more] of [['crate', 318, 118], ['woodCrate', 322, 134], ['tank', 336, 86, WATER], ['barrel', 364, 90], ['woodCrate', 404, 166], ['crate', 444, 118], ['barrier', 440, 134, 1], ['drum', 448, 164], ['tank', 446, 88, WATER]])
+  for (const [x, z] of [[340, 122], [432, 133]]) fillBox(x, FL, z, x + 7, FL + 2, z + 1, (X, Y) => Y === FL + 2 || X === x || X === x + 7 ? WOOD : 0);
+  for (const [name, x, z, more] of [['woodCrate', 322, 134], ['tank', 336, 86, WATER], ['barrel', 364, 90], ['crate', 444, 118], ['barrier', 440, 134, 1]])
     THINGS[name](x, z, more);
   for (const [x, z] of [[316, 110], [316, 144], [360, 128], [408, 128], [450, 110], [450, 144]]) lightPost(x, z, FL, 7);
 }
@@ -354,7 +362,7 @@ function cut() {
   // The ship's armoury, in the north end of the lock. The raiders got as far as setting a charge on its wall and laying a powder
   // trail back to cover. Nobody lit it. A spark or a blast on the powder will.
   const A = LEVEL.armoury;
-  for (let x = 460; x <= 475; x++) for (let y = FL; y < RF; y++) for (const z of [A.wall, A.wall + 1]) set(x, y, z, x % 5 === 0 || y === FL + 9 ? DARK : HULL);
+  for (let x = 460; x <= 475; x++) for (let y = FL; y < RF; y++) for (const z of [A.wall, A.wall + 1]) set(x, y, z, x % 5 === 0 || y === FL + 9 ? DARK : METAL);
   fillBox(A.x - 1, FL + 1, A.wall + 2, A.x + 1, FL + 3, A.wall + 2, TNT);
   for (let z = A.wall + 3; z <= A.fuse; z++) { set(A.x, FL, z, GUN); if (z % 3 === 0) set(A.x + 1, FL, z, GUN); }
   fillBox(A.x - 1, FL, A.fuse + 1, A.x + 1, FL + 1, A.fuse + 2, (X, Y) => Y === FL + 1 ? REDP : DARK);              // the raiders' plunger box
@@ -362,7 +370,7 @@ function cut() {
   // The lock on the near side: the gantry's console. The lock on the far side: stores.
   const g = LEVEL.gantry.map(Math.floor);
   fillBox(g[0] - 3, FL, g[2] + 2, g[0] + 3, FL + 4, g[2] + 4, (X, Y) => Y === FL + 4 ? CORE : Y === FL + 3 ? REDP : DARK);
-  for (const [name, x, z, more] of [['crate', 462, 88], ['barrier', 464, 114, 1], ['barrier', 464, 140, 1], ['woodCrate', 462, 154], ['crate', 562, 96], ['barrier', 566, 114, 1], ['barrier', 566, 138, 1], ['drum', 570, 160], ['crate', 564, 150]])
+  for (const [name, x, z, more] of [['crate', 462, 88], ['barrier', 464, 114, 1], ['crate', 562, 96], ['barrier', 566, 138, 1]])
     THINGS[name](x, z, more);
   for (const [x, z] of [[471, 88], [460, 168], [562, 86], [562, 168]]) lightPost(x, z, FL, 7);
 }
@@ -389,13 +397,13 @@ function relay(n, tall) {
 function engineering() {
   // The coolant pool, with the first relay on an island in the middle of it.
   carve(600, FL - 3, 90, 632, FL - 1, 122); fillBox(600, FL - 3, 90, 632, FL - 1, 122, WATER);
-  { const [x, , z] = LEVEL.relays[0].map(Math.floor); frameBox(x - 2, FL - 3, z - 2, x + 2, FL - 1, z + 2); }
+  { const [x, , z] = LEVEL.relays[0].map(Math.floor); build(x - 2, FL - 3, z - 2, x + 2, FL - 1, z + 2, () => DARK); }
   relay(0, 5);
-  { const [x, , z] = LEVEL.cells[2]; frameBox(x - 1, FL - 3, z - 1, x + 3, FL - 1, z + 3); }              // a foot in the pool for the cracked cell
+  { const [x, , z] = LEVEL.cells[2]; build(x - 1, FL - 3, z - 1, x + 3, FL - 1, z + 3, () => DARK); }              // a foot in the pool for the cracked cell
   // The reactor well: a pit with the reactor standing in it behind glass, steps down into it, and a catwalk across on four legs.
   const w = { x0: 640, x1: 680, z0: 106, z1: 150, y: 5 };
   carve(w.x0, w.y, w.z0, w.x1, FL - 1, w.z1);
-  for (let i = 0; i < 7; i++) frameBox(w.x0 + i * 2, w.y, w.z1 - 7, w.x0 + i * 2 + 1, FL - 1 - i, w.z1);
+  for (let i = 0; i < 7; i++) build(w.x0 + i * 2, w.y, w.z1 - 7, w.x0 + i * 2 + 1, FL - 1 - i, w.z1);
   fillBox(655, w.y, 124, 664, RF - 3, 133, (X, Y, Z) => X < 657 || X > 662 || Z < 126 || Z > 131 ? (X === 655 || X === 664 || Z === 124 || Z === 133 ? GLASS : 0) : CORE);
   for (const x of [646, 672]) for (const z of [113, 118]) fillBox(x, w.y, z, x + 1, FL - 3, z + 1, METAL);
   fillBox(w.x0, FL - 2, 112, w.x1, FL - 1, 120, METAL);
@@ -408,12 +416,11 @@ function engineering() {
   const [hx, hz] = LEVEL.hatch;
   carve(hx, 4, hz, 728, 10, hz + 20);
   carve(hx, 4, hz, hx + 13, FL - 1, hz + 5);
-  for (let i = 0; i < 7; i++) frameBox(hx + i * 2, 4, hz, hx + i * 2 + 1, 10 - i, hz + 5);
+  for (let i = 0; i < 7; i++) build(hx + i * 2, 4, hz, hx + i * 2 + 1, 10 - i, hz + 5);
   relay(2, 3);
   // Machinery: turbine blocks, coolant in glass, batteries of acid, fuel.
-  for (const [x, z] of [[590, 140], [590, 158], [700, 88], [716, 104]]) fillBox(x, FL, z, x + 11, FL + 9, z + 9, (X, Y, Z) => onShell(X - x, Y - FL, Z - z, 12, 10, 10) ? ((X + Y) % 4 === 0 ? DARK : METAL) : 0);
-  for (const [name, x, z, more, y] of [['tank', 586, 92, WATER], ['tank', 640, 90, ACID], ['tank', 650, 92, ACID], ['tank', 690, 126, ACID], ['barrel', 612, 140], ['drum', 620, 150], ['crate', 634, 136], ['crate', 596, 126],
-    ['barrier', 628, 128, 1], ['barrier', 690, 112, 1], ['pipe', 600, 168], ['crate', 686, 140], ['woodCrate', 720, 136], ['barrier', 724, 120, 1], ['desk', 584, 110, 1], ['desk', 584, 140, 1], ['crate', 704, 164, 0, 4], ['drum', 720, 152, 0, 4]])
+  for (const [x, z] of [[590, 158], [700, 88]]) fillBox(x, FL, z, x + 11, FL + 9, z + 9, (X, Y, Z) => onShell(X - x, Y - FL, Z - z, 12, 10, 10) ? ((X + Y) % 4 === 0 ? DARK : METAL) : 0);
+  for (const [name, x, z, more, y] of [['tank', 586, 92, WATER], ['tank', 640, 90, ACID], ['tank', 690, 126, ACID], ['barrel', 612, 140], ['barrier', 628, 128, 1], ['pipe', 600, 168], ['barrier', 724, 120, 1], ['desk', 584, 110, 1], ['crate', 704, 164, 0, 4]])
     THINGS[name](x, z, more, y);
   for (const [x, z] of [[584, 124], [636, 100], [636, 156], [686, 100], [686, 156], [730, 112], [730, 142]]) lightPost(x, z);
   lightPost(722, 166, 4, 3);
@@ -439,11 +446,11 @@ function fabricator(n) {
   watch(x - 2, FL + 2, z - 2, x + 2, FL + 4, z + 2, LAVA);
 }
 function foundry() {
-  // What is left of the crew's cabins along both sides: thin hull walls.
-  for (let x = 752; x <= 860; x += 18) for (const [za, zb] of [[82, 104], [152, 173]]) {
-    for (let z = za; z <= zb; z++) for (let Y = FL; Y <= FL + 11; Y++) set(x, Y, z, Y === FL + 6 ? DARK : HULL);
+  // What is left of the crew's cabins along both sides: thin plastic walls on dark posts.
+  for (let x = 752; x <= 860; x += 36) for (const [za, zb] of [[82, 104], [152, 173]]) {
+    for (let z = za; z <= zb; z++) for (let Y = FL; Y <= FL + 11; Y++) set(x, Y, z, Y === FL + 6 || z % 6 === 0 ? DARK : PLASTIC);
     const zf = za === 82 ? zb : za;
-    for (let X = x + 1; X < x + 18 && X < 872; X++) if ((X - x) > 7) for (let Y = FL; Y <= FL + 11; Y++) set(X, Y, zf, Y === FL + 6 ? DARK : HULL);
+    for (let X = x + 1; X < x + 18 && X < 872; X++) if ((X - x) > 7) for (let Y = FL; Y <= FL + 11; Y++) set(X, Y, zf, Y === FL + 6 || X % 6 === 0 ? DARK : PLASTIC);
   }
   for (let n = 0; n < 3; n++) fabricator(n);
   // The melt: down the middle of the deck the machines have cut a trench to the keel plates, where what they strip from the ship
@@ -451,8 +458,8 @@ function foundry() {
   // and on the causeway stands the vat of acid they work with: glass, like everything that holds acid.
   const T = LEVEL.melt, [c0, c1] = T.cause;
   carve(T.x0, T.low, T.z0, T.x1, FL - 1, T.z1);
-  frameBox(c0, T.low, T.z0, c1, FL - 1, T.z1);
-  for (let i = 0; i < FL - T.low - 1; i++) for (const x of [T.x0 + 2 * i, T.x1 - 2 * i - 1, c0 - 2 - 2 * i, c1 + 1 + 2 * i]) frameBox(x, T.low, DOOR2.z0, x + 1, FL - 2 - i, DOOR2.z1);
+  build(c0, T.low, T.z0, c1, FL - 1, T.z1);
+  for (let i = 0; i < FL - T.low - 1; i++) for (const x of [T.x0 + 2 * i, T.x1 - 2 * i - 1, c0 - 2 - 2 * i, c1 + 1 + 2 * i]) build(x, T.low, DOOR2.z0, x + 1, FL - 2 - i, DOOR2.z1);
   for (let x = T.x0; x <= T.x1; x++) for (const z of [T.z0 - 1, T.z1 + 1]) for (let Y = FL; Y <= FL + 2; Y++) if ((Y === FL + 2 || x % 4 === 0) && typeAt(at(x, Y, z)) === EMPTY) set(x, Y, z, METAL);
   { const [x0, z0, x1, z1] = T.vat; fillBox(x0, FL, z0, x1, FL + 12, z1, (X, Y, Z) => Y === FL || Y === FL + 12 ? PLASTIC : (X === x0 || X === x1) && (Z === z0 || Z === z1) ? DARK : X === x0 || X === x1 || Z === z0 || Z === z1 ? GLASS : Y < FL + 11 ? ACID : 0); }
   // The acid line under the roof down the middle, on hangers. It can be shot open over whatever is below.
@@ -460,7 +467,7 @@ function foundry() {
     if (x % 16 === 8) { frameBox(x, 25, 126, x, RF - 1, 126); frameBox(x, 25, 130, x, RF - 1, 130); frameBox(x, 25, 126, x, 25, 130); }
     for (let Y = 26; Y <= 28; Y++) for (let z = 127; z <= 129; z++) set(x, Y, z, x > 746 && x < 870 && Y === 27 && z === 128 ? ACID : GLASS);
   }
-  for (const [x, z] of [[788, 136], [828, 114]]) { frameBox(x, T.low, z, x + 5, T.low + 3, z + 5); THINGS.tank(x, z, ACID, T.low + 4); }
+  for (const [x, z] of [[788, 136], [828, 114]]) { build(x, T.low, z, x + 5, T.low + 3, z + 5, girder); THINGS.tank(x, z, ACID, T.low + 4); }
   // Coolant: a glass pipe of water runs in from the hull over each fabricator's vent. Shot open above the vent, it quenches the crucible.
   for (const [x, z] of LEVEL.fabs) {
     const z0 = z < 128 ? 82 : z - 3, z1 = z < 128 ? z + 3 : 173;
@@ -469,8 +476,7 @@ function foundry() {
       for (let Y = 26; Y <= 29; Y++) for (let X = x - 2; X <= x + 1; X++) set(X, Y, Z, (Y === 27 || Y === 28) && (X === x - 1 || X === x) && Z > z0 && Z < z1 ? WATER : (Z - z0) % 6 === 0 ? DARK : GLASS);
     }
   }
-  for (const [name, x, z, more, y] of [['crate', 742, 112], ['barrier', 768, 114, 1, T.low], ['barrier', 768, 132, 1, T.low], ['crate', 780, 120, 0, T.low], ['woodCrate', 796, 113, 0, T.low], ['barrel', 830, 126, 0, T.low],
-    ['barrier', 836, 114, 1, T.low], ['crate', 836, 136, 0, T.low], ['drum', 848, 122, 0, T.low], ['crate', 869, 138], ['woodCrate', 868, 112], ['desk', 760, 90], ['desk', 792, 164], ['desk', 828, 90]])
+  for (const [name, x, z, more, y] of [['barrier', 768, 114, 1, T.low], ['crate', 780, 120, 0, T.low], ['barrel', 830, 126, 0, T.low], ['barrier', 836, 114, 1, T.low], ['crate', 869, 138], ['desk', 760, 90], ['desk', 792, 164]])
     THINGS[name](x, z, more, y);
   for (const [x, z, y] of [[744, 104], [744, 150], [776, 138, T.low], [822, 138, T.low], [856, 116, T.low], [870, 148]]) lightPost(x, z, y);
 }
@@ -479,13 +485,12 @@ function foundry() {
 function bridge() {
   // The helm stands on a dais in the bow, under the front window.
   const h = LEVEL.helm.map(Math.floor);
-  frameBox(960, FL, 114, 992, FL + 2, 142);
-  for (let i = 0; i < 3; i++) frameBox(954 + i * 2, FL, 114, 955 + i * 2, FL + i, 142);
+  build(960, FL, 114, 992, FL + 2, 142);
+  for (let i = 0; i < 3; i++) build(954 + i * 2, FL, 114, 955 + i * 2, FL + i, 142);
   fillBox(h[0] + 3, FL + 3, h[2] - 4, h[0] + 5, FL + 7, h[2] + 4, (X, Y, Z) => Y === FL + 7 ? CORE : Y === FL + 6 && Z % 2 === 0 ? REDP : DARK);
   watch(h[0] + 3, FL + 7, h[2] - 4, h[0] + 5, FL + 7, h[2] + 4, CORE);
   // Rows of stations facing the bow, and the captain's chair.
-  for (const [name, x, z, more] of [['desk', 896, 100], ['desk', 896, 150], ['desk', 916, 104], ['desk', 916, 146], ['desk', 936, 110], ['desk', 936, 142], ['barrier', 900, 122, 1], ['barrier', 900, 134, 1],
-    ['barrier', 926, 118, 1], ['barrier', 926, 136, 1], ['crate', 886, 90], ['crate', 886, 160]])
+  for (const [name, x, z, more] of [['desk', 896, 100], ['desk', 896, 150], ['desk', 936, 110], ['desk', 936, 142], ['barrier', 900, 122, 1], ['barrier', 926, 136, 1]])
     THINGS[name](x, z, more);
   fillBox(966, FL + 3, 126, 969, FL + 8, 130, (X, Y, Z) => Y < FL + 5 ? DARK : X === 966 ? PLASTIC : 0);
   for (const [x, z] of [[884, 108], [884, 146], [920, 126], [950, 104], [950, 150]]) lightPost(x, z);
@@ -506,8 +511,12 @@ function powerCell([x, y, z, cracked]) {
 // room for a few seconds: it rises, hangs under the roof, and comes down again as water.
 const JETS = [];
 function steamPipe([x0, y0, z0, x1, y1, z1]) {
-  // A pipe that runs level lies in brackets of the frame, or it would simply fall.
-  if (y0 === y1) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if ((x0 === x1 ? z : x) % 8 === 4) for (let k = -1; k <= 1; k++) frame(x0 === x1 ? x + k : x, y0 - 2, x0 === x1 ? z : z + k);
+  // A pipe that runs level stands on legs, or it would simply fall: cut the legs and it does.
+  if (y0 === y1) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if ((x0 === x1 ? z : x) % 8 === 4) for (let k = -1; k <= 1; k++) for (let y = y0 - 2; y > S2.keel; y--) {
+    const i = at(x0 === x1 ? x + k : x, y, x0 === x1 ? z : z + k);
+    if (typeAt(i) !== EMPTY) break;
+    put(i, DARK);
+  }
   for (let y = y0 - (y0 === y1 ? 1 : 0); y <= y1 + (y0 === y1 ? 1 : 0); y++) for (let z = z0 - (z0 === z1 ? 1 : 0); z <= z1 + (z0 === z1 ? 1 : 0); z++) for (let x = x0 - (x0 === x1 ? 1 : 0); x <= x1 + (x0 === x1 ? 1 : 0); x++) {
     const mid = (x0 !== x1 || x === x0) && (y0 !== y1 || y === y0) && (z0 !== z1 || z === z0), i = at(x, y, z);
     if (typeAt(i) === WALL) continue;
@@ -654,8 +663,29 @@ function levelTick() {
 function openGate() { dropField('door0'); }                                 // the hangar's inner door
 function dropDome() { dropField('door6'); }                                 // the field across the bow, when the last relay dies
 function lightBeacon() { }
+// Is this cube part of the outer shell (the side walls, the roof, the stern and the bow), or outside the ship altogether?
+const shellAt = (x, y, z) => y >= RF || x < S2.x0 + 2 || x >= S2.x1 - 2 || z < S2.zc - shipHalf2(x) + 2 || z > S2.zc + shipHalf2(x) - 3;
+// A cutting beam stands on cube c: it burns out that cube and the ones round it, whatever they are made of. Plastic, wood and glass
+// go at once; metal takes a moment longer. It leaves the outer shell alone (a beam does not let the air out), and the two things
+// the player cannot do without: the command key and the helm.
+function beamCut({ c: [X, Y, Z], d = [0, 0, 0], r = 1.2 }) {
+  const R = Math.ceil(r), keep = [TARGETS[WATCH2.key], TARGETS[WATCH2.helm]];
+  for (let b = -R; b <= R; b++) for (let c = -R; c <= R; c++) for (let a = -R; a <= R; a++) {
+    const x = X + a, y = Y + b, z = Z + c;
+    if (Math.hypot(a, b, c) > r || !inside(x, y, z) || shellAt(x, y, z)) continue;
+    const i = at(x, y, z), t = typeAt(i);
+    if (t === EMPTY || t === WALL || t === FIELD || KIND[t] === TIMED || KIND[t] === LIQUID) continue;
+    if (keep.some(k => k && x >= k[0] && x <= k[3] && y >= k[1] && y <= k[4] && z >= k[2] && z <= k[5])) continue;
+    const q = rnd(i, 70 + tick % 13);
+    if (HARD[t] > .8 && q % 3) continue;
+    if (t === TNT) { put(i, LIT, 3 + q % 5); continue; }
+    put(i, q % 5 === 0 ? FIRE : EMPTY, q % 5 === 0 ? 4 : -1);                    // a glowing edge where it went through
+  }
+  blow(X, Y, Z, d[0], d[2]);                                                   // what it cuts loose falls away from it
+}
 // Things the page asks for by name: { k: 'act', what, ... }.
 function levelAct(m) {
+  if (m.what === 'cut') beamCut(m);
   if (m.what === 'field') (m.up ? raiseField : dropField)(m.name);
   if (m.what === 'take') { const [x0, y0, z0, x1, y1, z1, t] = TARGETS[m.n]; for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (typeAt(at(x, y, z)) === t) put(at(x, y, z), EMPTY); }
 }
