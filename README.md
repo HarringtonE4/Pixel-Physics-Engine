@@ -29,6 +29,7 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 | `mission2.js` | Level two's objectives, who lives where, hull breaches, suit air and the airlocks |
 | `mechs.js` | Level two's own machines, the scrapper and the overseer, and their models |
 | `places3.js`, `level3.js` | Level three's places, and its map: a raider base buried under a desert. This map is twice as high as the others (1024 x 128 x 256), so the page loads again when changing to or from it |
+| `dwellers3.js` | Level three's own enemies: the burrower (swims under loose sand), the Dredge (armoured until falling sand chokes it) and the sunback (hunts the warmest thing it sees, raiders included) |
 | `mission3.js` | Level three's mission: its twelve objectives, who stands where, the lift, the mining laser, the sun, the lanterns, checkpoints and the ending |
 | `test-level.cjs`, `test-game.cjs`, `test-level2.cjs` | Tests, run with Node.js (`load.cjs` and `load2.cjs` join the files the way the page does) |
 

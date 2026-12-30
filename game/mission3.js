@@ -13,7 +13,7 @@ const STAGES = [
   { id: 'down', title: 'Ride the lift down', hint: 'The lift hangs against a hopper of sand. Its lever lets the sand out of the hopper, and the platform sinks as the hopper empties. Pull it by the door or standing on the platform.' },
   { id: 'laser', title: 'Start the mining laser', hint: 'The way east out of the Cistern is choked with sand to the roof. The raiders\' mining laser stands before it: its lever is beside it.' },
   { id: 'hold', title: 'Defend the laser', hint: 'The beam fuses the sand into a tube of glass and burns out the inside. It needs about a minute. Raiders who get a clear shot at it will knock it out, and then it has to be started again.' },
-  { id: 'control', title: 'Drop the silo\'s field', hint: 'Through the tube lies the Engine Deep. The silo in the middle of it holds the heart of the snare, behind a field. The control room is off the east end of the gallery: stairs along the north wall go up to it.' },
+  { id: 'control', title: 'Drop the silo\'s field', hint: 'Through the tube lies the Engine Deep. The silo in the middle of it holds the heart of the snare, behind a field, and the Dredge keeps it: bullets ring off its plate until falling sand chokes it. The control room is off the east end of the gallery: stairs along the north wall go up to it.' },
   { id: 'heart', title: 'Break the heart of the snare', hint: 'The field is down. The heart stands inside the silo, a lit column in a glass case. Break the glass.' },
   { id: 'up', title: 'Ride the sand up the silo', hint: 'The snare is dead. The lever on the silo\'s wall opens its roof, and the dunes come in: stay on top of the sand and it carries you up into the daylight.' },
   { id: 'ship', title: 'Get back to the Meridian', hint: 'She lies at the west end of the dunes. Keep to the shelters: the sun has not gone anywhere.' },
@@ -26,6 +26,11 @@ const P3 = (what, x, z, group, from, more) => [what, x, z, group, { from, top: f
 const POSTS = [
   // Sentries out of the sun under the shelters.
   P3('slinger', 252, 118, 'sun1', SUN, { hold: true }), P3('slinger', 246, 112, 'sun1', SUN), P3('slinger', 422, 122, 'sun2', SUN, { hold: true }), P3('sniper', 416, 116, 'sun2', SUN, { hold: true }),
+  // Burrowers in the dunes between the shelters, and in the sand that chokes the Cistern's east end.
+  P3('burrower', 205, 140, 'dune1', MAPH - 4), P3('burrower', 300, 112, 'dune2', MAPH - 4), P3('burrower', 384, 146, 'dune2', MAPH - 4),
+  P3('burrower', 610, 108, 'dune3', MAPH - 4), P3('burrower', 500, 150, 'dune3', MAPH - 4), P3('burrower', 516, 110, 'plug', LOW),
+  // Sunbacks basking out on the open sand, well away from any shade.
+  P3('sunback', 318, 162, 'bask1', MAPH - 4), P3('sunback', 600, 150, 'bask2', MAPH - 4),
   // The Lantern Hall: a watch under the skylight, a gun in the middle of the hall, the barracks terrace, and the guard on the lift.
   P3('slinger', 430, 108, 'sky', UP), P3('slinger', 424, 150, 'sky', UP), P3('pyro', 400, 128, 'sky', UP),
   P3('turret', 292, 128, 'mid', UP, { hold: true }), P3('slinger', 300, 100, 'mid', UP), P3('slinger', 282, 160, 'mid', UP),
@@ -34,7 +39,7 @@ const POSTS = [
   // The Cistern.
   P3('slinger', 200, 110, 'foot', LOW), P3('slinger', 232, 150, 'foot', LOW), P3('slinger', 330, 128, 'pool', LOW), P3('turret', 384, 128, 'pool', LOW, { hold: true }), P3('pyro', 400, 152, 'pool', LOW),
   // The Engine Deep: the silo's keeper and its guns on the floor, a watch on the gallery, and the crew of the control room.
-  P3('brute', 700, 128, 'keeper', LOW), P3('slinger', 642, 108, 'keeper', LOW), P3('slinger', 652, 150, 'keeper', LOW), P3('turret', 724, 96, 'keeper', LOW, { hold: true }),
+  P3('dredge', 700, 128, 'keeper', LOW), P3('slinger', 642, 108, 'keeper', LOW), P3('slinger', 652, 150, 'keeper', LOW), P3('turret', 724, 96, 'keeper', LOW, { hold: true }),
   P3('sniper', 800, 50, 'gallery', UP, { hold: true }), P3('slinger', 900, 52, 'gallery', UP), P3('turret', 948, 128, 'gallery', UP, { hold: true }),
   P3('slinger', 976, 114, 'control', 66), P3('slinger', 976, 142, 'control', 66)
 ];
@@ -50,7 +55,7 @@ const CHECKS3 = [[438, 128, 'the Lantern Hall', UP, 46], [152, 128, 'the lift', 
 // What the worker last said.
 const seen = { leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0 };
 let M = null;                                                  // this journey's own state
-const fresh = () => ({ journey: G.posts, t: 0, inside: false, atLift: false, below: false, pulled: LEAKS3.map(() => false), silo: false, skyGone: false, heat: 0, sun: false, gasp: 0, out: LANTERNS3.map(() => false), sparks: [],
+const fresh = () => ({ journey: G.posts, t: 0, inside: false, atLift: false, below: false, pulled: LEAKS3.map(() => false), pulledAt: LEAKS3.map(() => 0), dredge: 0, silo: false, skyGone: false, heat: 0, sun: false, gasp: 0, out: LANTERNS3.map(() => false), sparks: [],
   liftT: 0, started: false, laser: false, guard: 1, wave: 0, waves: 0, tube: false, shield: false, heart: false, up: false, tried: false, freight: false, coil: false, fitted: false, hold: 0, endIn: 0, checks: CHECKS3.map(() => false), carried: false, hum: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); look(); } return M; };
 const look = () => { Render.space = -1; Render.under = B.sand; };
@@ -92,7 +97,7 @@ const mission = {
   orbit: [150, 108, 128, 86, 126],                             // the title screen's camera: round the ship's bow on the dunes
   traits: { 1: ['Bedrock', 'the rock the base is cut from: nothing breaks it'], 4: ['Sand', 'it slides to rest at a slope you can walk up'], 19: ['Glass', 'it holds the desert up until somebody breaks it'], 26: ['Lantern', 'a lit core in a glass case: break the glass and it goes out in sparks'] },
 
-  enter() { M = null; Object.assign(seen, { leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0 }); look(); },
+  enter() { M = null; G.dredgeDown = () => say('The Dredge is down', 'Nothing stands between you and the silo now.', 5); Object.assign(seen, { leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0 }); look(); },
   leave() { Render.under = 0; },
 
   report(m) {
@@ -123,7 +128,7 @@ const mission = {
     const m = state(), P = G.player;
     if (id.startsWith('leak')) {
       const n = +id.slice(4);
-      m.pulled[n] = true; cmd({ k: 'act', what: 'leak', n });
+      m.pulled[n] = true; m.pulledAt[n] = m.t; cmd({ k: 'act', what: 'leak', n });
       Sound.door(); say('', 'The hatch is open. The desert is coming in.', 3);
       tipOnce('leak', 'Sand', 'Sand slides until it lies at a slope you can walk up. A heap under a hatch grows until the dune above has emptied into it: against a wall or a ledge it becomes a ramp.');
     } else if (id === 'liftdown' || id === 'liftup') {
@@ -212,6 +217,22 @@ const mission = {
       m.checks[n] = true; G.check = c.slice(0, 4);
       if (G.time > 2) say('', 'Checkpoint: ' + c[2], 2.5);
     });
+    if (G.enemies.some(e => e.type === 'burrower' && !e.idle && e.far < 60)) tipOnce('burrower', 'Burrower', 'It swims under loose sand, where bullets cannot reach it, and comes up under whoever walks there. After it bites it lies in the open for a few seconds: hit it then. A blast or the kinetic pulse throws it out of the sand. It cannot follow onto rock.');
+    if (G.enemies.some(e => e.type === 'sunback' && !e.idle && e.far < 80)) tipOnce('sunback', 'Sunback', 'A lizard of the dunes, on nobody\'s side. It goes for the warmest thing it can see: a flame thrower first, then whoever has been longest in the sun. Keep your suit cool in the shade and it would sooner eat a raider.');
+    // ---- The Dredge ----
+    // Sand falling on its back chokes it: under a hatch that is still pouring it stands and coughs, and can be hurt.
+    const boss = G.enemies.find(e => e.type === 'dredge' && !e.dead && !e.idle);
+    m.boss = boss || null;
+    if (boss) {
+      tipOnce('dredge', 'The Dredge', 'The raiders\' sand miner. Its plate turns bullets. It breathes through the two intakes on its back: get it under falling sand and it chokes, and then it can be hurt. A lever on the floor of the Deep opens a hatch in the roof above.');
+      if (!(boss.choke > 0) && m.t > m.dredge) for (let n = 0; n < LEAKS3.length; n++) {
+        const l = LEAKS3[n];
+        if (!m.pulled[n] || m.t - m.pulledAt[n] > 40 || Math.abs(boss.y - l.lever[1]) > 20 || Math.hypot(boss.x - l.x, boss.z - l.z) > 11) continue;
+        boss.choke = 8; m.dredge = m.t + 14; Sound.growl(boss.far);
+        say('The Dredge is choking', 'Sand is in its intakes. Hit it now.', 4);
+        break;
+      }
+    }
     // ---- The snare ----
     // While its heart is whole the tower over the silo holds the ship in a beam.
     if (!m.heart) {
@@ -303,6 +324,10 @@ const mission = {
       label(m.heat >= 1 ? 'SUIT OVERHEATING  FIND SHADE' : m.sun ? 'SUN' : 'COOLING', cx, H * .74, 13, col, 'center', 700);
       bar(cx - 80 * S, H * .74 + 6 * S, 160 * S, 7 * S, m.heat, col);
     }
+    if (m.boss && !m.boss.dead) {
+      const w = Math.min(cx, 520 * S), y = 64 * S, c = m.boss.choke > 0;
+      label(c ? 'THE DREDGE  CHOKING' : 'THE DREDGE  ARMOURED', cx, y - 6 * S, 16, c ? AMBER : TEAL, 'center', 700); bar(cx - w / 2, y, w, 10 * S, m.boss.hp / m.boss.top, RED);
+    }
     if (m.hold > 0) { label('DRIVE  0:' + String(Math.ceil(m.hold)).padStart(2, '0'), rx, ry + 2 * S, 18, AMBER, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.hold / 40, AMBER); }
     else if (m.started && !m.tube) {
       label(m.laser ? 'MINING LASER  ' + Math.round(seen.tube * 100) + '%' : 'MINING LASER  OUT', rx, ry + 2 * S, 18, m.laser ? AMBER : RED, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, seen.tube, AMBER);
@@ -311,5 +336,6 @@ const mission = {
   }
 };
 mission.state = state;
+mission.warmth = () => .25 + state().heat;                   // how warm the player's suit is, to whatever hunts by warmth
 GAME.missions[3] = mission;
 })();
