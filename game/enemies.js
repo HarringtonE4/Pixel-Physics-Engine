@@ -28,9 +28,9 @@ const toPlayer = e => Math.hypot(e.x - G.player.x, e.y - G.player.y, e.z - G.pla
 // A new enemy at x, z, standing on whatever is there. kind: which raider.
 // post: where it lives until it notices the player ({ x, z, group, hold, nest, from }); without one it hunts at once.
 function spawn(type, kind, x, z, post) {
-  const T = TYPES[type], from = post && post.from || 60;
+  const T = TYPES[type], from = post && post.from || MAPH - 4;
   x = clamp(x, 4, MAPW - 5); z = clamp(z, 4, MAPD - 5);
-  const y = T.fly ? Math.min(56, World.floorAt(x, z, from, 4) + 14) : World.floorAt(x, z, from, T.tall);
+  const y = T.fly ? Math.min(MAPH - 8, World.floorAt(x, z, from, 4) + 14) : World.floorAt(x, z, from, T.tall);
   const e = {
     type, kind: kind || type, model: type === 'raider' ? kind : type, T, name: NAMES[kind] || T.name, x, y, z, vx: 0, vy: 0, vz: 0, half: T.half, tall: T.tall, step: T.step, jump: T.jump, ground: false, wet: 0,
     yaw: Math.atan2(G.player.x - x, G.player.z - z), walk: rand(6), swing: 0, aim: 0, act: 0, kick: 0, ram: 0, t: rand(10), seed: rand(6),
@@ -366,7 +366,7 @@ const BRAINS = {
     e.orbit += dt * .45 * e.side;
     const bug = e.type === 'flyer';                      // the skitter on the wing: it only ever drops acid, and does it more often
     if ((e.runIn -= dt) < 0 && !e.run && !P.dead) { e.run = 5; e.runIn = bug ? rand(3.5, 6) : rand(9, 15); }
-    const ground = World.floorAt(e.x, e.z, Math.min(60, Math.floor(e.y) + 2), 2);
+    const ground = World.floorAt(e.x, e.z, Math.min(MAPH - 4, Math.floor(e.y) + 2), 2);
     // It circles high and wide. A player close by that it has lost sight of (under a roof, say) it comes looking for along the ground, by the way the walkers take.
     e.dark = e.sees ? 0 : e.dark + dt; e.close -= dt;
     const keep = bug ? 0 : 16, fa = far || 1;            // a wasp stays this far off to the side: it does not sit on the player's head
@@ -378,11 +378,11 @@ const BRAINS = {
       if ((e.roofIn = (e.roofIn || 0) - dt) < 0) { e.roofIn = .3; let y = e.y; while (y < e.y + 18 && !World.touches(e, e.x, y + 1.5, e.z)) y += 1.5; e.roof = y; }
     }
     const hunting = e.dark > 4 && far < 48 && !P.dead, wide = e.close > 0 ? (bug ? 9 : 20) : 38;      // from farther off it keeps to the air and flies over to look
-    const want = [P.x + Math.cos(e.orbit) * wide, e.close > 0 ? P.y + (bug ? 5 : 8) : clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, 57), P.z + Math.sin(e.orbit) * wide];
+    const want = [P.x + Math.cos(e.orbit) * wide, e.close > 0 ? P.y + (bug ? 5 : 8) : clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, MAPH - 7), P.z + Math.sin(e.orbit) * wide];
     if (hunting && (bug || far > keep + 8)) { go(e, dt, P.x, P.z, e.T.speed * .9); e.close = 7; e.run = 0; e.aim = 0; return; }
     if (hunting) e.close = 7;                           // a wasp stops short and looks for the player from there       // it drops and skims the ground, as a walker would go
     if (e.run > 0) {                                    // now and then one flies straight over and lets a bomb go
-      e.run -= dt; want[0] = P.x + P.vx * .5 - dx / fa * keep; want[2] = P.z + P.vz * .5 - dz / fa * keep; want[1] = Math.min(57, want[1] + 3);
+      e.run -= dt; want[0] = P.x + P.vx * .5 - dx / fa * keep; want[2] = P.z + P.vz * .5 - dz / fa * keep; want[1] = Math.min(MAPH - 7, want[1] + 3);
       if (bug ? far < 7 && e.y > P.y + 9 : far < keep + 7 && e.y > P.y + 6 && e.sees) {
         e.run = 0;
         if (bug) {
@@ -413,7 +413,7 @@ const BRAINS = {
       let out = null;
       for (let r = 1; r <= 12 && !out; r++) for (const o of [[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) if (!World.touches(e, e.x + o[0] * r, e.y + o[1] * r, e.z + o[2] * r)) { out = o; break; }
       out ||= [0, 1, 0];
-      e.x = clamp(e.x + out[0] * 18 * dt, 3, MAPW - 4); e.y = clamp(e.y + out[1] * 18 * dt, 3, 58); e.z = clamp(e.z + out[2] * 18 * dt, 3, MAPD - 4);
+      e.x = clamp(e.x + out[0] * 18 * dt, 3, MAPW - 4); e.y = clamp(e.y + out[1] * 18 * dt, 3, MAPH - 6); e.z = clamp(e.z + out[2] * 18 * dt, 3, MAPD - 4);
     }
     else if (!World.touches(e, nx, ny, nz)) { e.x = nx; e.y = ny; e.z = nz; e.jam = Math.max(0, e.jam - dt * .5); }
     else if (e.roam <= 0 && e.close <= 0 && !World.touches(e, e.x, e.y + 22 * dt, e.z)) { e.y += 22 * dt; e.vx *= .5; e.vz *= .5; e.jam += dt * .3; }
@@ -625,9 +625,9 @@ function idle(e, dt, P, far) {
   const quiet = P.crouch ? .55 : 1;                      // a crouching player is seen from little more than half as far
   if ((e.sees && far < (T.fly ? 95 : 80) * quiet && !P.dead) || far < 13 * quiet) { wake(e, true); return; }
   if (T.fly) {                                           // a wasp hangs over its post, drifting round it
-    const a = e.t * .35 + e.seed, tx = (e.hear ? e.hear.x : post.x) + Math.cos(a) * 7, tz = (e.hear ? e.hear.z : post.z) + Math.sin(a) * 7, ty = World.floorAt(tx, tz, post.from || 60, 4) + 13 + Math.sin(e.t * 1.3) * 1.5;
+    const a = e.t * .35 + e.seed, tx = (e.hear ? e.hear.x : post.x) + Math.cos(a) * 7, tz = (e.hear ? e.hear.z : post.z) + Math.sin(a) * 7, ty = World.floorAt(tx, tz, post.from || MAPH - 4, 4) + 13 + Math.sin(e.t * 1.3) * 1.5;
     const k = Math.min(1, dt * (e.hear ? 1.2 : 2));
-    e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.y += (Math.min(post.top || 56, ty) - e.y) * Math.min(1, dt * 2); e.yaw = turnTo(e.yaw, a + Math.PI / 2, dt * 3);
+    e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.y += (Math.min(post.top || MAPH - 8, ty) - e.y) * Math.min(1, dt * 2); e.yaw = turnTo(e.yaw, a + Math.PI / 2, dt * 3);
     if (e.hear && (e.hear.t -= dt) < -4) e.hear = null;
     return;
   }
@@ -675,7 +675,7 @@ function update(dt) {
       hazards(e, .28);
       if (e.dead) continue;
     }
-    if (e.y < .9 || e.x < 2 || e.z < 2 || e.x > MAPW - 3 || e.z > MAPD - 3) { e.x = clamp(e.x, 4, MAPW - 5); e.z = clamp(e.z, 4, MAPD - 5); e.y = World.floorAt(e.x, e.z, 60, e.tall); }
+    if (e.y < .9 || e.x < 2 || e.z < 2 || e.x > MAPW - 3 || e.z > MAPD - 3) { e.x = clamp(e.x, 4, MAPW - 5); e.z = clamp(e.z, 4, MAPD - 5); e.y = World.floorAt(e.x, e.z, e.post && e.post.from || MAPH - 4, e.tall); }
     if (e.stun > 0) {
       e.stun -= dt;
       if (e.T.fly) { e.vy -= 60 * dt; const y = e.y + e.vy * dt; if (!World.touches(e, e.x + e.vx * dt, y, e.z + e.vz * dt)) { e.x += e.vx * dt; e.y = y; e.z += e.vz * dt; } else e.stun = 0; }

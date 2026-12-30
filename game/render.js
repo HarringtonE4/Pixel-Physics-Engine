@@ -12,7 +12,10 @@ const vec3 SUN=normalize(vec3(.42,.7,.58));
 uniform vec4 lamp[${MOST_LAMPS}];uniform vec3 lampCol[${MOST_LAMPS}];uniform int lamps;
 // space: 0 under the forest's sky. 1 aboard a ship in low orbit: stars above, the planet turning below, no haze.
 // The part over 1 is how hard the air glows as the ship starts to skim it. ptime: seconds, for the planet to turn by.
-uniform float space,ptime;
+// space -1: the desert of level three. A white sun over dunes, and under the roof of the buried base (below the height called under)
+// hardly any light from the sky at all: what is seen there is lit by lanterns, glowing cubes and the sun through holes in the roof.
+uniform float space,ptime,under;
+float lightY=1e3;                                              // how high the thing being lit is: set before skyLight is asked
 float h21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -50,9 +53,22 @@ vec3 spaceSky(vec3 rd){
   return col;
 }
 vec3 fogOf(vec3 rd);
-float fogk(){return space>.5?.0009:.0028;}
+bool desert(){return space<-.5;}
+float fogk(){return space>.5?.0009:desert()?(eye.y<under?.0016:.0021):.0028;}
+vec3 desertSky(vec3 rd){
+  float h=rd.y;
+  vec3 col=mix(vec3(.99,.86,.64),vec3(.42,.62,.84),smoothstep(-.02,.45,h));
+  col=mix(col,vec3(.20,.38,.66),smoothstep(.4,1.,h)*.6);
+  float s=max(dot(rd,SUN),0.);col+=vec3(1.,.9,.7)*(pow(s,90.)*1.4+pow(s,9.)*.35);
+  float a=atan(rd.z,rd.x);
+  float r1=.035+.02*sin(a*2.+.6)+.012*sin(a*5.3+2.)+.006*sin(a*13.);                // far dunes
+  col=mix(col,vec3(.86,.70,.47),smoothstep(r1+.006,r1-.004,h)*.9);
+  if(h<0.)col=mix(col,vec3(.80,.63,.38),smoothstep(0.,-.1,h));
+  return col;
+}
 vec3 sky(vec3 rd){
   if(space>.5)return spaceSky(rd);
+  if(desert())return desertSky(rd);
   float h=rd.y;
   vec3 col=mix(vec3(.96,.74,.55),vec3(.27,.45,.63),smoothstep(-.05,.5,h));
   col=mix(col,vec3(.09,.19,.37),smoothstep(.35,1.,h)*.7);
@@ -65,11 +81,12 @@ vec3 sky(vec3 rd){
   if(h<0.)col=mix(col,vec3(.12,.17,.13),smoothstep(0.,-.12,h));
   return col;
 }
-vec3 fogOf(vec3 rd){return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*(space<2.?max(space-1.,0.):0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
+vec3 fogOf(vec3 rd){if(desert())return eye.y<under?vec3(.035,.028,.02):mix(vec3(.93,.79,.58),desertSky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*(space<2.?max(space-1.,0.):0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
 vec3 haze(vec3 col,vec3 rd,float far){float k=1.-exp(-far*fogk());return mix(col,fogOf(rd),k);}
 // The light that comes from everywhere, and the colour that glowing cubes throw. Aboard the ship both are cooler and the first is dimmer.
-vec3 skyLight(vec3 n){return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+(space<2.?max(space-1.,0.)*vec3(.16,.05,.0):clamp(space-2.,0.,1.)*vec3(.10,.15,.28)):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
+vec3 skyLight(vec3 n){if(desert())return mix(vec3(.06,.053,.05)+n.y*vec3(.026,.023,.02),vec3(.50,.47,.45)+n.y*vec3(.14,.12,.09)+n.x*.04,smoothstep(under-1.,under+4.,lightY));return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+(space<2.?max(space-1.,0.)*vec3(.16,.05,.0):clamp(space-2.,0.,1.)*vec3(.10,.15,.28)):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
 vec3 glowLight(){return space>.5?vec3(2.3,2.4,2.7):vec3(3.4,1.9,.9);}
+vec3 sunCol(){return desert()?vec3(1.4,1.22,.95):vec3(1.05,.88,.66);}
 vec3 lampLight(vec3 p,vec3 n){
   vec3 sum=vec3(0);
   for(int i=0;i<${MOST_LAMPS};i++){if(i>=lamps)break;vec3 d=lamp[i].xyz-p;float l=length(d),k=max(0.,1.-l/lamp[i].w);sum+=lampCol[i]*k*k*(.35+.65*max(dot(n,d/max(l,.01)),0.));}
@@ -128,8 +145,9 @@ vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
   float sun=max(dot(n,SUN),0.);
   if(sun>0.&&shadows)sun*=sunlight(p+n*.02);
   float g=texture(info,(p+n*4.).xzy/vec3(${W},${D},${H})).g;
+  lightY=p.y;
   vec3 skyl=skyLight(n);
-  return base*((skyl*corners(c,n,p)+sun*vec3(1.05,.88,.66))*blobShade(p)+g*g*glowLight()+lampLight(p,n));
+  return base*((skyl*corners(c,n,p)+sun*sunCol())*blobShade(p)+g*g*glowLight()+lampLight(p,n));
 }
 void main(){
   vec2 q=(gl_FragCoord.xy*2.-res)/res.y;
@@ -150,11 +168,12 @@ void main(){
         if(m==10||m==16)base=mix(vec3(1.,.09,.005),vec3(1.,.55,.08),.5+.5*sin(time*1.7+v.g*30.))*(m==16?1.25:1.05)*(.8+.25*max(n.y,0.)+.1*n.x);
         else if(m==12)base=mix(vec3(.25,.02,.01),vec3(1.,.25,.03),.45+.55*sin(time*6.+float(c.x*7+c.y*13+c.z*5)));
         else if(m==18)base=mix(vec3(.75,.05,.02),vec3(1.,.95,.8),step(.0,sin(time*28.)));
-        else if(m==26)base=mix(vec3(.05,.55,.75),vec3(.55,1.,1.),.5+.5*sin(time*2.4+float(c.y)*.9))*1.25;
+        else if(m==26)base=desert()?vec3(1.,.66,.26)*(1.25+.2*sin(time*2.1+float(c.x+c.z))):mix(vec3(.05,.55,.75),vec3(.55,1.,1.),.5+.5*sin(time*2.4+float(c.y)*.9))*1.25;      // in the desert a core is a lantern
         else{
           if(m==17&&(c.y&3)==3)base=vec3(.8,.72,.6);
           if(m==27)base*=.86+.28*fract(sin(float(c.x*13+c.z*7))*43.7);                 // patchy grass
           if(m==1&&space>.5){ivec3 q=c&7;base*=(q.x==0||q.y==0||q.z==0?.74:1.)*vec3(.92,.97,1.06);}      // the ship's frame: plates with seams
+          else if(m==1&&desert())base*=(.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3))*vec3(1.22,1.02,.84)*(p.y<under&&(c.y&7)==3?.8:1.);      // sandstone, cut in courses inside the base
           else if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
           base=light(base,p,n,c);
         }
@@ -202,8 +221,9 @@ void main(){
   if(vG>.5)col=vC*(1.2+vG*.6);
   else{
     float g=texture(info,(vP+n*3.).xzy/vec3(${W},${D},${H})).g;
+    lightY=vP.y;
     vec3 skyl=skyLight(n);
-    col=vC*(skyl+max(dot(n,SUN),0.)*lit*vec3(1.05,.88,.66)+g*g*glowLight()+lampLight(vP,n));
+    col=vC*(skyl+max(dot(n,SUN),0.)*lit*sunCol()+g*g*glowLight()+lampLight(vP,n));
     col+=pow(1.-max(dot(n,-rd),0.),3.)*.07;                    // a thin rim, so characters stand out from the ground
   }
   col=mix(col,flash.rgb,flash.a);
@@ -311,7 +331,7 @@ function upload(vox, info, changed) {
 }
 
 // One picture. view: { eye, r, u, f, focal, skip }. blobs: [x, y, z, radius] of each character. lamps: [x, y, z, reach, r, g, b].
-let view = null, size = [2, 2], space = 0;
+let view = null, size = [2, 2], space = 0, under = 0;
 function begin(v, w, h, time, shadows, blobs, lamps) {
   view = v; size = [w, h];
   gl.viewport(0, 0, w, h);
@@ -320,7 +340,7 @@ function begin(v, w, h, time, shadows, blobs, lamps) {
   gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f);
   gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
-  gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.ptime, time % 4000);
+  gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
   const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
   for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
   gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
@@ -339,7 +359,7 @@ function frame() {
   gl.uniform3fv(M.eye, v.eye); gl.uniformMatrix3fv(M.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(M.res, size[0], size[1]); gl.uniform1f(M.focal, v.focal);
   if (plain) return;
-  gl.uniform1i(M.info, 1); gl.uniform1f(M.space, space);
+  gl.uniform1i(M.info, 1); gl.uniform1f(M.space, space); gl.uniform1f(M.under, under);
   gl.uniform4fv(M['lamp[0]'], lit[0]); gl.uniform3fv(M['lampCol[0]'], lit[1]); gl.uniform1i(M.lamps, lit[2]);
 }
 // A model with one matrix per part. flash: [r, g, b, amount] laid over its colours. lit: 0 in shade to 1 in the sun. fade: 1 = whole.
@@ -387,5 +407,5 @@ function boxes(data, count) {
 }
 function end() { gl.disable(gl.DEPTH_TEST); }
 
-return { get space() { return space; }, set space(v) { space = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

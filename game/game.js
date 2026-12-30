@@ -282,7 +282,7 @@ function finish(won) {
   $('endText').textContent = won ? `The rescue ship has you. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Times down: ${G.downs}. Secrets found: ${found} of ${SECRETS.length}. Nests destroyed: ${burned} of ${NEST_N}. The alarm ${quiet ? 'never got through' : 'got through'}. The siege mech ${G.mechDead ? 'destroyed' : 'left standing'}.`
     : `You got as far as ${G.check ? G.check[2] : 'the ship'}. Kills ${G.kills}. Time ${clock(G.time)}.`;
   if (G.mission) [$('endTitle').textContent, $('endText').textContent] = G.mission.ending(won, clock);
-  $('next').hidden = !(won && MISSIONS[G.levelNo + 1]);
+  $('next').hidden = !(won && MISSIONS[G.levelNo + 1] && !MISSIONS[G.levelNo + 1].draft);
   $('retry').hidden = won;
   $('retry').textContent = 'Back to ' + (G.check ? G.check[2] : 'the ship');
   setTimeout(() => { show('end'); if (locked) document.exitPointerLock(); }, won ? 2500 : 1800);
@@ -309,7 +309,7 @@ function revive() {
     const e = G.enemies[k];
     if (!e.post || e.born2) { G.enemies.splice(k, 1); continue; }
     if (e.idle) continue;
-    e.idle = true; e.hear = null; e.wakeIn = undefined; e.x = e.post.x; e.z = e.post.z; e.y = World.floorAt(e.x, e.z, e.post.from || 60, e.tall) + (e.T.fly ? 14 : 0); e.hp = e.top; e.shield = e.topShield; e.stun = 0; e.burn = 0;
+    e.idle = true; e.hear = null; e.wakeIn = undefined; e.x = e.post.x; e.z = e.post.z; e.y = World.floorAt(e.x, e.z, e.post.from || MAPH - 4, e.tall) + (e.T.fly ? 14 : 0); e.hp = e.top; e.shield = e.topShield; e.stun = 0; e.burn = 0;
   }
   G.state = 'play'; show(null); lock(); tell({ paused: false }); Sound.music(true, 0);
   say('', 'Back at ' + c[2], 3);
@@ -320,6 +320,14 @@ function revive() {
 // The game goes back to the title screen, with that level's words on it. carry: what the player brings along from the level before.
 function setLevel(n, carry) {
   const M = MISSIONS[n] || null, from = M || ONE;
+  // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
+  if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
+    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, set: { vol: Sound.volume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
+    try { history.replaceState(null, '', M && M.tall ? '#level3' : location.pathname + location.search); } catch (e) {}
+    $('go').disabled = true; $('go').textContent = 'Loading';
+    location.reload();
+    return;
+  }
   if (G.mission && G.mission.leave) G.mission.leave();
   G.mission = M; G.levelNo = M ? n : 1; G.carry = carry || null;
   for (const k in LISTS) LISTS[k].splice(0, LISTS[k].length, ...(from[k] || []));
@@ -1287,8 +1295,8 @@ function frame(now) {
     for (let k = G.marks.length - 1; k >= 0; k--) {
       const m = G.marks[k], blink = .7 + .5 * Math.sin(G.time * 18);
       if ((m.t -= dt) <= 0) { G.marks.splice(k, 1); continue; }
-      if (m.line) for (let q = 6; q < m.line[4]; q += 3.5) { const x = m.line[0] + m.line[2] * q, z = m.line[1] + m.line[3] * q; Fx.cube([x, World.floorAt(x, z, Math.min(60, m.y + 8), 2) + .3, z], .4, m.c, blink); }
-      else for (let q = 0; q < 14; q++) { const a = q * .449 + G.time * 1.5, x = m.p[0] + Math.cos(a) * m.r, z = m.p[2] + Math.sin(a) * m.r; Fx.cube([x, World.floorAt(x, z, Math.min(60, Math.floor(m.p[1]) + 8), 2) + .3, z], .38, m.c, blink); }
+      if (m.line) for (let q = 6; q < m.line[4]; q += 3.5) { const x = m.line[0] + m.line[2] * q, z = m.line[1] + m.line[3] * q; Fx.cube([x, World.floorAt(x, z, Math.min(MAPH - 4, m.y + 8), 2) + .3, z], .4, m.c, blink); }
+      else for (let q = 0; q < 14; q++) { const a = q * .449 + G.time * 1.5, x = m.p[0] + Math.cos(a) * m.r, z = m.p[2] + Math.sin(a) * m.r; Fx.cube([x, World.floorAt(x, z, Math.min(MAPH - 4, Math.floor(m.p[1]) + 8), 2) + .3, z], .38, m.c, blink); }
     }
     // The way to the player, worked out a little each frame.
     G.field.work(900);
@@ -1331,12 +1339,19 @@ function frame(now) {
   G.ms2 = mix(G.ms2 || 0, performance.now() - now0, .05);
 }
 show('title');
-connect();
+if (typeof ARRIVE === 'undefined' || !ARRIVE || !(ARRIVE.level > 1)) connect();      // any other level starts its own map, in arrive()
 requestAnimationFrame(frame);
+// The page was loaded again to change level (see setLevel): go to the level that was asked for, with what the player carried.
+function arrive(a) {
+  if (!a) return;
+  const o = a.set;                                            // the settings too, where the browser does not keep them itself
+  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
+  if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry); else if (a.level > 1) connect();
+}
 
 // For tests and for trying things out from the console.
 window.GAME = {
-  missions: MISSIONS, setLevel, tipOnce, MATS,
+  missions: MISSIONS, setLevel, arrive, tipOnce, MATS,
   G, cam, begin, restart, revive, pause, finish, say, hitGenerator, hitPylon, ambush,
   spawn: (what, x, z) => Enemies.spawn(RAIDERS.has(what) ? 'raider' : what, RAIDERS.has(what) ? what : null, x, z),
   fire: on => { fireHeld = on; }, aim: on => { aimHeld = on; }, key: (code, on) => { on ? keys.add(code) : keys.delete(code); },

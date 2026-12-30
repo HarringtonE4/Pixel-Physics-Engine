@@ -40,6 +40,9 @@ const D6 = [UP, -UP, 1, -1, W, -W];
 const cell = new Uint32Array(N);
 const count = new Int32Array(NAMES.length);
 let awake = new Uint8Array(CHUNKS), next = new Uint8Array(CHUNKS);
+// For the search for loose pieces: which blocks hold a solid cube at all (the rest are passed over), and which have been woken
+// since they were last looked through.
+const solidIn = new Uint8Array(CHUNKS), recount = new Uint8Array(CHUNKS).fill(1);
 let tick = 0, now = 0, skipResting = true;
 let epoch = 0;                                             // which building of the level this is, as the page counts them
 const stamped = new Int32Array(BW * BD * CH * 3);
@@ -67,7 +70,7 @@ function wake(i) {
   const y0 = Math.max(0, y - 2) >> 4, y1 = Math.min(H - 1, y + 2) >> 4;
   for (let b = y0; b <= y1; b++) for (let c = z0; c <= z1; c++) for (let a = x0; a <= x1; a++) {
     const k = a + c * CW + b * CW * CD;
-    next[k] = 1; awake[k] = 1;
+    next[k] = 1; awake[k] = 1; recount[k] = 1;
   }
 }
 
@@ -132,7 +135,18 @@ function findChunks() {
   const rested = new Map(chunks.map(c => [c.id, c]));
   chunks = []; pass++;
   let solids = 0, groups = 0;
-  for (let from = UP; from < N - UP; from++) {
+  // Most of a map holds no solid cube at all: look again only through the blocks something has woken since the last search.
+  // A block that is awake now stays marked, because more may change in it before this tick is over.
+  for (let k = 0; k < CHUNKS; k++) {
+    if (!recount[k]) continue;
+    recount[k] = next[k] | awake[k];
+    const x0 = k % CW * 16, z0 = (k / CW | 0) % CD * 16, y0 = (k / (CW * CD) | 0) * 16;
+    let any = 0;
+    for (let y = y0; y < y0 + 16 && !any; y++) for (let z = z0; z < z0 + 16 && !any; z++) for (let i = at(x0, y, z), e = i + 16; i < e; i++) if (SOLID[cell[i] & 255]) { any = 1; break; }
+    solidIn[k] = any;
+  }
+  // The same order as cube after cube through the whole map, a row of sixteen at a time.
+  for (let y = 1; y < H - 1; y++) for (let z = 0; z < D; z++) for (let cx = 0, row = (z >> 4) * CW + (y >> 4) * CW * CD, base = at(0, y, z); cx < CW; cx++) if (solidIn[row + cx]) for (let from = base + cx * 16, end = from + 16; from < end; from++) {
     if (!SOLID[cell[from] & 255] || seen[from] === pass) continue;
     const id = piece[from];
     if (id && bodyById.has(id)) continue;                      // already tumbling
@@ -1324,7 +1338,7 @@ function grow(i) {
 // ---- Building the map ----
 
 function clear() {
-  cell.fill(0); count.fill(0); stamped.fill(-1); tick = now = 0;
+  cell.fill(0); count.fill(0); stamped.fill(-1); tick = now = 0; recount.fill(1);
   piece.fill(0); chunks = []; bodies = []; bodyById.clear(); calm.clear(); kicks.clear(); booms = []; debris = []; bangs = nextPiece = 0; lastPress = 0; pressGap = 4; lastAwake.fill(0); solidsChanged = true; lastSearch = -100;
   for (let y = 0; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++)
     if (!x || !y || !z || x === W - 1 || y === H - 1 || z === D - 1) cell[at(x, y, z)] = WALL;

@@ -2,7 +2,9 @@
 // builds the map out of cubes. The page loads it too, but only to read LEVEL: where things are.
 // Everything is placed by rule from fixed numbers, so the map is the same every time.
 
-const MAPW = 1024, MAPH = 64, MAPD = 256;                   // the map's size in cubes: east-west, up, north-south
+// The map's size in cubes: east-west, up, north-south. Level three's map is twice as high as the others: the page sets TALL before
+// this file when that level is the one to show (see index.html), and the page is loaded afresh to change between the two.
+const MAPW = 1024, MAPH = typeof TALL !== 'undefined' && TALL ? 128 : 64, MAPD = 256;
 const SHIP = { x: 70, z: 172, y: 8, long: 35 };             // its middle, the ground it sits on, and half its length. The ramp faces north (smaller z)
 const POND = [176, 112, 15];
 // The three ridges that cross the valley, west to east. The first and the last have no gap: a worm bore runs under each. The second has the gate.

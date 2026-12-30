@@ -76,7 +76,7 @@ w.pool = (x, y, z, reach = 24) => {
   if (cells.length < 3) return null;
   return { cells, sour, acid: sour.length, top: queue[0][1] + 1, has: (X, Z) => seen.has(X + Z * W) };
 };
-w.floorAt = (x, z, from = 56, tall = 8) => {
+w.floorAt = (x, z, from = H - 8, tall = 8) => {
   x = Math.floor(x); z = Math.floor(z);
   for (let y = Math.min(H - 2, from), room = 0; y > 0; y--) { const f = feel(x, y, z); if (f === 1 || f === 2) { if (room >= tall) return y + 1; room = 0; } else room++; }
   return 1;
