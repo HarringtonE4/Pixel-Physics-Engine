@@ -86,11 +86,18 @@ function desert3() {
 }
 
 // ---- Pieces ----
-// A lantern: a metal post with a lit head. It stands on the floor, so it stays up until somebody shoots the post away.
+// A lantern: a metal post with a lit core in a glass case. It stands on the floor, so it stays up until somebody shoots the post
+// away. The glass breaks like any glass; the page puts the light out and sets the sparks flying once enough of it has gone.
 function lantern3(x, y, z) {
   fill3(x, y, z, x + 1, y + 11, z + 1, (a, b) => b % 4 === 3 ? DARK : METAL);
-  fill3(x - 1, y + 12, z - 1, x + 2, y + 15, z + 2, CORE);
+  fill3(x - 1, y + 12, z - 1, x + 2, y + 15, z + 2, (a, b, c) => a >= x && a <= x + 1 && c >= z && c <= z + 1 ? CORE : GLASS);
   fill3(x - 1, y + 16, z - 1, x + 2, y + 16, z + 2, DARK);
+}
+const LANTERN_GLASS3 = 48;                                    // cubes of glass in a whole case
+function lanternLeft3([x, y, z]) {
+  let n = 0;
+  for (let b = y + 12; b <= y + 15; b++) for (let c = z - 1; c <= z + 2; c++) for (let i = at(x - 1, b, c), e = i + 3; i <= e; i++) if ((cell[i] & 255) === GLASS) n++;
+  return n / LANTERN_GLASS3;
 }
 // A lever: a short post with a red knob.
 function lever3(x, y, z) {
@@ -195,7 +202,13 @@ function surface3() {
   const s = SILO3, a = s.x0 - 12, b = s.x1 + 7, c = s.z0 - 12, d = s.z1 + 7;
   for (const [x, z] of [[a, c], [b, c], [a, d], [b, d]]) rock3(x, B3.sand, z, x + 5, 123, z + 5);
   rock3(a, 120, c, b + 5, 123, c + 5); rock3(a, 120, d, b + 5, 123, d + 5); rock3(a, 120, c, a + 5, 123, d + 5); rock3(b, 120, c, b + 5, 123, d + 5);
-  // Rocks that stand out of the dunes and throw shade.
+  // Sun shelters: the only shade wide enough to stand in. The sun is high, so a rock shades little more than its own foot.
+  for (const [x, z] of SHADE3) {
+    const r = SHADE3_HALF;
+    for (const [px, pz] of [[x - r, z - r], [x + r - 2, z - r], [x - r, z + r - 2], [x + r - 2, z + r - 2]]) rock3(px, B3.sand, pz, px + 1, SHADE3_Y - 1, pz + 1);
+    fill3(x - r, SHADE3_Y, z - r, x + r - 1, SHADE3_Y + 1, z + r - 1, (a, y, b) => (a - x + r) % 6 === 0 || (b - z + r) % 6 === 0 ? DARK : METAL);
+  }
+  // Rocks that stand out of the dunes.
   for (const [x, z, r, h] of [[190, 96, 7, 9], [300, 168, 9, 12], [395, 104, 6, 8], [585, 150, 8, 11], [640, 84, 6, 9], [890, 160, 9, 12]]) {
     for (let y = B3.sand; y < B3.dune + h; y++) {
       const up = Math.max(0, y - B3.dune) / h, rr = r * (1 - up * up * .7) + 1.5 * Math.sin(y * .9);
@@ -237,8 +250,9 @@ function act3(m) {
 function levelTick() {
   if (!sky3.gone && tick % 6 === 0 && skyGlass3() < sky3.glass - 50) shatterSky3();
 }
-// What the page is told with every picture: which weak points are open, then the silo's hatch, then whether the skylight has gone.
-function marks() { return [LEAKS3.length, ...LEAKS3.map((l, n) => opened3.leaks[n] ? 1 : 0), opened3.silo ? 1 : 0, sky3.gone ? 1 : 0]; }
+// What the page is told with every picture: which weak points are open, then the silo's hatch, whether the skylight has gone,
+// and how much of each lantern's glass is left (0 to 1).
+function marks() { return [LEAKS3.length, ...LEAKS3.map((l, n) => opened3.leaks[n] ? 1 : 0), opened3.silo ? 1 : 0, sky3.gone ? 1 : 0, LANTERNS3.length, ...LANTERNS3.map(lanternLeft3)]; }
 
 function buildLevel() {
   clear();

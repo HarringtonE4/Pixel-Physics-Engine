@@ -2,5 +2,5 @@
 const fs = require('fs'), path = require('path');
 const src = ['places3.js', 'level3.js', 'sim.js'].map(f => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
 const m = { exports: {} };
-new Function('module', src + '\nmodule.exports.L3 = { LEVEL3, BASE3, ROOMS3, SILO3, SKY3, LEAKS3, TERRACE3, LANTERNS3, markDirty, bodies: () => bodies };')(m);
+new Function('module', src + '\nmodule.exports.L3 = { LEVEL3, BASE3, ROOMS3, SILO3, SKY3, LEAKS3, TERRACE3, LANTERNS3, SHADE3, markDirty, bodies: () => bodies };')(m);
 module.exports = m.exports;

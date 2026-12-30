@@ -132,7 +132,7 @@ G.mission = null; G.levelNo = 1;
 // ---- Setting up ----
 G.sun = unit([.42, .7, .58]);
 G.state = 'title'; G.phase = 'intro'; G.intro = true; G.kills = 0; G.msg = null; G.dirs = []; G.hitMark = 0; G.beamNear = 1e9;
-G.sens = 1; G.hard = 1; G.marks = []; G.tips = []; G.seen = new Set(); G.field = World.makeField(); G.mats = MATS;
+G.sens = 1; G.hard = 1; G.marks = []; G.tips = []; G.seen = new Set(); G.field = World.makeField(typeof TALL !== 'undefined' && TALL ? 3 : 1); G.mats = MATS;
 const fail = text => { const n = $('note'); n.textContent = text; n.hidden = false; };
 if (!Render.setup(view, PAL)) fail(Render.error);
 for (const [name, m] of Object.entries(Models.MODELS)) Render.addModel(name, m.data);

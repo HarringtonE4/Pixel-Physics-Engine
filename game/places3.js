@@ -37,6 +37,9 @@ const TERRACE3 = { x0: 300, x1: 379, z1: 63, top: 70 };
 const STAIRS3 = { x0: 150, z0: 44, z1: 59 };
 // The stairs up to the gallery in the Engine Deep, beside its north side: they go up eastwards from x0.
 const STAIRS3B = { x0: 600, z0: 60, z1: 71 };
+// Sun shelters on the dunes: a metal roof on four posts, where the raiders' sentries stand out of the sun. x, z of the middle.
+const SHADE3 = [[160, 128], [250, 116], [340, 138], [420, 120], [560, 128], [655, 118]];
+const SHADE3_HALF = 9, SHADE3_Y = 123;                              // half its width, and the first cube of its roof
 // Lanterns: a post with a lit head. x, z, and the first cube of air where it stands.
 const LANTERNS3 = [];
 for (let x = 170; x <= 520; x += 50) for (const z of [84, 172]) LANTERNS3.push([x, BASE3.up, z]);

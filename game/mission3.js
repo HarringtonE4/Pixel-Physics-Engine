@@ -13,11 +13,28 @@ const STAGES = [
 ];
 
 // What the worker last said: which weak points are open, and the silo's hatch.
-const seen = { leaks: [], silo: 0, sky: 0 };
+const seen = { leaks: [], silo: 0, sky: 0, lamps: [] };
 let M = null;                                                  // this journey's own state
-const fresh = () => ({ journey: G.posts, t: 0, inside: false, pulled: LEAKS3.map(() => false), silo: false, skyGone: false });
+const fresh = () => ({ journey: G.posts, t: 0, inside: false, pulled: LEAKS3.map(() => false), silo: false, skyGone: false, heat: 0, sun: false, gasp: 0, out: LANTERNS3.map(() => false), sparks: [] });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); look(); } return M; };
 const look = () => { Render.space = -1; Render.under = B.sand; };
+
+// ---- Lanterns ----
+// A lantern is a lit core in a glass case. Break the case and the core lets go: the light goes out, what is left of the glass
+// flies apart, and sparks spit from the post for a few seconds. The sparks are embers: they light whatever will burn.
+const rand = (a, b) => a + Math.random() * (b - a);
+const lampMid = l => [l[0] + 1, l[1] + 14, l[2] + 1];
+function breakLantern(n, m, P) {
+  const mid = lampMid(LANTERNS3[n]), far = Math.hypot(P.x - mid[0], P.y - mid[1], P.z - mid[2]);
+  m.out[n] = true;
+  cmd({ k: 'fill', x: mid[0], y: mid[1], z: mid[2], r: 3.6, t: 0, only: 26 });                                   // the core is spent
+  cmd({ k: 'smash', x: mid[0], y: mid[1], z: mid[2], r: 3.6, d: [0, 1, 0], force: .5, chance: 1 });               // and the rest of the glass goes
+  cmd({ k: 'gibs', x: mid[0], y: mid[1], z: mid[2], n: 14, t: 12, v: [0, .35, 0], wide: .9, size: 1.5 });
+  Fx.burst(mid, 44, { c: [1, .92, .55], c2: [1, .6, .2], speed: 34, up: 10, life: .8, size: .22 }); Fx.light(mid, 60, [2.6, 1.9, .9], .45);
+  Sound.hit('glass', far * .25); Sound.zap(far * .5);
+  m.sparks.push({ p: mid, t: rand(2.5, 4), next: 0 });
+  if (far < 70) tipOnce('lantern', 'Lanterns', 'A lantern is a lit core in a glass case. Break the glass and it goes out in a shower of sparks, which light anything that burns. The dark is cover for both sides.');
+}
 
 const mission = {
   files: ['places3.js', 'level3.js', 'sim.js'],
@@ -29,15 +46,15 @@ const mission = {
   intro: ['The dunes', 'This is the bare map of level three, to see how it runs. T shows the speed readout.'],
   space: -1,
   orbit: [150, 108, 128, 86, 126],                             // the title screen's camera: round the ship's bow on the dunes
-  traits: { 1: ['Bedrock', 'the rock the base is cut from: nothing breaks it'], 4: ['Sand', 'it slides to rest at a slope you can walk up'], 19: ['Glass', 'it holds the desert up until somebody breaks it'], 26: ['Lantern', 'shoot the post and the light comes down'] },
+  traits: { 1: ['Bedrock', 'the rock the base is cut from: nothing breaks it'], 4: ['Sand', 'it slides to rest at a slope you can walk up'], 19: ['Glass', 'it holds the desert up until somebody breaks it'], 26: ['Lantern', 'a lit core in a glass case: break the glass and it goes out in sparks'] },
 
-  enter() { M = null; seen.leaks = []; seen.silo = 0; seen.sky = 0; look(); },
+  enter() { M = null; seen.leaks = []; seen.silo = 0; seen.sky = 0; seen.lamps = []; look(); },
   leave() { Render.under = 0; },
 
   report(m) {
     const k = m.marks;
     if (!k || m.epoch !== (G.epoch || 0)) return;
-    seen.leaks = k.slice(1, 1 + k[0]); seen.silo = k[1 + k[0]]; seen.sky = k[2 + k[0]];
+    seen.leaks = k.slice(1, 1 + k[0]); seen.silo = k[1 + k[0]]; seen.sky = k[2 + k[0]]; seen.lamps = k.slice(4 + k[0], 4 + k[0] + k[3 + k[0]]);
   },
 
   usable(P, near) {
@@ -86,15 +103,42 @@ const mission = {
       Fx.burst(L.skylight, 50, { c: [.84, .93, .95], speed: 30, up: 10, life: .9, size: .3, glow: 0 });
       if (!m.inside) say('The skylight has gone', 'The desert is pouring into the hall below. Go down with it.', 5);
     }
+    // ---- The sun ----
+    // On the dunes the suit soaks up the sun: about twelve seconds of it, and then it burns. Any shade stops the clock, and so does
+    // the base. Shade is whatever stands between the player's head and the sun.
+    const head = [P.x, P.y + P.tall - 1, P.z], s = G.sun;
+    m.sun = P.y >= B.sand - 2 && !P.dead && World.sees(head, [head[0] + s[0] * 60, head[1] + s[1] * 60, head[2] + s[2] * 60]);
+    m.heat = Math.max(0, Math.min(1, m.heat + (m.sun ? dt / 12 : -dt / 4)));
+    if (m.sun && m.heat > .45) tipOnce('sun', 'The sun', 'Out here your suit takes about twelve seconds of sun before it starts to burn. Shade cools it again. The sun is high, so only something overhead will do: the raiders\' sun shelters, the tower, or the base itself.');
+    if (m.heat >= 1 && m.sun) { G.hurt(15 * dt, null, 'sun'); if ((m.gasp -= dt) < 0) { m.gasp = 1.1; Sound.hurt(); } }
+    // ---- Lanterns ----
+    for (let n = 0; n < LANTERNS3.length; n++) if (!m.out[n] && seen.lamps[n] < .8) breakLantern(n, m, P);
+    for (let k = m.sparks.length - 1; k >= 0; k--) {           // a broken one spits for a moment
+      const q = m.sparks[k];
+      if ((q.next -= dt) < 0) {
+        q.next = rand(.08, .35);
+        Fx.burst(q.p, 5, { c: [1, .92, .55], c2: [.7, .85, 1], speed: 22, up: 6, life: .5, size: .18 }); Fx.light(q.p, 34, [1.8, 1.4, .8], .1);
+        if (Math.random() < .3) cmd({ k: 'gibs', x: q.p[0], y: q.p[1], z: q.p[2], n: 2, t: 12, v: [0, .25, 0], wide: .7, size: 1 });
+        if (Math.random() < .4) Sound.zap(Math.hypot(P.x - q.p[0], P.z - q.p[2]) * .6);
+      }
+      if ((q.t -= dt) < 0) m.sparks.splice(k, 1);
+    }
     // The lanterns nearest the eye light what is round them.
     const e = GAME.cam.eye, far = l => Math.hypot(l[0] - e[0], (l[1] + 14 - e[1]) * 2, l[2] - e[2]);
-    const near = LANTERNS3.filter(l => World.mat(l[0], l[1] + 13, l[2]) === 26).sort((a, b) => far(a) - far(b)).slice(0, 5);
+    const near = LANTERNS3.filter((l, n) => !m.out[n] && World.mat(l[0], l[1] + 13, l[2]) === 26).sort((a, b) => far(a) - far(b)).slice(0, 5);
     for (const l of near) Fx.glow([l[0] + 1, l[1] + 15, l[2] + 1], 84, [2.1, 1.4, .66]);
     Sound.music(G.state === 'play', 0);
   },
 
   ending(won, clock) { return won ? ['Level three', 'There is no end to this map yet.'] : ['You are down', `Time ${clock(G.time)}.`]; },
-  hud() {}
+  hud({ label, bar, S, H, cx, RED, AMBER, TEAL }) {
+    const m = state();
+    if (m.heat > .02) {
+      const col = m.heat >= 1 ? RED : m.sun ? AMBER : TEAL;
+      label(m.heat >= 1 ? 'SUIT OVERHEATING  FIND SHADE' : m.sun ? 'SUN' : 'COOLING', cx, H * .74, 13, col, 'center', 700);
+      bar(cx - 80 * S, H * .74 + 6 * S, 160 * S, 7 * S, m.heat, col);
+    }
+  }
 };
 mission.state = state;
 GAME.missions[3] = mission;

@@ -158,16 +158,32 @@ w.move = (b, dt, gx, gz, speed, jump) => {
 // A coarse map (4 cubes to a square) of how many steps each square is from the goal, filled outward from the goal a little
 // every frame. Walkers read from the last finished one. It knows about floors under roofs: each square remembers the height it was reached at.
 const G = 4, NX = W / G, NZ = D / G, FAR = 65535;
-function makeField() {
-  let live = { dist: new Uint16Array(NX * NZ).fill(FAR), high: new Int8Array(NX * NZ) }, work = { dist: new Uint16Array(NX * NZ).fill(FAR), high: new Int8Array(NX * NZ) };
-  const queue = new Int32Array(NX * NZ);
+// layers: how many floors one above another a square can be reached on. One is enough where nothing is built over anything else;
+// level three's two decks under the dunes need three. With one layer the map is exactly the one it always was.
+function makeField(layers = 1) {
+  const NN = NX * NZ, L = layers;
+  let live = { dist: new Uint16Array(NN * L).fill(FAR), high: new Int8Array(NN * L) }, work = { dist: new Uint16Array(NN * L).fill(FAR), high: new Int8Array(NN * L) };
+  const queue = new Int32Array(NN * L);
   let head = 0, tail = 0, busy = false;
   const solid = (x, y, z) => { const f = feel(x, y, z); return f === 1 || f === 2; };
   const stands = (x, y, z) => { if (y < 1 || !solid(x, y - 1, z)) return false; for (let k = 0; k < 8; k++) if (solid(x, y + k, z)) return false; return true; };
   const open = (x, y, z) => { for (let k = 4; k < 8; k++) if (solid(x, y + k, z)) return false; return true; };       // room above anything it could step over
   const TRY = [0, 1, -1, 2, -2, 3, -3, -4, 4, 5, 6, 7, 8, 9, 10];
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const floorNear = (x, y, z) => { for (let d = 0; d <= 4; d++) { if (stands(x, y + d, z)) return y + d; if (d && stands(x, y - d, z)) return y - d; } return -99; };
+  // Which floor of the square at x, z somebody at height y stands on: the reached one nearest to y. -1 if the way does not come here.
+  const pick = (x, z, y) => {
+    const cx = Math.floor(x / G), cz = Math.floor(z / G);
+    if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ) return -1;
+    const sq = cx + cz * NX;
+    if (L === 1) return live.dist[sq] === FAR ? -1 : sq;
+    let best = -1, off = 1e9;
+    for (let l = 0; l < L; l++) { const id = sq + l * NN; if (live.dist[id] === FAR) continue; const d = y === undefined ? live.dist[id] : Math.abs(live.high[id] - y); if (d < off) { off = d; best = id; } }
+    return best;
+  };
   return {
     get busy() { return busy; },
+    layers: L,
     start(x, y, z) {
       work.dist.fill(FAR); head = tail = 0;
       const cx = Math.floor(x / G), cz = Math.floor(z / G);
@@ -178,31 +194,54 @@ function makeField() {
     work(most) {
       if (!busy) return;
       for (let k = 0; k < most && head < tail; k++) {
-        const at = queue[head++], cx = at % NX, cz = at / NX | 0, h = work.high[at], x0 = cx * G + 2, z0 = cz * G + 2;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const at = queue[head++], sq = at % NN, cx = sq % NX, cz = sq / NX | 0, h = work.high[at], x0 = cx * G + 2, z0 = cz * G + 2;
+        for (const [dx, dz] of DIRS) {
           const nx = cx + dx, nz = cz + dz, n = nx + nz * NX;
-          if (nx < 0 || nz < 0 || nx >= NX || nz >= NZ || work.dist[n] !== FAR) continue;
+          if (nx < 0 || nz < 0 || nx >= NX || nz >= NZ || (L === 1 && work.dist[n] !== FAR)) continue;
           let found = -99;
           for (const dy of TRY) if (stands(x0 + dx * G, h + dy, z0 + dz * G)) { found = h + dy; break; }
           if (found < -50) continue;
+          let to = n;
+          if (L > 1) {                                       // a floor of that square not reached yet, unless this very floor has been
+            to = -1;
+            for (let l = 0; l < L; l++) { const id = n + l * NN; if (work.dist[id] === FAR) { if (to < 0) to = id; } else if (Math.abs(work.high[id] - found) <= 3) { to = -2; break; } }
+            if (to < 0) continue;
+            // Four up in one square is stairs or a wall. A walker coming the other way can only take it as stairs: a step at a time.
+            if (h - found > 3) {
+              let prev = found;
+              for (let s = 3; s >= 1 && prev > -50; s--) { const fy = floorNear(x0 + dx * s, prev, z0 + dz * s); prev = fy < -50 || fy - prev > 3 ? -99 : fy; }
+              if (prev < -50 || h - prev > 3) continue;
+            }
+          }
           const top = Math.max(h, found);
           if (!open(x0 + dx, top, z0 + dz) || !open(x0 + dx * 2, top, z0 + dz * 2) || !open(x0 + dx * 3, top, z0 + dz * 3)) continue;
-          work.dist[n] = work.dist[at] + 1; work.high[n] = found; queue[tail++] = n;
+          work.dist[to] = work.dist[at] + 1; work.high[to] = found; queue[tail++] = to;
         }
       }
       if (head >= tail) { busy = false; const t = live; live = work; work = t; }
     },
-    steps(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= NX || cz >= NZ ? FAR : live.dist[cx + cz * NX]; },
+    // How many squares the way is from here. y: the height of whoever asks, where floors lie over one another.
+    steps(x, z, y) { const id = pick(x, z, y); return id < 0 ? FAR : live.dist[id]; },
     // The floor height the way passes at here.
-    high(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= NX || cz >= NZ || live.dist[cx + cz * NX] === FAR ? null : live.high[cx + cz * NX]; },
+    high(x, z, y) { const id = pick(x, z, y); return id < 0 ? null : live.high[id]; },
     // The direction to walk from here, or null if no way is known.
-    way(x, z) {
+    way(x, z, y) {
+      let id = pick(x, z, y);
+      if (id < 0) return null;
       let cx = Math.floor(x / G), cz = Math.floor(z / G);
-      if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ || live.dist[cx + cz * NX] === FAR) return null;
       for (let hop = 0; hop < 2; hop++) {                 // look two squares ahead, which rounds the corners
-        let best = live.dist[cx + cz * NX], bx = cx, bz = cz;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, nz = cz + dz; if (nx >= 0 && nz >= 0 && nx < NX && nz < NZ && live.dist[nx + nz * NX] < best) { best = live.dist[nx + nz * NX]; bx = nx; bz = nz; } }
-        cx = bx; cz = bz;
+        let best = live.dist[id], bid = id, bx = cx, bz = cz;
+        for (const [dx, dz] of DIRS) {
+          const nx = cx + dx, nz = cz + dz;
+          if (nx < 0 || nz < 0 || nx >= NX || nz >= NZ) continue;
+          for (let l = 0; l < L; l++) {
+            const n = nx + nz * NX + l * NN, up = live.high[n] - live.high[id];
+            if (live.dist[n] < best && (L === 1 || (up <= 4 && up >= -10))) { best = live.dist[n]; bid = n; bx = nx; bz = nz; }      // a walker climbs four and drops ten
+          }
+        }
+        const level = live.high[bid] === live.high[id];
+        id = bid; cx = bx; cz = bz;
+        if (L > 1 && !level) break;                            // on stairs and ledges, keep to the middle of the next square
       }
       const dx = cx * G + 2 - x, dz = cz * G + 2 - z, l = Math.hypot(dx, dz);
       return l < .5 ? null : [dx / l, dz / l];

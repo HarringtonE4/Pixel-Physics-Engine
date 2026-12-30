@@ -50,7 +50,8 @@ function go(e, dt, tx, tz, speed, field = G.field, face = true) {
   let gx = tx - e.x, gz = tz - e.z;
   const l = Math.hypot(gx, gz) || 1;
   gx /= l; gz /= l;
-  const w = field && l > 9 ? field.way(e.x, e.z) : null;
+  // Close by, it walks straight at the place. Where floors lie over one another, close on the map can be a long way round.
+  const w = field && (l > 9 || (field.layers > 1 && field.steps(e.x, e.z, e.y) > 4)) ? field.way(e.x, e.z, e.y) : null;
   if (e.roam > 0) { e.roam -= dt; gx = e.rx; gz = e.rz; }                  // lost: try somewhere else for a moment
   else if (w) { gx = w[0]; gz = w[1]; }
   if (e.detour > 0) { e.detour -= dt; const x = gx * .25 - gz * e.side, z = gz * .25 + gx * e.side; gx = x; gz = z; }      // round whatever it is caught on
@@ -66,7 +67,7 @@ function go(e, dt, tx, tz, speed, field = G.field, face = true) {
   if (speed > 0 && moved < speed * dt * .25) { e.stuck += dt; e.jam += dt; } else { e.stuck = Math.max(0, e.stuck - dt * 2); e.jam = Math.max(0, e.jam - dt * .5); }
   if (e.stuck > .3 && e.ground && e.jump) e.hop = true;
   if (e.stuck > .7 && !e.T.big) { e.detour = .7; e.side = -e.side; e.stuck = .25; }
-  if (!e.T.big && (e.jam > 2.2 || (e.jam > .9 && field && field.steps(e.x, e.z) === 65535))) { const a = rand(6.283); e.roam = rand(1, 2); e.rx = Math.cos(a); e.rz = Math.sin(a); e.jam = 1.2; }
+  if (!e.T.big && (e.jam > 2.2 || (e.jam > .9 && field && field.steps(e.x, e.z, e.y) === 65535))) { const a = rand(6.283); e.roam = rand(1, 2); e.rx = Math.cos(a); e.rz = Math.sin(a); e.jam = 1.2; }
   return e.T.big ? e.stuck : e.jam;
 }
 const stand = (e, dt) => { World.move(e, dt, 0, 0, 0, false); e.swing = mix(e.swing, 0, Math.min(1, dt * 8)); };
