@@ -11,14 +11,14 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 
 ## Ironwood, a game on the engine
 
-`game/` holds a third-person shooter built on the same rules: defend a crashed ship in a forest from seven waves of six kinds of enemy. The map is 256 x 64 x 256 cubes and all of it can be shot, burned, frozen, dissolved or blown apart. Stone, metal, glass, wood and plastic each break their own way. Run it like the test map, from inside `game/`.
+`game/` holds a third-person shooter built on the same rules. Level one is a journey: out of a crashed ship, through a tunnel an ancient worm bored under a ridge, across a forest with nest mounds and a buried cargo pod, over a stream and through a raider camp to a rescue beacon. The map is 512 x 64 x 256 cubes and all of it can be shot, burned, frozen, dug, dissolved or blown apart. Stone, metal, glass, wood and plastic each break their own way, and trees fall when their trunks are cut. Run it like the test map, from inside `game/`.
 
 | File | What it does |
 |---|---|
 | `index.html` | The page, its screens and the list of controls |
 | `sim.js` | The game's copy of the simulation: a larger map, more materials, and the requests under "The shooter" |
-| `level.js` | Builds level one: the ground, the ship, the trees and the props |
-| `game.js` | The player, the gun, the waves and the main loop |
+| `level.js` | The map's size and level one: the ground, the route, and the pieces it is built from (worm bore, ribs, bridge, bunker, mounds, pod, shed, gate, beacon, hanging loads, props, trees) |
+| `game.js` | The player, the gun, the objectives, checkpoints and the main loop |
 | `enemies.js` | The six kinds of enemy and how each behaves |
 | `world.js` | What bodies ask of the cubes: collisions, lines of sight, the way to the player |
 | `render.js` | Drawing: the cubes by ray, then the characters and effects |

@@ -1,9 +1,9 @@
 // What the game knows about the cubes: the latest picture of the map from the simulation, and the questions asked of it.
 // Is this spot solid, what does this line hit, how does a body move through it, which way leads to the player.
 const World = (() => {
-const W = 256, H = 64, D = 256, UP = W * D;
+const W = MAPW, H = MAPH, D = MAPD, UP = W * D;
 // What a cube is to a body: 0 = it passes through, 1 = loose grains, 2 = solid, 3 = liquid. One entry per material of sim.js.
-const FEEL = Uint8Array.of(0, 2, 2, 2, 1, 1, 2, 0, 3, 3, 3, 3, 2, 0, 0, 0, 3, 2, 2, 2, 1, 3, 1, 2, 2, 2, 2, 2, 0, 2, 2, 2, 0);
+const FEEL = Uint8Array.of(0, 2, 2, 2, 1, 1, 2, 0, 3, 3, 3, 3, 2, 0, 0, 0, 3, 2, 2, 2, 1, 3, 1, 2, 2, 2, 2, 2, 0, 2, 2, 2, 0, 2, 2);
 const FLYING = 255;                                   // the shade of a cube in flight: it holds nobody up
 let vox = null;
 const w = { W, H, D, FEEL, get vox() { return vox; }, set vox(v) { vox = v; } };
@@ -140,10 +140,10 @@ w.move = (b, dt, gx, gz, speed, jump, jets) => {
 // ---- The way to a place ----
 // A coarse map (4 cubes to a square) of how many steps each square is from the goal, filled outward from the goal a little
 // every frame. Walkers read from the last finished one. It knows about floors under roofs: each square remembers the height it was reached at.
-const G = 4, N = W / G, FAR = 65535;
+const G = 4, NX = W / G, NZ = D / G, FAR = 65535;
 function makeField() {
-  let live = { dist: new Uint16Array(N * N).fill(FAR), high: new Int8Array(N * N) }, work = { dist: new Uint16Array(N * N).fill(FAR), high: new Int8Array(N * N) };
-  const queue = new Int32Array(N * N);
+  let live = { dist: new Uint16Array(NX * NZ).fill(FAR), high: new Int8Array(NX * NZ) }, work = { dist: new Uint16Array(NX * NZ).fill(FAR), high: new Int8Array(NX * NZ) };
+  const queue = new Int32Array(NX * NZ);
   let head = 0, tail = 0, busy = false;
   const solid = (x, y, z) => { const f = feel(x, y, z); return f === 1 || f === 2; };
   const stands = (x, y, z) => { if (y < 1 || !solid(x, y - 1, z)) return false; for (let k = 0; k < 8; k++) if (solid(x, y + k, z)) return false; return true; };
@@ -154,17 +154,17 @@ function makeField() {
     start(x, y, z) {
       work.dist.fill(FAR); head = tail = 0;
       const cx = Math.floor(x / G), cz = Math.floor(z / G);
-      if (cx < 0 || cz < 0 || cx >= N || cz >= N) return;
+      if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ) return;
       let h = Math.floor(y); while (h > 1 && !solid(Math.floor(x), h - 1, Math.floor(z))) h--;
-      work.dist[cx + cz * N] = 0; work.high[cx + cz * N] = h; queue[tail++] = cx + cz * N; busy = true;
+      work.dist[cx + cz * NX] = 0; work.high[cx + cz * NX] = h; queue[tail++] = cx + cz * NX; busy = true;
     },
     work(most) {
       if (!busy) return;
       for (let k = 0; k < most && head < tail; k++) {
-        const at = queue[head++], cx = at % N, cz = at / N | 0, h = work.high[at], x0 = cx * G + 2, z0 = cz * G + 2;
+        const at = queue[head++], cx = at % NX, cz = at / NX | 0, h = work.high[at], x0 = cx * G + 2, z0 = cz * G + 2;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = cx + dx, nz = cz + dz, n = nx + nz * N;
-          if (nx < 0 || nz < 0 || nx >= N || nz >= N || work.dist[n] !== FAR) continue;
+          const nx = cx + dx, nz = cz + dz, n = nx + nz * NX;
+          if (nx < 0 || nz < 0 || nx >= NX || nz >= NZ || work.dist[n] !== FAR) continue;
           let found = -99;
           for (const dy of TRY) if (stands(x0 + dx * G, h + dy, z0 + dz * G)) { found = h + dy; break; }
           if (found < -50) continue;
@@ -175,16 +175,16 @@ function makeField() {
       }
       if (head >= tail) { busy = false; const t = live; live = work; work = t; }
     },
-    steps(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= N || cz >= N ? FAR : live.dist[cx + cz * N]; },
+    steps(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= NX || cz >= NZ ? FAR : live.dist[cx + cz * NX]; },
     // The floor height the way passes at here.
-    high(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= N || cz >= N || live.dist[cx + cz * N] === FAR ? null : live.high[cx + cz * N]; },
+    high(x, z) { const cx = Math.floor(x / G), cz = Math.floor(z / G); return cx < 0 || cz < 0 || cx >= NX || cz >= NZ || live.dist[cx + cz * NX] === FAR ? null : live.high[cx + cz * NX]; },
     // The direction to walk from here, or null if no way is known.
     way(x, z) {
       let cx = Math.floor(x / G), cz = Math.floor(z / G);
-      if (cx < 0 || cz < 0 || cx >= N || cz >= N || live.dist[cx + cz * N] === FAR) return null;
+      if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ || live.dist[cx + cz * NX] === FAR) return null;
       for (let hop = 0; hop < 2; hop++) {                 // look two squares ahead, which rounds the corners
-        let best = live.dist[cx + cz * N], bx = cx, bz = cz;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, nz = cz + dz; if (nx >= 0 && nz >= 0 && nx < N && nz < N && live.dist[nx + nz * N] < best) { best = live.dist[nx + nz * N]; bx = nx; bz = nz; } }
+        let best = live.dist[cx + cz * NX], bx = cx, bz = cz;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, nz = cz + dz; if (nx >= 0 && nz >= 0 && nx < NX && nz < NZ && live.dist[nx + nz * NX] < best) { best = live.dist[nx + nz * NX]; bx = nx; bz = nz; } }
         cx = bx; cz = bz;
       }
       const dx = cx * G + 2 - x, dz = cz * G + 2 - z, l = Math.hypot(dx, dz);

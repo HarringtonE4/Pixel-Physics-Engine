@@ -1,7 +1,7 @@
 // Draws the picture. First the map: one ray per screen pixel walks through the cubes, and leaves behind how far it got.
 // Then the characters, sparks and beams: small boxes drawn the ordinary way, hidden wherever the map is nearer.
 const Render = (() => {
-const W = 256, H = 64, D = 256, NEAR = .5, FAR = 1500, ZA = (FAR + NEAR) / (FAR - NEAR), ZB = 2 * FAR * NEAR / (FAR - NEAR);
+const W = MAPW, H = MAPH, D = MAPD, CW = W >> 4, CD = D >> 4, QX = Math.max(1, W >> 7), QZ = Math.max(1, D >> 7), NEAR = .5, FAR = 1500, ZA = (FAR + NEAR) / (FAR - NEAR), ZB = 2 * FAR * NEAR / (FAR - NEAR);
 const MOST_BLOBS = 24, MOST_LAMPS = 6, MOST_PARTS = 12;
 
 const VERT = `#version 300 es
@@ -234,7 +234,7 @@ function addModel(name, data) { const m = { data, count: data.length / 11, vao: 
 // The cubes: all of them the first time, afterwards only the part that changed. changed: the 16-cube blocks that did.
 // Each upload is one call with a small tightly packed copy. Many calls a frame, or calls that read a box out of the whole array
 // (the "unpack skip" settings), are very slow on some graphics cards: that made the game crawl whenever fire burned.
-let whole = true, pack = new Uint8Array(16 * 16 * 16 * 2), sent = 0; const boxes4 = [null, null, null, null];        // sent: bytes in the last upload, for the speed readout
+let whole = true, pack = new Uint8Array(16 * 16 * 16 * 2), sent = 0; const boxes4 = new Array(QX * QZ).fill(null);        // sent: bytes in the last upload, for the speed readout
 function send(vox, x0, z0, y0, wx, wz, wy) {
   const need = wx * wz * wy * 2;
   if (pack.length < need) pack = new Uint8Array(need);
@@ -247,11 +247,11 @@ function upload(vox, info, changed) {
   gl.activeTexture(gl.TEXTURE0);
   let done = whole; sent = 0;
   if (!done && changed.size) {
-    // One box round the changed blocks of each quarter of the map: at most four calls, and far less to send than one box round everything.
-    for (let q = 0; q < 4; q++) boxes4[q] = null;
+    // One box round the changed blocks of each 128-cube square of the map: a handful of calls, and far less to send than one box round everything.
+    boxes4.fill(null);
     let cubes = 0;
     for (const k of changed) {
-      const x = k & 15, z = k >> 4 & 15, y = k >> 8, q = (x >> 3) + (z >> 3) * 2, b = boxes4[q];
+      const x = k % CW, z = (k / CW | 0) % CD, y = k / (CW * CD) | 0, q = (x >> 3) + (z >> 3) * QX, b = boxes4[q];
       if (!b) boxes4[q] = [x, x, z, z, y, y];
       else { if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (z < b[2]) b[2] = z; if (z > b[3]) b[3] = z; if (y < b[4]) b[4] = y; if (y > b[5]) b[5] = y; }
     }

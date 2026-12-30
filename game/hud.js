@@ -8,7 +8,8 @@ let W = 2, H = 2, S = 1, t = 0, card = "";
 const TRAITS = { 1: ['Bedrock', 'nothing breaks it'], 2: ['Stone', 'chips slowly, stops bullets'], 3: ['Wood', 'splinters and burns'], 4: ['Sand', 'pours'], 6: ['Ice', 'cracks and melts'], 8: ['Water', 'puts out fire'],
   9: ['Oil', 'burns'], 10: ['Lava', 'burns everything'], 11: ['Acid', 'eats almost anything'], 16: ['Burning oil', 'keep out'], 17: ['TNT', 'one bullet sets it off'], 19: ['Glass', 'shatters'], 20: ['Loose dirt', 'slides'],
   23: ['Metal', 'bullets spark off it'], 24: ['Plastic', 'bullets go through, fire melts it'], 25: ['Hull plate', 'holds against bullets'], 26: ['Reactor', 'keep this whole'], 27: ['Turf', 'blasts dig it out'],
-  29: ['Fuel barrel', 'shoot it and stand back'], 30: ['Metal', 'bullets spark off it'], 31: ['Earth', 'blasts dig it out'], 32: ['Leaves', 'burn fast, hide nothing from a beam'] };
+  29: ['Fuel barrel', 'shoot it and stand back'], 30: ['Metal', 'bullets spark off it'], 31: ['Earth', 'blasts dig it out'], 32: ['Leaves', 'burn fast, hide nothing from a beam'],
+  33: ['Energy gate', 'nothing gets through while it has power'], 34: ['Brood', 'the inside of a nest: it burns'] };
 const font = (px, bold = 600) => { c.font = `${bold} ${Math.round(px * S)}px Rajdhani, "Segoe UI", system-ui, sans-serif`; };
 const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 
@@ -143,6 +144,8 @@ function draw(dt, fps) {
   bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
   label(P.venting ? 'VENTING' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting ? RED : TEAL, 'right');
   for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
+  for (let k = 0; k < 4; k++) { c.fillStyle = k < P.oil ? '#b07a2a' : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 26 * S, 6.5 * S, 0, 7); c.fill(); }
+  label('H', rx - 12 * S - 4 * 20 * S, by - 21 * S, 13, 'rgba(242,245,247,.6)', 'center', 700);
   label('G', rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
   const px = rx - 160 * S, py = by - 6 * S, ready = P.pulse <= 0;
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();
@@ -164,24 +167,26 @@ function draw(dt, fps) {
   c.restore();
   for (const e of G.enemies) {
     const off = clamp(-wrap(Math.atan2(e.x - P.x, e.z - P.z) - P.yaw), -span, span), x = cx + off / span * cw2 / 2, big = e.T.big ? 1.6 : 1;
-    c.fillStyle = e.job === 'core' ? AMBER : RED; c.globalAlpha = clamp(1.3 - e.far / 220, .35, 1);
+    c.fillStyle = e.idle ? AMBER : RED; c.globalAlpha = clamp(1.3 - e.far / 220, .35, 1);
     c.beginPath(); c.moveTo(x, top + 15 * S); c.lineTo(x - 4 * S * big, top + (15 + 7 * big) * S); c.lineTo(x + 4 * S * big, top + (15 + 7 * big) * S); c.fill();
   }
   c.globalAlpha = 1;
-  { const off = clamp(-wrap(Math.atan2(LEVEL.ramp[0] - P.x, LEVEL.ramp[2] + 20 - P.z) - P.yaw), -span, span), x = cx + off / span * cw2 / 2; c.fillStyle = TEAL; c.fillRect(x - 2 * S, top - 13 * S, 4 * S, 5 * S); }
+  if (G.goal) { const off = clamp(-wrap(Math.atan2(G.goal.p[0] - P.x, G.goal.p[2] - P.z) - P.yaw), -span, span), x = cx + off / span * cw2 / 2; c.fillStyle = TEAL; c.fillRect(x - 2 * S, top - 13 * S, 4 * S, 5 * S); }
   c.fillStyle = WHITE; c.fillRect(cx - S, top - 15 * S, 2 * S, 6 * S);
 
-  // Top left: the wave. Top right: the reactor.
-  if (G.wave > 0 || G.phase !== 'intro') {
-    label(G.phase === 'opening' ? 'INCOMING' : `WAVE ${Math.max(1, G.wave)} / 7`, 28 * S, 34 * S, 22, WHITE, 'left', 700);
-    const n = G.enemies.length + (G.left || 0);
-    label(G.phase === 'rest' ? `Next wave in ${Math.ceil(G.clock)} s` : G.phase === 'wave' ? `${n} hostile${n === 1 ? '' : 's'} left` : '', 28 * S, 54 * S, 15, 'rgba(242,245,247,.8)');
+  // Top left: what to do now. Top right: what is carried, the nest, and the generator while it is being broken.
+  if (G.opened && G.stageNow) {
+    label(G.stageNow.title.toUpperCase(), 28 * S, 34 * S, 20, WHITE, 'left', 700);
+    const dead = G.nest.filter(n => !n.alive).length;
+    label(`Nest mounds burned out  ${dead} / 3`, 28 * S, 54 * S, 14, dead === 3 ? TEAL : 'rgba(242,245,247,.75)');
   }
-  const hot = G.coreHit > 0 && Math.sin(t * 16) > 0, core = clamp(G.core, 0, 1), rest = clamp((core - .4) / .6, 0, 1);
-  label('REACTOR', rx, 30 * S, 14, hot ? RED : 'rgba(242,245,247,.8)', 'right');
-  bar(rx - 190 * S, 37 * S, 184 * S, 10 * S, rest, hot ? RED : rest < .35 ? AMBER : '#40d8ff');
-  label(Math.round(rest * 100) + '%', rx - 198 * S, 47 * S, 16, hot ? RED : WHITE, 'right', 700);
-  if (G.coreHit > 0) label('REACTOR UNDER ATTACK', rx, 66 * S, 14, RED, 'right', 700);
+  let ry = 30 * S;
+  if (G.has.cell && !G.lit) { label('POWER CELL', rx, ry, 14, TEAL, 'right', 700); ry += 18 * S; }
+  if (G.has.heavy) { label('HEAVY ROUNDS', rx, ry, 14, AMBER, 'right', 700); ry += 18 * S; }
+  if (G.gen.hp > 0 && G.gen.hp < G.gen.top && (G.gen.hit > 0 || Math.hypot(P.x - LEVEL.generator[0], P.z - LEVEL.generator[2]) < 60)) {
+    label('GENERATOR', rx, ry, 14, G.gen.hit > 0 ? RED : 'rgba(242,245,247,.8)', 'right');
+    bar(rx - 190 * S, ry + 7 * S, 184 * S, 10 * S, G.gen.hp / G.gen.top, '#40d8ff');
+  }
   if (Render.trouble) label(Render.trouble, 28 * S, H - 14 * S, 11, 'rgba(255,255,255,.55)');
   if (G.debug) {
     label(`${Math.round(fps)} frames/s   picture ${Math.round((G.scale || 1) * (G.res || 1) * 100)}%   game ${(G.ms || 0).toFixed(1)} ms   frame ${(G.ms2 || 0).toFixed(1)} ms   map ${(G.cost || 0).toFixed(1)} ms x ${Math.round(G.rate || 0)}/s   sent ${Math.round(Render.sent / 1024)} KB   fire ${G.count ? G.count[13] : 0}   smoke ${G.count ? G.count[14] : 0}   flying ${G.flying || 0}   foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.8)');
@@ -197,7 +202,7 @@ function draw(dt, fps) {
     c.globalAlpha = a;
     c.fillStyle = 'rgba(8,14,20,.72)'; c.fillRect(x, y, w, (44 + lines.length * 19) * S);
     c.fillStyle = RED; c.fillRect(x, y, 3 * S, (44 + lines.length * 19) * S);
-    label('NEW HOSTILE', x + 14 * S, y + 18 * S, 11, RED, 'left', 700); label(tip.title.toUpperCase(), x + 96 * S, y + 19 * S, 17, WHITE, 'left', 700);
+    label(tip.note ? 'FIELD NOTE' : 'NEW HOSTILE', x + 14 * S, y + 18 * S, 11, tip.note ? TEAL : RED, 'left', 700); label(tip.title.toUpperCase(), x + 96 * S, y + 19 * S, 17, WHITE, 'left', 700);
     lines.forEach((l, k) => label(l, x + 14 * S, y + (42 + k * 19) * S, 15, 'rgba(242,245,247,.88)'));
     c.globalAlpha = 1;
   }

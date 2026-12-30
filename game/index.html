@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ironwood</title>
-<meta name="claude:search" content="Ironwood: a third-person sci-fi shooter made of small physics cubes. Defend a crashed spaceship in a forest from seven waves of six kinds of enemy: skitters, lancers with burning beams, an acid-spitting mech, raiders with fire, ice, bomb and stone guns, wasp drones and a brute. Everything can be shot apart, burned, frozen, dissolved or blown up: stone, metal, glass, wood and plastic each break their own way.">
+<meta name="claude:search" content="Ironwood: a third-person sci-fi shooter made of small physics cubes. Cross a forest from a crashed spaceship to a rescue beacon, past six kinds of enemy: skitters, lancers with burning beams, an acid-spitting mech, raiders with fire, ice, bomb and stone guns, wasp drones and a brute. Everything can be shot apart, burned, frozen, dissolved or blown up: stone, metal, glass, wood and plastic each break their own way.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
 <style>
@@ -46,14 +46,15 @@ input[type=range]{accent-color:var(--teal);width:130px}
 <div id="title" class="screen">
   <div class="card">
     <h1>Ironwood</h1>
-    <p class="lead">Your ship is down in the forest and the reactor is still warm. Everything out there wants it. Lower the cargo door, hold the ramp, and keep them off the reactor for seven waves.</p>
+    <p class="lead">Your ship is down in the forest and nobody knows where. A rescue beacon stands on the far ridge. Get there: under the cliff by the old worm bore, through the Ironwood for a power cell, and past the raider camp and its gate.</p>
     <p>Everything is made of small cubes that obey the same rules. Wood splinters and burns, glass shatters, plastic melts, stone chips, metal holds. Your cover will not last, and neither will theirs.</p>
     <div class="keys">
       <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
       <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
       <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
       <div><kbd>C</kbd> Dash</div><div><kbd>Q</kbd> Kinetic pulse</div>
-      <div><kbd>G</kbd> Grenade</div><div><kbd>R</kbd> Vent the gun's heat</div>
+      <div><kbd>G</kbd> Grenade</div><div><kbd>H</kbd> Oil grenade</div>
+      <div><kbd>V</kbd> Swing the gun (hits harder hot, and digs)</div><div><kbd>R</kbd> Vent the gun's heat</div>
       <div><kbd>F</kbd> Swap to a picked-up gun</div><div><kbd>E</kbd> Use</div>
       <div><kbd>P</kbd> Pause</div><div><kbd>M</kbd> Sound on or off</div><div><kbd>T</kbd> Speed readout</div>
     </div>
@@ -70,7 +71,8 @@ input[type=range]{accent-color:var(--teal);width:130px}
       <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
       <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
       <div><kbd>C</kbd> Dash</div><div><kbd>Q</kbd> Kinetic pulse</div>
-      <div><kbd>G</kbd> Grenade</div><div><kbd>R</kbd> Vent heat</div>
+      <div><kbd>G</kbd> Grenade</div><div><kbd>H</kbd> Oil grenade</div>
+      <div><kbd>V</kbd> Swing the gun</div><div><kbd>R</kbd> Vent heat</div>
       <div><kbd>F</kbd> Swap guns</div><div><kbd>E</kbd> Use</div>
     </div>
     <p class="tips">The gun never runs dry, but it overheats: fire in bursts, or vent early with R. Shields come back after a few seconds out of the fight. Health mends by itself only up to the next third of the bar: supplies do the rest. Lancers and raiders have shields too. Shoot the spitter's glowing tank. The brute is weak right after a charge. If the picture stutters, lower the picture detail: the game also lowers it by itself when frames come slowly.</p>
@@ -88,7 +90,7 @@ input[type=range]{accent-color:var(--teal);width:130px}
   <div class="card">
     <h2 id="endTitle">The ship is safe</h2>
     <p id="endText" class="lead"></p>
-    <div class="row"><button id="retry">Retry wave</button><button id="again" class="quiet">Start over</button></div>
+    <div class="row"><button id="retry">Back to the checkpoint</button><button id="again" class="quiet">Start over</button></div>
   </div>
 </div>
 <div id="note" hidden></div>

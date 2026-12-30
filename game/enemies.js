@@ -21,16 +21,17 @@ const eye = e => [e.x, e.y + e.T.eye, e.z], chest = b => [b.x, b.y + b.tall * .6
 const toPlayer = e => Math.hypot(e.x - G.player.x, e.y - G.player.y, e.z - G.player.z);
 
 // A new enemy at x, z, standing on whatever is there. kind: which raider.
-function spawn(type, kind, x, z) {
-  const T = TYPES[type];
-  x = clamp(x, 4, 251); z = clamp(z, 4, 251);
-  const y = T.fly ? Math.min(56, World.floorAt(x, z, 60, 4) + 16) : World.floorAt(x, z, 60, T.tall);
+// post: where it lives until it notices the player ({ x, z, group, hold, nest, from }); without one it hunts at once.
+function spawn(type, kind, x, z, post) {
+  const T = TYPES[type], from = post && post.from || 60;
+  x = clamp(x, 4, MAPW - 5); z = clamp(z, 4, MAPD - 5);
+  const y = T.fly ? Math.min(56, World.floorAt(x, z, from, 4) + 14) : World.floorAt(x, z, from, T.tall);
   const e = {
     type, kind: kind || type, model: type === 'raider' ? kind : type, T, name: NAMES[kind] || T.name, x, y, z, vx: 0, vy: 0, vz: 0, half: T.half, tall: T.tall, step: T.step, jump: T.jump, ground: false, wet: 0,
     yaw: Math.atan2(G.player.x - x, G.player.z - z), walk: rand(6), swing: 0, aim: 0, act: 0, kick: 0, ram: 0, t: rand(10), seed: rand(6),
     hp: T.hp, top: T.hp, shield: T.shield, topShield: T.shield, calm: 0, flash: 0, flashC: WHITE, shown: 0, lit: 1,
     state: 'move', wait: rand(1, 2.5), clock: 0, stuck: 0, jam: 0, detour: 0, roam: 0, lost: 0, blind: 0, ry: 0, dark: 0, close: 0, hop: false, stun: 0, look: rand(.3), sees: false, far: 999, side: pick([-1, 1]), px: 0, pz: 0,
-    bite: 0, leap: 0, burst: 0, tick: 0, wait2: 0, run: 0, runIn: rand(6, 14), job: type === 'skitter' && Math.random() < .3 ? 'core' : 'hunt', orbit: rand(6.3), born: G.time,
+    bite: 0, leap: 0, burst: 0, tick: 0, wait2: 0, run: 0, runIn: rand(6, 14), job: 'hunt', orbit: rand(6.3), born: G.time, post: post || null, idle: !!post, hear: null, ptime: rand(1, 5), tx: x, tz: z,
     mats: new Float32Array(16 * 12)
   };
   G.enemies.push(e);
@@ -85,7 +86,7 @@ function skirmish(e, dt, P, dx, dz, far, want) {
 const BRAINS = {
   // Runs straight at its prey in a weaving line, leaps the last stretch and bites. Some go for the reactor instead.
   skitter(e, dt, P, dx, dz, far) {
-    const core = LEVEL.core, toCore = e.job === 'core' && !G.intro, dy = P.y - e.y, reach = e.half + P.half + 3.4;
+    const core = null, toCore = false, dy = P.y - e.y, reach = e.half + P.half + 3.4;
     e.bite -= dt;
     if (e.act > 0) { e.act += dt * 4; if (e.act >= 1) e.act = 0; }
     if (e.leap > 0) {
@@ -95,13 +96,13 @@ const BRAINS = {
       if ((e.ground && e.leap < .35) || (far < reach && !toCore)) e.leap = 0;        // a leap ends short of the player
     } else if (toCore) {
       const cf = Math.hypot(core[0] - e.x, core[2] - e.z);
-      if (cf < 6.5) { stand(e, dt); e.jam = 0; } else if (go(e, dt, core[0], core[2], e.T.speed, G.home) > 1.2 && (e.tick -= dt) < 0) { batter(e, 1.7, .4, .8); e.tick = .5; }
+      if (cf < 6.5) { stand(e, dt); e.jam = 0; } else if (go(e, dt, core[0], core[2], e.T.speed) > 1.2 && (e.tick -= dt) < 0) { batter(e, 1.7, .4, .8); e.tick = .5; }
       if (cf < 7.5 && e.bite <= 0) {
         e.bite = .4; e.act = .01; e.yaw = Math.atan2(core[0] - e.x, core[2] - e.z);
         G.cmds.push({ k: 'smash', x: core[0] + clamp(e.x - core[0], -2, 2), y: 13 + rand(5), z: core[2] + clamp(e.z - core[2], -2, 2), r: 2.2, d: [0, .3, 0], force: .3, chance: 1, only: 1 });
         Sound.thump(toPlayer(e));
       }
-      if (G.home.steps(e.x, e.z) === 65535 && e.t - e.seed > 14) e.job = 'hunt';
+
     } else if (far < reach && Math.abs(dy) < 6 && !P.dead) {
       // Close enough: it circles just out of arm's reach and snaps from there, instead of standing on the player's feet.
       const out = (reach - far) * 2.5, sx = -dz / far * e.side, sz = dx / far * e.side;
@@ -191,7 +192,7 @@ const BRAINS = {
   // A walking tank of acid. It lobs a gout at the player or at the ship, and the acid eats whatever it lands on.
   // Bullets mostly glance off its hull: shoot the glowing tank on its back.
   spitter(e, dt, P, dx, dz, far) {
-    const core = LEVEL.core, shipFar = Math.hypot(core[0] - e.x, core[2] - 20 - e.z);
+    const shipFar = 999;
     if (e.state === 'move') {
       const before = Math.sin(e.walk);
       if (far > 80 && shipFar > 80) { if (go(e, dt, P.x, P.z, e.T.speed) > .6) { batter(e, 4, .32, .9, .5, 40); e.stuck = .2; } }
@@ -199,7 +200,7 @@ const BRAINS = {
       if (before * Math.sin(e.walk) < 0) { Sound.stomp(far); if (far < 60) G.shake = Math.max(G.shake, .25 * (1 - far / 60)); }
       if (e.wait < 0 && (far < 125 || shipFar < 100)) {
         e.state = 'fire'; e.act = .01; e.fired = false; e.marked = false;
-        e.at = !G.intro && (far > 125 || (!e.sees && Math.random() < .6) || Math.random() < .25) ? [core[0] + rand(-8, 8), 23, core[2] - rand(4, 40)] : [P.x + P.vx * .8, P.y, P.z + P.vz * .8];
+        e.at = [P.x + P.vx * .8, P.y, P.z + P.vz * .8];
       }
       return;
     }
@@ -308,6 +309,7 @@ const BRAINS = {
 // Takes health off an enemy. dir: the way the blow was going. at: where it landed, for weak spots. Returns 2 for a weak spot, 3 for a kill, else 1.
 function damage(e, amount, dir, at) {
   if (e.dead) return 0;
+  if (e.idle) wake(e, true);
   e.shown = 3.5; e.calm = 0; e.flash = 1;
   if (e.shield > 0) {
     e.shield -= amount; e.flashC = BLUE;
@@ -397,6 +399,41 @@ function hazards(e, dt) {
   if (hurt) damage(e, hurt * dt, null, null);
 }
 
+// ---- Before it has noticed the player ----
+// It keeps to its post, wanders a little, and walks over to look at a noise. Seeing the player, or being hurt, wakes it and its group.
+function wake(e, shout) {
+  if (!e.idle) return;
+  e.idle = false; e.hear = null; e.wakeIn = undefined; e.wait = Math.max(e.wait, rand(.3, .8));
+  if (!shout) return;
+  if (e.type === 'skitter') Sound.screech(e.far); else if (e.T.big) Sound.growl(e.far);
+  for (const o of G.enemies) if (o !== e && o.idle && o.wakeIn === undefined && o.post.group === e.post.group && Math.hypot(o.x - e.x, o.z - e.z) < 90) o.wakeIn = rand(.3, 1.6);
+}
+function idle(e, dt, P, far) {
+  const T = e.T, post = e.post;
+  if ((e.sees && far < (T.fly ? 95 : 80) && !P.dead) || far < 13) { wake(e, true); return; }
+  if (T.fly) {                                           // a wasp hangs over its post, drifting round it
+    const a = e.t * .35 + e.seed, tx = (e.hear ? e.hear.x : post.x) + Math.cos(a) * 7, tz = (e.hear ? e.hear.z : post.z) + Math.sin(a) * 7, ty = World.floorAt(tx, tz, 60, 4) + 13 + Math.sin(e.t * 1.3) * 1.5;
+    const k = Math.min(1, dt * (e.hear ? 1.2 : 2));
+    e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.y += (Math.min(56, ty) - e.y) * Math.min(1, dt * 2); e.yaw = turnTo(e.yaw, a + Math.PI / 2, dt * 3);
+    if (e.hear && (e.hear.t -= dt) < -4) e.hear = null;
+    return;
+  }
+  if (e.hear && !post.hold) {                            // gone to look
+    const h = e.hear, d = Math.hypot(h.x - e.x, h.z - e.z);
+    h.t -= dt;
+    if (d > 8 && h.t > 0) go(e, dt, h.x, h.z, T.speed * .6, null); else { stand(e, dt); e.yaw += Math.sin(e.t * 2 + e.seed) * dt * 1.5; if (h.t > 0) h.t = 0; }
+    if (h.t < -4) { e.hear = null; e.tx = post.x; e.tz = post.z; e.ptime = 6; }
+    return;
+  }
+  if (post.hold) { stand(e, dt); e.yaw += Math.sin(e.t * .5 + e.seed) * dt * .7; return; }
+  if ((e.ptime -= dt) < 0) { e.ptime = rand(3, 9); const a = rand(6.283), r = rand(2, T.big ? 14 : 9); e.tx = post.x + Math.cos(a) * r; e.tz = post.z + Math.sin(a) * r; }
+  if (Math.hypot(e.tx - e.x, e.tz - e.z) > 2.5) { if (go(e, dt, e.tx, e.tz, T.speed * .35, null) > 1) e.ptime = 0; } else stand(e, dt);
+}
+// A noise at x, z: whoever is idle within r comes to look.
+function noise(x, z, r) {
+  for (const e of G.enemies) if (e.idle && !e.hear && Math.hypot(e.x - x, e.z - z) < r) e.hear = { x: x + rand(-4, 4), z: z + rand(-4, 4), t: 10 };
+}
+
 function update(dt) {
   const P = G.player, list = G.enemies;
   for (let i = 0; i < list.length; i++) {                // they keep out of each other
@@ -424,22 +461,18 @@ function update(dt) {
       hazards(e, .28);
       if (e.dead) continue;
     }
-    if (e.y < 1.5 || e.x < 2 || e.z < 2 || e.x > 253 || e.z > 253) { e.x = clamp(e.x, 4, 251); e.z = clamp(e.z, 4, 251); e.y = World.floorAt(e.x, e.z, 60, e.tall); }
+    if (e.y < .9 || e.x < 2 || e.z < 2 || e.x > MAPW - 3 || e.z > MAPD - 3) { e.x = clamp(e.x, 4, MAPW - 5); e.z = clamp(e.z, 4, MAPD - 5); e.y = World.floorAt(e.x, e.z, 60, e.tall); }
     if (e.stun > 0) {
       e.stun -= dt;
       if (e.T.fly) { e.vy -= 60 * dt; const y = e.y + e.vy * dt; if (!World.touches(e, e.x + e.vx * dt, y, e.z + e.vz * dt)) { e.x += e.vx * dt; e.y = y; e.z += e.vz * dt; } else e.stun = 0; }
       else World.move(e, dt, e.vx / 70, e.vz / 70, 60, false, 0);
       continue;
     }
-    BRAINS[e.type](e, dt, P, dx, dz, far);
-    // One that has been caught on something for a long time, out of sight, starts again from the nearest way in.
-    e.lost = e.jam > 1 ? e.lost + dt : Math.max(0, e.lost - dt);
-    // So does the last of a wave that has not laid eyes on the player for a long time, so that a wave can always end.
-    e.blind = e.sees || G.left > 0 || (e.job === 'core' && !e.T.fly) ? 0 : e.blind + dt;
-    if ((e.lost > 12 && !e.sees && far > 45) || (e.blind > (e.T.fly ? 25 : 30) && far > 22)) {
-      const g = LEVEL.spawns.slice().sort((a, b) => Math.hypot(a[0] - e.x, a[1] - e.z) - Math.hypot(b[0] - e.x, b[1] - e.z))[0];
-      e.x = clamp(g[0] + rand(-5, 5), 6, 249); e.z = clamp(g[1] + rand(-5, 5), 6, 249); e.y = World.floorAt(e.x, e.z, 60, e.tall) + (e.T.fly ? 16 : 0); e.lost = e.jam = e.blind = 0; e.job = 'hunt';
+    if (e.idle) {
+      if (e.wakeIn !== undefined && (e.wakeIn -= dt) < 0) wake(e, false);
+      else { if (far < 260) idle(e, dt, P, far); continue; }
     }
+    BRAINS[e.type](e, dt, P, dx, dz, far);
     // Nobody stands inside anybody: small ones are kept off the player, big ones push the player aside.
     const room = (e.half + P.half) * .9, ax = e.x - P.x, az = e.z - P.z, af = Math.hypot(ax, az);
     if (!e.T.fly && !P.dead && af < room && af > .01 && e.y < P.y + P.tall && P.y < e.y + e.tall) {
@@ -450,5 +483,5 @@ function update(dt) {
   for (let k = list.length - 1; k >= 0; k--) if (list[k].dead) list.splice(k, 1);
 }
 
-return { TYPES, spawn, update, damage, die, blast, shove, scorch, freeze, chest, eye };
+return { TYPES, spawn, update, damage, die, blast, shove, scorch, freeze, chest, eye, noise, wake };
 })();

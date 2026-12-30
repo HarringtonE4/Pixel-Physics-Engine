@@ -2,16 +2,27 @@
 // builds the map out of cubes. The page loads it too, but only to read LEVEL: where things are.
 // Everything is placed by rule from fixed numbers, so the map is the same every time.
 
+const MAPW = 512, MAPH = 64, MAPD = 256;                    // the map's size in cubes: east-west, up, north-south
 const SHIP = { x: 128, z: 172, y: 8, long: 35 };            // its middle, the ground it sits on, and half its length. The ramp faces north (smaller z)
+const POND = [198, 130, 15];
+const PASS = { x: 252, z: 96, half: -20, wide: 25 }, GATE = { x: 452, z: 128, half: 8, wide: 9 };    // the two ridges that cross the valley. The first has no gap: the worm bore runs under it. The second has the gate
+// The bore of the ancient worm, from its mouth in the crash site to where it comes up in the Ironwood: x, height of the floor, z.
+const BORE = [[212, 8, 96], [224, 6, 97], [236, 3, 102], [247, 3, 114], [257, 3, 112], [266, 4, 100], [276, 6, 94], [288, 8, 93]], DEN = [252, 3, 114];
+const streamX = z => 358 + 9 * Math.sin(z / 28);            // the stream runs north to south
+// Where things are. The page reads this; heights are found from the cubes.
 const LEVEL = {
   ship: SHIP,
   start: [128, 10, 150],                                    // the player, inside the cargo bay
   panel: [138.5, 13, 140.5],                                // the switch that lowers the ramp
   ramp: [128, 8, 132],                                      // the foot of the ramp
-  core: [128, 16, 181],                                     // the reactor
-  drop: [[128, 8, 118], [110, 8, 126], [146, 8, 126]],      // where supplies land
-  spawns: [[128, 6], [44, 6], [212, 6], [6, 96], [249, 96]],        // x and z of the five ways in, through the ridge
-  pond: [198, 130, 15]
+  wreck: [176, 110],                                        // the engine that tore off
+  bore: [216, 96], den: [DEN[0], DEN[2]], out: [290, 93],     // the worm bore: its mouth, the chamber in the middle, the far end
+  pod: [318, 60], cell: [318.5, 0, 49.5],                   // the cargo pod under the landslide (its open side), and the power cell inside it
+  nest: [[291, 168], [311, 178], [298, 194]],               // the three mounds
+  ford: [358, 120],
+  camp: [396, 129], shed: [421, 152], generator: [430.5, 0, 152.5], locker: [438, 0, 106],
+  gate: [GATE.x, GATE.z], beacon: [488, 128], console: [483.5, 0, 128.5],
+  pond: POND
 };
 
 // ---- Numbers that look random but never change ----
@@ -29,51 +40,58 @@ const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a
 
 // ---- The ground ----
 // top: the first cube of air in each column. bed: the first cube above bedrock. Between them is dirt with turf on top.
-const GAPS = [[2, 128, 9], [2, 44, 7], [2, 212, 7], [0, 96, 8], [1, 96, 8]];     // side (0 west, 1 east, 2 north), place along it, half width
+const FLATS = [[416, 130, 36, 48, 8], [487, 128, 20, 44, 10]];      // level ground for the camp and the beacon: x, z, half sizes, height
 function lay(x, z) {
   let h = 5.5 + 3.5 * hills(x, z, 26, 1) + 1.2 * hills(x, z, 9, 2);
-  // Level ground for the ship and round the pond.
+  // Level ground for the ship, round the pond, for the camp and the beacon, and along the stream.
   const pad = 1 - smooth(.8, 1.35, Math.hypot((x - SHIP.x) / 34, (z - SHIP.z + 6) / 52));
-  const [px, pz, pr] = LEVEL.pond, shore = 1 - smooth(pr + 1, pr + 10, Math.hypot(x - px, z - pz));
+  const [px, pz, pr] = POND, shore = 1 - smooth(pr + 1, pr + 10, Math.hypot(x - px, z - pz));
   h += (SHIP.y - h) * Math.max(pad, shore);
-  // The ridge round the map, cut through where the enemies come in.
+  for (const [fx, fz, hx, hz, fh] of FLATS) h += (fh - h) * (1 - smooth(.85, 1.25, Math.max(Math.abs(x - fx) / hx, Math.abs(z - fz) / hz)));
+  const sd = Math.abs(x - streamX(z));
+  h += (7 - h) * (1 - smooth(7, 18, sd));
+  // The ridge round the map.
   const e = Math.min(x, z, W - 1 - x, D - 1 - z);
-  let rim = Math.max(0, (36 - e) / 36), way = 1;
-  for (const [side, where, half] of GAPS) {
-    const along = side === 2 ? x : z, near = side === 0 ? x : side === 1 ? W - 1 - x : z;
-    if (near < 50) way = Math.min(way, smooth(half, half + 9, Math.abs(along - where)));
+  let rim = Math.max(0, (36 - e) / 36);
+  if (z > D - 40) rim *= .45 + .55 * smooth(9, 20, Math.abs(x - SHIP.x));        // the notch the ship cut on its way down
+  // The two ridges across the valley: cliffs, each with one way through.
+  for (const R of [PASS, GATE]) {
+    const across = Math.abs(x - R.x - 7 * Math.sin(z / 21 + R.x)), open = smooth(R.half, R.half + 7, Math.abs(z - R.z));
+    rim = Math.max(rim, (1 - smooth(R.wide, R.wide + 8, across)) * open);
   }
-  if (z > D - 40) way = Math.min(way, .45 + .55 * smooth(9, 20, Math.abs(x - SHIP.x)));        // the notch the ship cut on its way down
-  rim *= way;
   h += rim * rim * (30 + 14 * hills(x, z, 11, 3));
   let soil = rim > .5 ? 0 : rim > .22 ? 2 : 4;
   const pond = Math.hypot(x - px, z - pz);
   if (pond < pr) { h = SHIP.y - 1 - 4.5 * (1 - (pond / pr) ** 2); soil = 0; }
   else if (pond < pr + 2.5) soil = 1;
+  if (sd < 6.5) { h = Math.min(h, 6 - 4 * (1 - (sd / 6.5) ** 2)); soil = 0; }       // the stream's bed
+  else if (sd < 9) soil = Math.min(soil, 1);
   const top = Math.max(2, Math.min(H - 8, Math.round(h)));
   return [top, Math.max(1, top - soil)];
 }
-const tops = new Uint8Array(256 * 256), beds = new Uint8Array(256 * 256), used = new Uint8Array(256 * 256);       // used: something stands here already
-const topAt = (x, z) => tops[x + z * 256];
+const tops = new Uint8Array(MAPW * MAPD), beds = new Uint8Array(MAPW * MAPD), used = new Uint8Array(MAPW * MAPD);       // used: something stands here already
+const topAt = (x, z) => tops[x + z * MAPW];
 
 function ground() {
   for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
     const [top, bed] = lay(x, z);
-    tops[x + z * 256] = top; beds[x + z * 256] = bed;
+    tops[x + z * MAPW] = top; beds[x + z * MAPW] = bed;
     for (let y = 1; y < top; y++) {
       const i = at(x, y, z);
       if (y < bed) { cell[i] = WALL; count[WALL]++; count[EMPTY]--; }
       else put(i, y === top - 1 ? TURF : EARTH);
     }
   }
-  const [px, pz, pr] = LEVEL.pond;
+  const [px, pz, pr] = POND;
   for (let z = pz - pr; z <= pz + pr; z++) for (let x = px - pr; x <= px + pr; x++)
     for (let y = topAt(x, z); y < SHIP.y - 1; y++) if (Math.hypot(x - px, z - pz) < pr) put(at(x, y, z), WATER);
+  for (let z = 1; z < D - 1; z++) for (let x = Math.floor(streamX(z)) - 8; x <= streamX(z) + 8; x++)
+    if (Math.abs(x - streamX(z)) < 6.5) for (let y = topAt(x, z); y < 6; y++) put(at(x, y, z), WATER);
 }
 // Turns the dirt under something heavy into bedrock, so that it stands on firm ground.
 function firm(x, z) {
-  for (let y = beds[x + z * 256]; y < topAt(x, z); y++) { const i = at(x, y, z); put(i, EMPTY); cell[i] = WALL; count[WALL]++; count[EMPTY]--; }
-  beds[x + z * 256] = topAt(x, z);
+  for (let y = beds[x + z * MAPW]; y < topAt(x, z); y++) { const i = at(x, y, z); put(i, EMPTY); cell[i] = WALL; count[WALL]++; count[EMPTY]--; }
+  beds[x + z * MAPW] = topAt(x, z);
 }
 
 // ---- The ship ----
@@ -142,6 +160,11 @@ function ship() {
 // The door comes down a row at a time and the ramp grows out in front of it.
 function lowerRamp() { if (rampStage < 0) rampStage = 0; }
 function levelTick() {
+  if (gateStage >= 0 && gateCells.length && tick % 2 === 0) {                                       // the field dies from the top down
+    let top = 0;
+    for (const i of gateCells) top = Math.max(top, i >> YS);
+    gateCells = gateCells.filter(i => { if (i >> YS < top) return true; if (typeAt(i) === FIELD) put(i, EMPTY); return false; });
+  }
   if (rampStage < 0 || rampStage > 72 || tick % 2) return;
   const row = DOOR.high - Math.floor(rampStage / 6);
   if (rampStage % 6 === 0 && row >= DOOR.low) for (const i of doorCells) if (i >> YS === row) put(i, EMPTY);
@@ -154,19 +177,28 @@ function levelTick() {
 }
 
 // ---- Trees, rocks and ruins ----
-function clearOf(x, z, r) {                                  // is this spot free of the ship, the pond, the ways in and the open ground by the ramp?
+const KEEP = [];                                             // round places where nothing grows: x, z, radius
+function clearOf(x, z, r) {                                  // is this spot free of the ship, the water, the ways through and everything built?
   if (Math.hypot((x - SHIP.x) / (30 + r), (z - SHIP.z) / (46 + r)) < 1) return false;
   if (Math.abs(x - SHIP.x) < 15 + r && z > 92 && z < 140) return false;
-  if (Math.hypot(x - LEVEL.pond[0], z - LEVEL.pond[1]) < LEVEL.pond[2] + 4 + r) return false;
-  for (const [side, where, half] of GAPS) { const along = side === 2 ? x : z, near = side === 0 ? x : side === 1 ? W - 1 - x : z; if (near < 56 && Math.abs(along - where) < half + r) return false; }
+  if (Math.hypot(x - POND[0], z - POND[1]) < POND[2] + 4 + r) return false;
+  if (Math.abs(x - streamX(z)) < 9 + r) return false;
+  if (Math.abs(x - GATE.x) < 34 && Math.abs(z - GATE.z) < GATE.half + 3 + r) return false;
+  for (const [bx, , bz] of BORE) if (Math.hypot(x - bx, z - bz) < 12 + r) return false;
+  for (const [fx, fz, hx, hz] of FLATS) if (Math.abs(x - fx) < hx + r && Math.abs(z - fz) < hz + r) return false;
+  for (const [kx, kz, kr] of KEEP) if (Math.hypot(x - kx, z - kz) < kr + r) return false;
   return x > 8 && z > 8 && x < W - 9 && z < D - 9;
 }
-function tree(x, z, k) {
-  const wide = hash2(x, z, 11) < .3 ? 3 : 2, base = topAt(x, z), tall = Math.min(56 - base, Math.round(18 + 13 * hash2(x, z, 12))), round = hash2(x, z, 13) < .28;
+function tree(x, z, k, sap = false, need = 0) {
+  const wide = sap || hash2(x, z, 11) < .3 ? 3 : 2, base = topAt(x, z), tall = Math.min(56 - base, Math.max(need, Math.round(18 + 13 * hash2(x, z, 12)))), round = hash2(x, z, 13) < .28;
   const mine = new Set();
   for (let a = -1; a <= wide; a++) for (let b = -1; b <= wide; b++) firm(x + a, z + b);
   for (let a = 0; a < wide; a++) for (let b = 0; b < wide; b++)                                    // rooted two cubes deep in bedrock, so only cutting it fells it
     for (let y = Math.max(1, topAt(x + a, z + b) - 2); y < base + tall; y++) { hollow(at(x + a, y, z + b), WOOD); mine.add(at(x + a, y, z + b)); }
+  if (sap) {                                                 // a sap tree: fuel up the middle of the trunk, and a collar of leaves low down to know it by
+    for (let y = base + 1; y < base + 11; y++) put(at(x + 1, y, z + 1), OIL);
+    for (let a = -1; a <= 3; a++) for (let b = -1; b <= 3; b++) if ((a < 0 || a > 2) !== (b < 0 || b > 2)) for (const y of [base + 4, base + 8]) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) { put(i, LEAF); mine.add(i); } }
+  }
   // Leaves grow outward from the trunk, so every one of them hangs on to the tree.
   const from = base + (round ? Math.round(tall * .5) : 6 + Math.round(4 * hash2(x, z, 14))), to = base + tall + 2, cx = x + wide / 2 - .5, cz = z + wide / 2 - .5;
   const reach = y => round ? Math.sqrt(Math.max(0, 1 - ((y - (from + to) / 2) / ((to - from) / 2)) ** 2)) * (tall * .28 + 2) : (1 - (y - from) / (to - from)) * (4.2 + wide) * ((y - from) % 5 < 3 ? 1 : .7) + .9;
@@ -194,7 +226,7 @@ function boulder(x, z, k) {
   }
 }
 function ruins(x, z) {
-  for (let a = -20; a <= 20; a++) for (let b = -20; b <= 20; b++) used[x + a + (z + b) * 256] = 1;
+  for (let a = -20; a <= 20; a++) for (let b = -20; b <= 20; b++) used[x + a + (z + b) * MAPW] = 1;
   const post = (px, pz, tall) => {                           // set two cubes into the bedrock, like the trees
     for (let a = -1; a <= 3; a++) for (let b = -1; b <= 3; b++) firm(px + a, pz + b);
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let y = Math.max(1, topAt(px + a, pz + b) - 2); y < topAt(px, pz) + tall; y++) hollow(at(px + a, y, pz + b), STONE);
@@ -218,7 +250,7 @@ function prop(x, z, w, h, d, what, liquid) {
   for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) y = Math.max(y, topAt(x + a, z + b));
   for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) {   // level ground under it
     for (let Y = topAt(x + a, z + b); Y < y; Y++) { const i = at(x + a, Y, z + b); if (typeAt(i) === EMPTY) put(i, Y === y - 1 ? TURF : EARTH); }
-    tops[x + a + (z + b) * 256] = Math.max(y, topAt(x + a, z + b));
+    tops[x + a + (z + b) * MAPW] = Math.max(y, topAt(x + a, z + b));
   }
   while (y < H - h - 2) {                                    // on top of whatever is already there
     let free = true;
@@ -226,7 +258,7 @@ function prop(x, z, w, h, d, what, liquid) {
     if (free) break;
     y++;
   }
-  for (let a = -5; a < w + 5; a++) for (let b = -5; b < d + 5; b++) used[x + a + (z + b) * 256] = 1;
+  for (let a = -5; a < w + 5; a++) for (let b = -5; b < d + 5; b++) used[x + a + (z + b) * MAPW] = 1;
   const id = nextPiece = nextPiece % 65535 + 1;
   let n = 0;
   for (let Y = 0; Y < h; Y++) for (let b = 0; b < d; b++) for (let a = 0; a < w; a++) {
@@ -249,6 +281,8 @@ const PROPS = {
   tank: (x, z, t) => prop(x, z, 6, 8, 6, (a, y, b) => y === 0 || y === 7 ? PLASTIC : shell(a, y, b, 6, 8, 6) ? GLASS : y < 6 ? t : 0),
   container: (x, z, turned) => { const w = turned ? 9 : 18, d = turned ? 18 : 9; return prop(x, z, w, 9, d, (a, y, b) => { const u = turned ? b : a, v = turned ? a : b; return u === 17 ? 0 : !shell(u, y, v, 18, 9, 9) ? 0 : u % 4 === 0 && y > 0 && y < 8 ? DARK : METAL; }); },
   barrier: (x, z, turned) => { const w = turned ? 3 : 11, d = turned ? 11 : 3; return prop(x, z, w, 5, d, (a, y, b) => { const v = turned ? a : b; return y === 0 || v === 1 ? (y === 4 ? DARK : METAL) : 0; }); },
+  // A glass pipe full of fuel, lying on the ground: break it and the fuel runs out along its length.
+  pipe: (x, z, turned) => prop(x, z, turned ? 3 : 20, 3, turned ? 20 : 3, (a, y, b) => { const u = turned ? b : a, v = turned ? a : b; return u === 0 || u === 19 || u % 7 === 3 ? (v === 1 && y === 1 && u > 0 && u < 19 ? OIL : DARK) : v === 1 && y === 1 ? OIL : GLASS; }),
   log: (x, z, turned) => prop(x, z, turned ? 3 : 15, 3, turned ? 15 : 3, () => WOOD),
   // A stone wall with a toothed top: the cover that lasts longest.
   wall: (x, z, turned) => prop(x, z, turned ? 3 : 15, 7, turned ? 15 : 3, (a, y, b) => y < 5 || (turned ? b : a) % 4 < 2 ? STONE : 0),
@@ -275,58 +309,320 @@ const PROPS = {
 const LAYOUT = [
   // Inside the cargo bay.
   ['crate', 120, 146], ['woodCrate', 130, 147], ['drum', 121, 164], ['crate', 131, 165],
-  // The line in front of the ramp.
+  // The crash site.
   ['barrier', 108, 124], ['barrier', 137, 124], ['barrier', 122, 112],
   ['container', 144, 96], ['crate', 114, 128], ['woodCrate', 146, 136],
   ['barrel', 150, 116], ['barrel', 128, 96], ['barrel', 60, 112], ['barrel', 186, 104],
-  ['drum', 92, 126],
-  ['tank', 140, 112, 11], ['tank', 64, 84, 11],
+  ['drum', 92, 126], ['tank', 140, 112, 11], ['tank', 64, 84, 11],
   ['log', 112, 84], ['log', 176, 90], ['pallet', 140, 92],
-  // A stone wall, a watchtower, solar sheets and tents: something of every material, with room to move between.
   ['wall', 132, 106], ['wall', 84, 116, 1], ['wall', 196, 96, 1],
-  ['tower', 96, 84], ['solar', 156, 142], ['solar', 118, 58],
-  ['tent', 60, 120], ['tent', 182, 56],
-  ['barrel', 128, 40], ['barrel', 30, 96], ['barrel', 222, 100]
+  ['tower', 96, 84], ['solar', 156, 142], ['solar', 118, 58], ['tent', 60, 120], ['tent', 182, 56],
+  ['barrel', 128, 40], ['barrel', 30, 96],
+  // By the mouth of the bore.
+  ['crate', 214, 78], ['woodCrate', 214, 112], ['barrel', 186, 84],
+  // The Ironwood.
+  ['crate', 284, 70], ['barrel', 330, 150], ['log', 300, 120], ['woodCrate', 338, 60],
+  // The raider camp: a fuel dump, stores, tents, two watchtowers behind the palisade.
+  ['tower', 392, 106], ['tower', 392, 147],
+  ['tent', 404, 96], ['tent', 420, 92], ['tent', 406, 160],
+  ['container', 430, 100], ['container', 400, 118, 1], ['crate', 412, 132], ['crate', 418, 136], ['woodCrate', 410, 144], ['pallet', 424, 124],
+  ['barrel', 440, 122], ['barrel', 445, 124], ['barrel', 441, 128], ['drum', 446, 130], ['drum', 440, 134], ['tank', 414, 112, 11],
+  ['wall', 442, 160], ['solar', 426, 168], ['pipe', 420, 128], ['pipe', 441, 138, 1],
+  // The beacon.
+  ['crate', 474, 118], ['wall', 470, 136, 1], ['barrel', 496, 140]
 ];
+
+// ---- The places on the way ----
+const TARGETS = [];                                          // boxes of one material that the game watches: [x0, y0, z0, x1, y1, z1, material, cubes at the start]
+const watch = (x0, y0, z0, x1, y1, z1, t) => TARGETS.push([x0, y0, z0, x1, y1, z1, t, 0]);
+const soft = i => { const t = typeAt(i); return t === EMPTY || t === TURF || t === EARTH || t === LEAF; };
+const claim = (x, z, r) => { KEEP.push([x, z, r]); for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) used[x + a + (z + b) * MAPW] = 1; };
+
+// A skitter mound: a dome of earth with a vent in the top and the brood inside. Burn the brood and the mound is dead.
+function mound(x, z) {
+  const y0 = topAt(x, z);
+  for (let a = -9; a <= 9; a++) for (let b = -9; b <= 9; b++) for (let y = 0; y <= 9; y++) {
+    const far = Math.hypot(a, y * 1.05, b) + 1.2 * (hash3(x + a, y, z + b, 51) - .5), i = at(x + a, y0 + y - 1, z + b);
+    if (far > 8 || !soft(i)) continue;
+    const vent = Math.hypot(a, b) < 1.6 && y > 3, core = Math.hypot(a, (y - 2) * 1.2, b);
+    put(i, vent ? EMPTY : core < 3.4 ? COMB : core < 4.3 && y > 4 ? EMPTY : far > 7 ? TURF : EARTH);
+  }
+  for (let k = 0; k < 14; k++) { const a = Math.round(9 * Math.cos(k * 2.4)), b = Math.round(9 * Math.sin(k * 2.4)), i = at(x + a, topAt(x + a, z + b), z + b); if (typeAt(i) === EMPTY && k % 3) put(i, GORE); }
+  watch(x - 4, y0 - 1, z - 4, x + 4, y0 + 5, z + 4, COMB);
+}
+
+// The cargo pod that came down in the Ironwood: a hull box, open to the south, with the hillside it brought down heaped over the opening.
+function pod(x, z) {
+  const y0 = Math.max(topAt(x, z), topAt(x - 5, z - 5), topAt(x + 5, z - 5));
+  for (let a = -6; a <= 6; a++) for (let b = -12; b <= 1; b++) firm(x + a, z + b);
+  for (let a = -6; a <= 6; a++) for (let b = -12; b <= 0; b++) for (let y = 0; y <= 15; y++) {
+    const wall = Math.abs(a) === 6 || b === -12 || b === 0 || y === 0 || y === 15, door = b === 0 && Math.abs(a) <= 3 && y > 0 && y < 14, i = at(x + a, y0 + y - 1, z + b);
+    if (wall && !door) hollow(i, (Math.abs(a) === 6 && (b === -12 || b === 0)) || (y === 15 && (a + 60) % 4 === 0) ? DARK : y === 7 && b !== 0 ? REDP : HULL);
+    else if (typeAt(i) !== EMPTY) put(i, EMPTY);
+  }
+  // The cell on its stand, and a couple of crates that were stowed with it.
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) put(at(x + a, y0, z - 10 + b), DARK);
+  for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) for (let y = 1; y <= 3; y++) put(at(x + a, y0 + y, z - 11 + b), CORE);
+  // The slide: earth and rock from the ridge, heaped over the roof and round the sides. The ground in front of the opening is clear,
+  // and the opening itself is plugged with earth to the lintel: the place to dig.
+  for (let a = -18; a <= 18; a++) for (let b = -16; b <= 9; b++) {
+    const X = x + a, Z = z + b, far = Math.hypot(a * .75, b + 7), front = b > 0 && Math.abs(a) < 8;
+    const tall = front ? 0 : Math.round((16 - far) * 1.05 + 2 * hash2(X, Z, 52));
+    for (let y = topAt(X, Z); y < Math.min(H - 10, y0 + tall); y++) { const i = at(X, y, Z); if (typeAt(i) === EMPTY && !(Math.abs(a) < 6 && b <= 0 && b > -12 && y < y0 + 14)) put(i, hash3(X, y, Z, 53) < .12 ? STONE : y === y0 + tall - 1 ? TURF : EARTH); }
+  }
+  for (let a = -3; a <= 3; a++) for (let b = -3; b <= 0; b++) for (let y = 1; y < 14; y++) { const i = at(x + a, y0 + y - 1, z + b); if (typeAt(i) === EMPTY) put(i, EARTH); }
+  LEVEL.cell[1] = y0 + 2;
+}
+
+// A wall of pointed logs set in the ground.
+function palisade(x, z0, z1) {
+  for (let z = z0; z <= z1; z++) for (let a = 0; a < 2; a++) {
+    firm(x + a, z);
+    for (let y = Math.max(1, topAt(x + a, z) - 2); y < topAt(x, z) + 11 + (z % 3 === 0 ? 2 : z % 3 === 1 ? 1 : 0) - a; y++) hollow(at(x + a, y, z), WOOD);
+  }
+}
+
+// The generator shed: metal walls, a wooden door, a window. What is inside feeds the gate.
+function shed(x, z) {
+  const y0 = topAt(x + 6, z + 6);
+  for (let a = -1; a <= 13; a++) for (let b = -1; b <= 13; b++) firm(x + a, z + b);
+  for (let a = 0; a <= 12; a++) for (let b = 0; b <= 12; b++) for (let y = -1; y <= 13; y++) {
+    const edge = (a === 0 || a === 12) + (b === 0 || b === 12) + (y === 13), wall = edge > 0 || y === -1, i = at(x + a, y0 + y, z + b);
+    const door = a === 0 && b >= 4 && b <= 8 && y >= 0 && y <= 10, win = b === 12 && a >= 3 && a <= 9 && y >= 5 && y <= 7;
+    if (!wall) { if (typeAt(i) !== EMPTY) put(i, EMPTY); continue; }
+    hollow(i, door ? WOOD : win ? GLASS : edge > 1 ? DARK : y === -1 ? DARK : (a + b) % 6 === 0 ? DARK : METAL);
+  }
+  // The generator: a glowing core in a dark frame.
+  for (let a = 4; a <= 8; a++) for (let b = 4; b <= 8; b++) for (let y = 0; y <= 8; y++) {
+    const rim = (a === 4 || a === 8) && (b === 4 || b === 8), mid = a > 4 && a < 8 && b > 4 && b < 8;
+    if (y === 0 || y === 8 || rim) put(at(x + a, y0 + y, z + b), DARK); else if (mid) put(at(x + a, y0 + y, z + b), CORE);
+  }
+  for (let y = 9; y <= 12; y++) put(at(x + 6, y0 + y, z + 6), DARK);
+  LEVEL.generator[1] = y0 + 4;
+}
+// The cable from the shed to the gate, laid in the ground: something to follow.
+function cable(x0, z0, x1, z1) {
+  let x = x0, z = z0;
+  while (x !== x1 || z !== z1) { if (x !== x1) x += Math.sign(x1 - x); else z += Math.sign(z1 - z); const i = at(x, topAt(x, z) - 1, z); if (typeAt(i) === TURF || typeAt(i) === EARTH) put(i, REDP); }
+}
+
+// The energy gate across the second pass: two pylons and the field between them.
+let gateCells = [], gateStage = -1;
+function gate() {
+  gateCells = []; gateStage = -1;
+  const x = GATE.x, y0 = topAt(x, GATE.z);
+  for (const s of [-1, 1]) for (let a = -1; a <= 2; a++) for (let b = 0; b <= 2; b++) {
+    const X = x + a, Z = GATE.z + s * (GATE.half + 4 + b);
+    firm(X, Z);
+    for (let y = Math.max(1, topAt(X, Z) - 2); y < y0 + 22; y++) hollow(at(X, y, Z), y > y0 + 19 ? CORE : (y + 3) % 6 === 0 ? REDP : DARK);
+  }
+  for (let z = GATE.z - 20; z <= GATE.z + 20; z++) for (let a = 0; a <= 1; a++) for (let y = topAt(x + a, z); y < y0 + 20; y++) { const i = at(x + a, y, z); if (typeAt(i) === EMPTY) { put(i, FIELD); gateCells.push(i); } }
+}
+function openGate() { if (gateStage < 0) gateStage = 0; }
+
+// The rescue beacon: a mast with a dish on a stone foot, and the console that wants a power cell.
+function beacon(x, z) {
+  const y0 = topAt(x, z);
+  for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { firm(x + a, z + b); for (let y = topAt(x + a, z + b); y < y0 + (Math.abs(a) < 4 && Math.abs(b) < 4 ? 2 : 1); y++) hollow(at(x + a, y, z + b), STONE); }
+  for (let y = y0 + 2; y < y0 + 30; y++) for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) put(at(x + a, y, z + b), y % 7 === 0 ? REDP : METAL);
+  for (let a = -4; a <= 5; a++) for (let b = -4; b <= 5; b++) { const far = Math.hypot(a - .5, b - .5); if (far < 5) for (let t = 0; t < 2; t++) put(at(x + a, y0 + 24 + Math.round(far * .6) + t, z + b), far > 3.8 ? DARK : HULL); }
+  for (let a = -5; a <= -4; a++) for (let b = -1; b <= 2; b++) for (let y = 1; y <= 4; y++) hollow(at(x + a, y0 + y, z + b), y === 4 ? PLASTIC : DARK);      // the console, on the side the player comes from
+  LEVEL.console[1] = y0 + 3;
+}
+// The beacon lit: a light at the top of the mast.
+function lightBeacon() { const [x, z] = LEVEL.beacon; for (let y = topAt(x, z) + 30; y < topAt(x, z) + 34; y++) for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) put(at(x + a, y, z + b), CORE); }
+
+// ---- More pieces to build with ----
+// A bore: a round tunnel through anything, bedrock included, along a line of points [x, floor, z]. Stone ribs ring it every few steps,
+// the way the worm left them, and glowing crystal grows on the walls to see by.
+function bore(points, r) {
+  const mid = [];
+  for (let k = 0; k + 1 < points.length; k++) {
+    const [ax, ay, az] = points[k], [bx, by, bz] = points[k + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az));
+    for (let j = 0; j < n; j++) mid.push([ax + (bx - ax) * j / n, ay + (by - ay) * j / n, az + (bz - az) * j / n, (bx - ax) / n, (bz - az) / n]);
+  }
+  const R = Math.ceil(r);
+  for (const [cx, fy, cz] of mid) {
+    const X0 = Math.round(cx), Z0 = Math.round(cz), floor = Math.round(fy), cy = floor + r * .62;
+    for (let y = floor; y <= cy + r; y++) for (let Z = -R; Z <= R; Z++) for (let X = -R; X <= R; X++) {
+      if (Math.hypot(X, y - cy, Z) > r + .6 * (hash3(X0 + X, y, Z0 + Z, 61) - .5) || !inside(X0 + X, y, Z0 + Z) || y < 1) continue;
+      const i = at(X0 + X, y, Z0 + Z);
+      if (typeAt(i) !== EMPTY) hollow(i, EMPTY);
+    }
+    for (let Z = -R; Z <= R; Z++) for (let X = -R; X <= R; X++) used[X0 + X + (Z0 + Z) * MAPW] = 1;
+  }
+  mid.forEach(([cx, fy, cz, dx, dz], k) => {
+    const X0 = Math.round(cx), Z0 = Math.round(cz), floor = Math.round(fy), cy = floor + r * .62;
+    if (k % 9 === 4) for (let y = floor; y <= cy + r + 1; y++) for (let Z = -R - 1; Z <= R + 1; Z++) for (let X = -R - 1; X <= R + 1; X++) {       // a rib
+      const far = Math.hypot(X, y - cy, Z), along = X * dx + Z * dz, i = at(X0 + X, y, Z0 + Z);
+      if (Math.abs(along) >= .8 || far <= r - 1.6 || far >= r + 1 || !inside(X0 + X, y, Z0 + Z) || typeAt(i) !== EMPTY || Math.hypot(X0 + X - DEN[0], Z0 + Z - DEN[2]) < 16) continue;
+      let clear = true;                                    // a rib never sticks out into the next stretch of the bore, where it bends
+      for (let j = Math.max(0, k - 8); j <= Math.min(mid.length - 1, k + 8) && clear; j++) clear = Math.hypot(X0 + X - mid[j][0], y - (Math.round(mid[j][1]) + r * .62), Z0 + Z - mid[j][2]) > r - 1.9;
+      if (clear) put(i, STONE);
+    }
+    if (k % 13 === 7) crystals(Math.round(cx - dz * (r - 1.5) * (k % 2 ? 1 : -1)), Math.round(cz + dx * (r - 1.5) * (k % 2 ? 1 : -1)), floor, 3 + k % 3);
+  });
+}
+// A round chamber on a bore, with a pool in its floor.
+function den(x, fy, z, r) {
+  for (let y = fy - 1; y <= fy + r; y++) for (let Z = -r; Z <= r; Z++) for (let X = -r; X <= r; X++) {
+    const far = Math.hypot(X, (y - fy) * 1.25, Z) + (hash3(x + X, y, z + Z, 62) - .5), i = at(x + X, y, z + Z);
+    if (far > r || y < 1) continue;
+    if (y >= fy) { if (typeAt(i) !== EMPTY) hollow(i, EMPTY); }
+    else if (Math.hypot(X - 4, Z + 3) < 5) hollow(i, WATER);
+  }
+  for (let k = 0; k < 7; k++) { const a = k * .9 + .4; crystals(Math.round(x + Math.cos(a) * (r - 2.5)), Math.round(z + Math.sin(a) * (r - 2.5)), fy, 3 + k % 4); }
+  for (let k = 0; k < 30; k++) { const X = x + Math.round((hash2(k, 1, 63) - .5) * r * 1.5), Z = z + Math.round((hash2(k, 2, 63) - .5) * r * 1.5), i = at(X, fy, Z); if (typeAt(i) === EMPTY && typeAt(i - UP) !== EMPTY && typeAt(i - UP) !== WATER) put(i, k % 4 ? GORE : COMB); }
+}
+// Glowing crystal: a few spikes of different heights, standing on the floor at height y.
+function crystals(x, z, y, n) {
+  for (let k = 0; k < n; k++) {
+    const X = x + Math.round((hash2(x + k, z, 64) - .5) * 4), Z = z + Math.round((hash2(x, z + k, 65) - .5) * 4), tall = 2 + Math.floor(hash2(X, Z, 66) * 5);
+    let Y = y;
+    while (Y < H - 12 && typeAt(at(X, Y, Z)) !== EMPTY) Y++;
+    while (Y > 2 && typeAt(at(X, Y - 1, Z)) === EMPTY) Y--;
+    for (let j = 0; j < tall; j++) { const i = at(X, Y + j, Z); if (typeAt(i) === EMPTY) put(i, j === tall - 1 ? GLASS : CORE); }
+  }
+}
+// The worm's ribs: stone arches in a row, left lying where it died. They mark the mouth of the bore.
+function ribs(x, z, dx, dz, n, r) {
+  for (let k = 0; k < n; k++) {
+    const cx = Math.round(x + dx * k * 8), cz = Math.round(z + dz * k * 8), y0 = Math.min(topAt(cx, cz), topAt(Math.round(cx - dz * r), Math.round(cz + dx * r)), topAt(Math.round(cx + dz * r), Math.round(cz - dx * r))), R = r - k % 2;
+    for (let a = -R - 1; a <= R + 1; a++) for (let t = 0; t < 2; t++) {
+      const X = Math.round(cx - dz * a + dx * t), Z = Math.round(cz + dx * a + dz * t), foot = Math.abs(a) >= R - 1 && Math.abs(a) <= R;
+      if (!inside(X, 2, Z)) continue;
+      if (foot) { firm(X, Z); for (let Y = Math.max(1, topAt(X, Z) - 2); Y < y0; Y++) hollow(at(X, Y, Z), STONE); }      // each end is set in the bedrock
+      for (let y = 0; y <= R + 1; y++) { const far = Math.hypot(a, y), i = at(X, y0 + y, Z); if (far >= R - 1 && far <= R + .7 && typeAt(i) === EMPTY) put(i, STONE); }
+      used[X + Z * MAPW] = 1;
+    }
+  }
+}
+// A plank bridge on posts, east to west across water. It burns, and it can be shot out from under whoever is on it.
+function bridge(x0, x1, z, wide) {
+  const y = Math.max(topAt(x0, z), topAt(x1, z));
+  for (let x = x0; x <= x1; x++) for (let b = 0; b < wide; b++) {
+    const post = (x - x0) % 7 === 3 && (b === 0 || b === wide - 1), i = at(x, y, z + b);
+    if (typeAt(i) === EMPTY || typeAt(i) === WATER) put(i, WOOD);
+    if (post) { for (let Y = y - 1; Y > 0 && typeAt(at(x, Y, z + b)) !== WALL; Y--) put(at(x, Y, z + b), WOOD); hollow(at(x, Math.max(1, topAt(x, z + b) - 1), z + b), WOOD); put(at(x, y + 1, z + b), WOOD); put(at(x, y + 2, z + b), WOOD); }
+    else if ((b === 0 || b === wide - 1) && (x - x0) % 7 !== 0) { const j = at(x, y + 2, z + b); if (typeAt(j) === EMPTY) put(j, WOOD); }      // a rail
+    used[x + (z + b) * MAPW] = 1;
+  }
+}
+// A stone pillbox: thick walls, a slit to shoot from on three sides, open at the back (the east).
+function bunker(x, z) {
+  const y0 = topAt(x + 5, z + 5);
+  for (let a = 0; a <= 10; a++) for (let b = 0; b <= 10; b++) {
+    firm(x + a, z + b);
+    for (let y = topAt(x + a, z + b); y <= y0 + 12; y++) {
+      const edge = a === 0 || a === 10 || b === 0 || b === 10, top = y >= y0 + 11, slit = y >= y0 + 6 && y <= y0 + 7 && a < 9 && (a > 1 || (b > 1 && b < 9)), back = a === 10 && b > 2 && b < 8 && y <= y0 + 10;
+      if ((edge && !slit && !back) || top || y < y0) hollow(at(x + a, y, z + b), STONE);
+    }
+    used[x + a + (z + b) * MAPW] = 1;
+  }
+}
+
+// ---- Things to use ----
+// A load caught in a tree: a crate hanging by a red strap from a branch. Cut the strap, the branch or the tree and it comes down on
+// whatever is under it. Leaves are cleared from round it, so that nothing else holds it up and it can be seen from the ground.
+function hang(x, z, side, high, heavy) {
+  const y = topAt(x, z) + high, dx = side[0], dz = side[1], w = heavy ? 7 : 5, h = w >> 1, out = 4 + h;
+  const cx = x + dx * out + (dx < 0 ? 0 : 1), cz = z + dz * out + (dz < 0 ? 0 : 1), by = y + w + 3;        // the crate's middle column, and the branch's height
+  for (let a = -h - 2; a <= h + 2; a++) for (let b = -h - 2; b <= h + 2; b++) for (let Y = topAt(cx + a, cz + b); Y <= by + 2; Y++) { const i = at(cx + a, Y, cz + b); if (typeAt(i) === LEAF) put(i, EMPTY); }
+  for (let k = 1; k <= out; k++) for (let t = 0; t < 2; t++) { const i = at(x + dx * k + (dx < 0 ? 0 : 1) + (dz ? t : 0), by, z + dz * k + (dz < 0 ? 0 : 1) + (dx ? t : 0)); if (typeAt(i) === EMPTY || typeAt(i) === LEAF) put(i, WOOD); }     // the branch
+  for (let Y = y + w; Y < by; Y++) put(at(cx, Y, cz), REDP);                                             // the strap
+  for (let a = -h; a <= h; a++) for (let b = -h; b <= h; b++) for (let Y = 0; Y < w; Y++) {
+    const edge = (Math.abs(a) === h) + (Math.abs(b) === h) + (Y === 0 || Y === w - 1);
+    put(at(cx + a, y + Y, cz + b), heavy ? (edge > 1 ? DARK : STONE) : edge > 1 ? DARK : PLASTIC);
+  }
+  LOADS.push([cx, y, cz]);
+}
+// A blast pod: a red bulb on a stalk that goes off like a small charge.
+function blastPod(x, z) {
+  const y = topAt(x, z);
+  if (typeAt(at(x, y, z)) !== EMPTY) return;
+  firm(x, z);
+  for (let k = 0; k < 3; k++) hollow(at(x, y - 2 + k + 1, z), WOOD);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let Y = 2; Y <= 4; Y++) { const i = at(x + a, y + Y, z + b); if (typeAt(i) === EMPTY) put(i, a || b || Y !== 3 ? REDP : TNT); }
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if ((a === 0) !== (b === 0)) { const i = at(x + a, y + 3, z + b); put(i, TNT); }
+  used[x + z * MAPW] = 1;
+}
+// A water bulb: a skin of leaf full of water on a short stump. Bullets burst it.
+function waterBulb(x, z) {
+  const y = topAt(x, z);
+  if (typeAt(at(x, y + 1, z)) !== EMPTY || y > 20) return;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) firm(x + a, z + b);
+  for (let k = -2; k < 2; k++) hollow(at(x, y + k, z), WOOD);
+  for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let Y = 0; Y <= 6; Y++) {              // a rounded box: every cube of the skin shares a face with the next
+    const out = (Math.abs(a) === 3) + (Math.abs(b) === 3) + (Y === 0 || Y === 6), i = at(x + a, y + 2 + Y, z + b);
+    if (out < 3 && typeAt(i) === EMPTY) put(i, out ? LEAF : WATER);
+  }
+  for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) used[x + a + (z + b) * MAPW] = 1;
+}
 
 // The engine that tore off: a broken shell lying in the clearing with burning fuel round it.
 function wreck(x, z) {
   const y0 = topAt(x, z);
-  for (let a = -6; a < 30; a++) for (let b = -8; b < 18; b++) used[x + a + (z + b) * 256] = 1;
+  for (let a = -6; a < 30; a++) for (let b = -8; b < 18; b++) used[x + a + (z + b) * MAPW] = 1;
   for (let a = 0; a < 20; a++) for (let b = 0; b < 8; b++) for (let y = 0; y < 8; y++) {
     const ring = b === 0 || b === 7 || y === 0 || y === 7, torn = hash3(a, y, b, 31) < .12 + a * .03;
     if (!ring || torn) continue;
     const i = at(x + a, y0 + y - 1, z + b + Math.floor(a / 6));
     if (typeAt(i) === EMPTY || typeAt(i) === TURF || typeAt(i) === EARTH) put(i, a < 3 ? DARK : HULL);
   }
-  for (let k = 0; k < 40; k++) { const px = x + 4 + Math.floor(hash2(k, 1, 32) * 22), pz = z - 4 + Math.floor(hash2(k, 2, 32) * 16), i = at(px, topAt(px, pz), pz); if (typeAt(i) === EMPTY) put(i, k % 3 ? OIL : EMBER); }
+  for (let k = 0; k < 16; k++) { const px = x + 4 + Math.floor(hash2(k, 1, 32) * 22), pz = z - 4 + Math.floor(hash2(k, 2, 32) * 16), i = at(px, topAt(px, pz), pz); if (typeAt(i) === EMPTY) put(i, k % 3 ? OIL : EMBER); }
 }
 
+const SAP = new Set(), LOADS = [], HANG = [[302, 106, [1, 0], 14, 1], [306, 86, [0, 1], 13, 0], [322, 128, [-1, 0], 15, 1], [296, 150, [0, -1], 13, 0], [336, 104, [1, 0], 14, 1], [276, 186, [1, 0], 14, 0], [214, 84, [0, 1], 13, 0]];
+const BLAST = [[272, 112], [290, 132], [314, 104], [326, 170], [304, 206], [340, 138], [286, 60], [376, 150], [372, 96], [222, 110], [468, 110]];
+const BULBS = [[280, 140], [316, 150], [332, 190], [300, 76], [342, 84], [378, 124], [240, 76]];
 function buildLevel() {
   clear();
-  used.fill(0);
+  used.fill(0); KEEP.length = 0; TARGETS.length = 0; LOADS.length = 0;
   ground();
   ship();
   ruins(66, 86);
   wreck(170, 112);
+  // Everything built, before the forest grows round it.
+  bore(BORE, 8); den(DEN[0], DEN[1], DEN[2], 14);
+  ribs(192, 96, 1, 0, 3, 13);
+  bridge(347, 369, 126, 7);
+  bunker(374, 108);
+  for (const [x, z] of LEVEL.nest) claim(x, z, 12);
+  claim(318, 54, 20);
+  for (const [x, z] of LEVEL.nest) mound(x, z);
+  pod(318, 60);
+  palisade(386, 98, 121); palisade(386, 137, 160);
+  shed(424, 146);
+  cable(437, 152, 450, 152); cable(450, 152, 450, 137);
+  gate();
+  beacon(488, 128);
   for (const [name, x, z, extra] of LAYOUT) PROPS[name](x, z, extra);
+  // Trees: thin round the ship, thick in the Ironwood, none in the camp. The ones that will carry a load are planted first, where they are wanted.
   let k = 0;
-  for (let gz = 0; gz < 16; gz++) for (let gx = 0; gx < 16; gx++) {
+  for (const [x, z, , high, heavy] of HANG) if (clearOf(x, z, 2) && !used[x + z * MAPW]) { tree(x, z, k++, false, high + (heavy ? 7 : 5) + 6); used[x + z * MAPW] = 2; }
+  for (let gz = 0; gz < 16; gz++) for (let gx = 0; gx < 32; gx++) {
     const x = gx * 16 + 2 + Math.floor(hash2(gx, gz, 41) * 11), z = gz * 16 + 2 + Math.floor(hash2(gx, gz, 42) * 11), far = Math.hypot(x - 128, z - 112);
-    if (!clearOf(x, z, 3) || used[x + z * 256] || topAt(x, z) > 24 || hash2(gx, gz, 43) > (far < 34 ? .2 : .8)) continue;
-    tree(x, z, k++);
+    const wood = x > 262 && x < 346, much = far < 34 ? .2 : wood ? .92 : x > 346 ? .5 : .8;
+    if (!clearOf(x, z, 3) || used[x + z * MAPW] || topAt(x, z) > 24 || hash2(gx, gz, 43) > much) continue;
+    let close = false;
+    for (const [hx, hz] of HANG) if (Math.hypot(x - hx, z - hz) < 14) close = true;
+    if (close) continue;
+    const sap = (wood || x > 346) && hash2(gx, gz, 46) < .22;
+    tree(x, z, k++, sap);
+    if (sap) SAP.add(x + z * MAPW);
   }
-  for (let n = 0; n < 22; n++) {
-    const x = 16 + Math.floor(hash2(n, 3, 44) * 224), z = 16 + Math.floor(hash2(n, 4, 44) * 190);
-    if (clearOf(x, z, 8) && !used[x + z * 256] && topAt(x, z) < 16 && typeAt(at(x, topAt(x, z) + 3, z)) === EMPTY) boulder(x, z, n);
+  for (const [x, z, side, high, heavy] of HANG) if (used[x + z * MAPW] === 2) hang(x, z, side, high, heavy);
+  for (let n = 0; n < 40; n++) {
+    const x = 16 + Math.floor(hash2(n, 3, 44) * (W - 60)), z = 16 + Math.floor(hash2(n, 4, 44) * 224);
+    if (clearOf(x, z, 8) && !used[x + z * MAPW] && topAt(x, z) < 16 && typeAt(at(x, topAt(x, z) + 3, z)) === EMPTY) boulder(x, z, n);
   }
+  for (const [x, z] of BLAST) if (clearOf(x, z, 1)) blastPod(x, z);
+  for (const [x, z] of BULBS) if (clearOf(x, z, 2)) waterBulb(x, z);
   // Fire in the notch behind the nose, where the ship came down.
-  for (let n = 0; n < 60; n++) { const x = 114 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
-  LEVEL.coreCubes = coreLeft();
+  for (let n = 0; n < 18; n++) { const x = 114 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
+  for (const t of TARGETS) t[7] = Math.max(1, held(t));
+  solidsChanged = true;
 }
-// How much of the reactor is still where it was built. Pieces knocked out of it do not count.
-function coreLeft() {
-  let n = 0;
-  for (let y = 12; y <= 19; y++) for (let z = 7; z <= 11; z++) for (let x = -2; x <= 2; x++) if (typeAt(at(SHIP.x + x, y, SHIP.z + z)) === CORE) n++;
-  return n;
-}
+// How much is left of each thing the game watches, 0 to 1.
+const held = ([x0, y0, z0, x1, y1, z1, t]) => { let n = 0; for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (typeAt(at(x, y, z)) === t) n++; return n; };
+const marks = () => TARGETS.map(t => held(t) / t[7]);

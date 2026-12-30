@@ -44,9 +44,52 @@ ok('the spitter throws acid', s.count[id('acid')] > acid + 40, `acid ${acid} -> 
 s.command({ k: 'gibs', x: 128, y: 14, z: 90, n: 20 }); run(2);
 ok('a dying creature leaves gore', s.count[id('gore')] >= 15, `gore ${s.count[id('gore')]}`);
 s.command({ k: 'pulse', x: 128, y: 10, z: 120, r: 18, d: [0, 0, -1], force: 1 });
-for (let k = 0; k < 25; k++) { s.command({ k: 'smash', x: 127 + k % 3, y: 13 + k % 5, z: 180, r: 2.2, d: [0, .3, 0], force: .3, chance: 1, only: 1 }); s.step(); }
-run(60);
-ok('teeth take pieces off the reactor', s.coreLeft() < L.coreCubes, `${L.coreCubes} -> ${s.coreLeft()}`);
+run(30);
+
+// ---- The journey ----
+// The worm bore is open from end to end: room for the player all along its line.
+{
+  const pts = [[212, 8, 96], [224, 6, 97], [236, 3, 102], [247, 3, 114], [257, 3, 112], [266, 4, 100], [276, 6, 94], [288, 8, 93]];
+  let blocked = 0;
+  for (let k = 0; k + 1 < pts.length; k++) for (let j = 0; j < 10; j++) {
+    const x = Math.round(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * j / 10), z = Math.round(pts[k][2] + (pts[k + 1][2] - pts[k][2]) * j / 10), y = Math.round(pts[k][1] + (pts[k + 1][1] - pts[k][1]) * j / 10);
+    for (let Y = y + 2; Y < y + 10; Y++) if (type(x, Y, z) !== 0 && type(x, Y, z) !== id('water')) { blocked++; if (blocked < 4) console.log('     in the bore:', N[type(x, Y, z)], x, Y, z); }
+  }
+  ok('the worm bore is open from end to end', blocked === 0, `blocked cubes ${blocked}`);
+}
+// A hanging load stays up until its strap is cut.
+{
+  const find = t => { const out = []; for (let y = 8; y < 40; y++) for (let z = 96; z <= 116; z++) for (let x = 292; x <= 316; x++) if (type(x, y, z) === t) out.push([x, y, z]); return out; };
+  const up = find(id('dark metal')).filter(c => c[1] > 16).length, low = () => find(id('dark metal')).filter(c => c[1] > 16).length, before = up;
+  for (const [x, y, z] of find(id('red plastic'))) s.put(s.at(x, y, z), 0);
+  run(200);
+  ok('a hanging load stays up, and falls when its strap is cut', before > 30 && low() === 0, `cubes of it up in the tree ${before} -> ${low()}`);
+}
+// Fire down a mound's vent burns the brood out.
+{
+  const [x, z] = L.nest[0];
+  let y = 40; while (type(x, y, z) !== id('brood') && y > 2) y--;
+  s.command({ k: 'fill', x, y: y + 2, z, r: 2.5, t: id('oil') });
+  for (let k = 0; k < 4; k++) s.command({ k: 'burn', c: [x + k % 2, y - k, z] });
+  run(700);
+  ok('fire burns the brood out of a mound', s.marks()[0] < .3, `left ${s.marks()[0].toFixed(2)}`);
+}
+// The gate: the field stands until it is told to open.
+{
+  const field = s.count[id('field')];
+  s.command({ k: 'shoot', c: [L.gate[0], 12, L.gate[1]], d: [1, 0, 0], n: [-1, 0, 0], power: 1.6 }); run(5);
+  const held = s.count[id('field')] === field;
+  s.command({ k: 'gate' }); run(120);
+  ok('bullets do nothing to the gate, and it opens when the power is cut', held && field > 500 && s.count[id('field')] === 0, `field ${field} -> ${s.count[id('field')]}`);
+}
+// Digging takes the earth out of the cargo pod's doorway.
+{
+  const [x, z] = L.pod, plug = () => { let n = 0; for (let y = 8; y < 22; y++) for (let Z = z - 3; Z <= z; Z++) for (let X = x - 3; X <= x + 3; X++) if (type(X, y, Z) === id('earth')) n++; return n; }, before = plug();
+  let y = 30; while (type(x, y, z + 4) === 0) y--;
+  for (let k = 0; k < 3; k++) s.command({ k: 'dig', x: x + .5, y: y + 1, z: z - k * 2, r: 3.6, h: 11, d: [0, 0, -1] });
+  run(10);
+  ok('digging clears the doorway of the cargo pod', before > 150 && plug() < before * .25, `earth ${before} -> ${plug()}`);
+}
 let worst = 0, sum = 0;
 for (let k = 0; k < 200; k++) { const t = performance.now(); s.step(); const d = performance.now() - t; worst = Math.max(worst, d); sum += d; }
 console.log(`200 ticks after all that: mean ${(sum / 200).toFixed(1)} ms, worst ${worst.toFixed(0)} ms`);
