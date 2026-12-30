@@ -121,7 +121,7 @@ run(30);
 {
   const top = (x, z, m) => { for (let y = 60; y > 0; y--) if (type(x, y, z) === id(m)) return y; return 0; };
   const kinds = L.nest.map(n => n[2]).join('');
-  ok('there are two nests of each kind', kinds === '001212', kinds);
+  ok('there are two nests of each kind, and a mound by the crash site', kinds === '0012120', kinds);
   const acid = s.count[id('acid')];
   { const [x, z] = L.nest[2]; s.command({ k: 'burn', c: [x + 7, top(x + 7, z, 'husk'), z] }); run(200); }
   ok('a flame on the rim of an acid blister crosses to the brood', s.marks()[2] < .5, `left ${s.marks()[2].toFixed(2)}`);
@@ -168,3 +168,31 @@ run(30);
 let worst = 0, sum = 0;
 for (let k = 0; k < 200; k++) { const t = performance.now(); s.step(); const d = performance.now() - t; worst = Math.max(worst, d); sum += d; }
 console.log(`200 ticks after all that: mean ${(sum / 200).toFixed(1)} ms, worst ${worst.toFixed(0)} ms`);
+
+// A drop pod: it stands where it is put, hollow, with a doorway in each side; the mech's leaves only a broken rim.
+{
+  s.buildLevel(); s.command({ k: 'dome' }); run(120);
+  const x = 970, z = 112, y = 9;
+  s.command({ k: 'boom', x, y: y + 1, z, r: 3.4, who: 2 }); s.command({ k: 'pod', x, y: y - 1, z }); run(5);
+  const dark = id('dark metal'), hull = id('hull'), open = t => t === 0 || t === id('smoke') || t === id('fire'), leg = type(x + 3, y + 4, z + 2), door = type(x + 3, y + 3, z), inside = type(x, y + 4, z), roof = type(x, y + 10, z);
+  run(700);
+  ok('a drop pod stands where it lands', leg && leg === type(x + 3, y + 4, z + 2) && roof && roof === type(x, y + 10, z) && open(door) && open(inside), `leg ${N[leg]}, roof ${N[roof]}, doorway ${N[door]}, inside ${N[inside]}`);
+  const before = s.count[dark] + s.count[hull];
+  s.command({ k: 'pod', x: 970, y: 8, z: 70, big: true }); run(5);
+  ok('the mech\'s pod leaves a broken rim and nothing in the middle', s.count[dark] + s.count[hull] - before > 60 && type(970, 12, 70) === 0 && type(970 + 4, 11, 70) === 0, `metal +${s.count[dark] + s.count[hull] - before}`);
+}
+
+// What a spitter or a flyer leaves: a pool of acid on a crust. It stands for seconds, not for ever.
+{
+  s.buildLevel(); run(30);
+  const acid = id('acid'), crust = id('crust'), a0 = s.count[acid];
+  let y = 40; while (!type(612, y, 152)) y--;
+  s.command({ k: 'pool', x: 612, y: y + 2, z: 152 }); run(2);
+  const made = s.count[acid] - a0, baked = s.count[crust]; run(240);
+  const at4 = s.count[acid] - a0; run(3000);
+  ok('a spitter leaves a pool of acid that stands for a while and then is gone', made >= 20 && baked >= 40 && at4 >= made * .9 && s.count[acid] - a0 <= made * .1, `acid ${made} at once, ${at4} after 4 s, ${s.count[acid] - a0} after 54 s; crust ${baked}`);
+  const a1 = s.count[acid];
+  s.command({ k: 'pool', x: 640, y: y + 22, z: 152, air: true }); run(2);
+  const rain = s.count[acid] - a1; run(240);
+  ok('a flyer\'s acid falls and pools under it', rain >= 15 && s.count[acid] - a1 >= rain * .6, `acid ${rain} in the air, ${s.count[acid] - a1} on the ground after 4 s`);
+}

@@ -205,6 +205,12 @@ const MODELS = {
   ammo: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.olive); set.box(-1, 3, -1, 1, 3, 1, C.orange, 1); set.box(-3, 0, -1, -3, 1, 1, C.orange, 1); set.box(3, 0, -1, 3, 1, 1, C.orange, 1); } }]),
   grenade: build(.3, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 1.6, 1.6, C.olive2); set(0, 2, 0, C.red, 1); } }]),
   bomb: build(.45, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 2.2, 1.6, C.steel); set(0, -3, 0, C.red, 1); set.box(-1, 2, 0, 1, 2, 0, C.steel2); } }]),
+  // A raider drop pod on its way down: the same shape, cube for cube, as the one that stands where it lands (podShape in level.js),
+  // with its doors still on and its brakes burning under it.
+  droppod: build(1, [
+    { at: [0, 0, 0], fill: set => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let y = 0; y <= 13; y++) { const t = podShape(a, y, b, true); if (t) set(a, y, b, t === 2 ? rgb('#d2402f') : t === 3 ? rgb('#cfd3d9') : rgb('#3b404b'), 0); } } },
+    { at: [0, 0, 0], fill: set => { set.box(-2, -2, -2, 2, -1, 2, C.flame, 1); set.box(-1, -5, -1, 1, -3, 1, C.yellow, 1); set.box(0, -8, 0, 0, -6, 0, C.white, 1); } }
+  ]),
   rock: build(.5, [{ at: [0, 0, 0], fill: set => set.ball(0, 0, 0, 1.7, 1.5, 1.7, C.stone) }]),
   // A raider's gun lying on the ground, one for each kind.
   ...Object.fromEntries([['burner', C.flame], ['freezer', C.ice], ['bomber', C.khaki], ['stoner', C.stone], ['arc', C.yellow], ['melter', C.acid]].map(([name, c]) => [name, build(.5, [{ at: [0, 3, 0], fill: set => {
@@ -246,6 +252,7 @@ const RIGS = {
   // lean: tipping forward as it comes in. sway: hanging in the air. ramp: 0 shut (upright against the doorway) to 1 down.
   shuttle: a => { const sway = Math.sin(a.t * 1.7) * .03 * (a.air || 0), bob = Math.sin(a.t * 2.3) * .25 * (a.air || 0), lean = a.lean || 0;
     return [[lean, 0, sway, 0, bob, 0], [lean - (a.air || 0) * .12, 0, sway, 0, bob, 0], [lean - (a.air || 0) * .12, 0, sway, 0, bob, 0], [lean + 1.45 - 2.09 * (a.ramp || 0), 0, sway, 0, bob, 0]]; },
+  droppod: a => [[0, 0, 0, 0, 0, 0], [0, a.t * 9, 0, 0, a.burn ? Math.sin(a.t * 40) * .4 : 40, 0]],
   turret: a => [[0, -a.yaw, 0, 0, 0, 0], [-a.aim, 0, 0, 0, -(a.kick || 0) * .6, 0]],
   // off: 0 while the armour is on, then the plates drop away. beam: the cockpit glares while the beam is charging.
   mech: a => {

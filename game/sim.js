@@ -6,21 +6,21 @@ const W = MAPW, H = MAPH, D = MAPD, N = W * H * D, UP = W * D;
 const XB = Math.log2(W), YS = XB + Math.log2(D), XM = W - 1, ZM = D - 1;          // x = i & XM, z = i >> XB & ZM, y = i >> YS
 const NAMES = ['empty', 'wall', 'stone', 'wood', 'sand', 'gunpowder', 'ice', 'plant', 'water', 'oil',
   'lava', 'acid', 'ember', 'fire', 'smoke', 'steam', 'burning oil', 'TNT', 'lit TNT', 'glass', 'dirt', 'mud', 'wet sand',
-  'metal', 'plastic', 'hull', 'core', 'turf', 'gore', 'red plastic', 'dark metal', 'earth', 'leaf', 'field', 'brood', 'husk', 'bone'];
-const [EMPTY, WALL, STONE, WOOD, SAND, GUN, ICE, PLANT, WATER, OIL, LAVA, ACID, EMBER, FIRE, SMOKE, STEAM, BURNOIL, TNT, LIT, GLASS, DIRT, MUD, WETSAND, METAL, PLASTIC, HULL, CORE, TURF, GORE, REDP, DARK, EARTH, LEAF, FIELD, COMB, HUSK, BONE] = NAMES.keys();
+  'metal', 'plastic', 'hull', 'core', 'turf', 'gore', 'red plastic', 'dark metal', 'earth', 'leaf', 'field', 'brood', 'husk', 'bone', 'crust'];
+const [EMPTY, WALL, STONE, WOOD, SAND, GUN, ICE, PLANT, WATER, OIL, LAVA, ACID, EMBER, FIRE, SMOKE, STEAM, BURNOIL, TNT, LIT, GLASS, DIRT, MUD, WETSAND, METAL, PLASTIC, HULL, CORE, TURF, GORE, REDP, DARK, EARTH, LEAF, FIELD, COMB, HUSK, BONE, CRUST] = NAMES.keys();
 // Field is the energy gate: nothing marks it. Brood is the inside of a nest mound: it burns. Husk is the dry skin of one: it burns faster still.
 // Bone is what the worm left: it stands like stone, but breaks, chips and dissolves more easily.
 // Turf and earth are the ground: they stay where they are, like the wall, but can be dug, blasted and dissolved. Leaves are a plant that does not grow.
 
 // One entry per material, in the order above.
 const FIXED = 100;
-const DENSITY = Int8Array.of(0, FIXED, FIXED, FIXED, 6, 5, FIXED, FIXED, 3, 2, 4, 3, FIXED, -1, -2, -2, 2, FIXED, FIXED, FIXED, 6, 5, 6, FIXED, FIXED, FIXED, FIXED, FIXED, 5, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED);
+const DENSITY = Int8Array.of(0, FIXED, FIXED, FIXED, 6, 5, FIXED, FIXED, 3, 2, 4, 3, FIXED, -1, -2, -2, 2, FIXED, FIXED, FIXED, 6, 5, 6, FIXED, FIXED, FIXED, FIXED, FIXED, 5, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED);
 const STILL = 0, POWDER = 1, LIQUID = 2, TIMED = 3, GROWS = 4;
-const KIND = Uint8Array.of(0, 0, 0, 0, 1, 1, 0, 4, 2, 2, 2, 2, 3, 3, 3, 3, 3, 0, 3, 0, 1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
-const BURN = Uint8Array.of(0, 0, 0, 2, 0, 60, 0, 5, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 5, 0, 25, 30, 0);     // % per tick beside heat
-const MELT = Uint8Array.of(0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-const DISSOLVE = Uint8Array.of(0, 0, 3, 8, 4, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 4, 4, 4, 1, 0, 1, 2, 4, 12, 0, 1, 4, 15, 0, 12, 12, 7);
-const GLOW = Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 1, 6, 12, 0, 0, 10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 9, 3, 0, 0);
+const KIND = Uint8Array.of(0, 0, 0, 0, 1, 1, 0, 4, 2, 2, 2, 2, 3, 3, 3, 3, 3, 0, 3, 0, 1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+const BURN = Uint8Array.of(0, 0, 0, 2, 0, 60, 0, 5, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 5, 0, 25, 30, 0, 0);     // % per tick beside heat
+const MELT = Uint8Array.of(0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+const DISSOLVE = Uint8Array.of(0, 0, 3, 8, 4, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 4, 4, 4, 1, 0, 1, 2, 4, 12, 0, 1, 4, 15, 0, 12, 12, 7, 0);
+const GLOW = Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 1, 6, 12, 0, 0, 10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 9, 3, 0, 0, 0);
 
 const REACH = 8;      // how far a liquid looks sideways for a drop
 const BUDGET = 20;    // sideways wandering moves a liquid gets after each fall
@@ -118,8 +118,8 @@ function retireStamps() {
 // Solid cubes that share a face are one piece. A piece with no cube standing on the floor is a chunk:
 // it drops one cube a tick until something solid or a powder stops it, and floats if it is light enough.
 
-const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1);
-const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, .8, .6, 4);   // compare with DENSITY of the liquids
+const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0);
+const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, .8, .6, 4, 0);   // compare with DENSITY of the liquids
 const WELD = 30;                       // ticks a landed chunk rests before it joins what it touches
 const piece = new Uint16Array(N);      // 0 = at rest; a moving chunk has its own number, so it slides past walls instead of sticking
 const seen = new Uint32Array(N), queue = new Int32Array(N);
@@ -318,7 +318,7 @@ function shift(c, old, dir) {
 const SMALLEST = 8, LARGEST = 9000;    // cubes in a body; anything else drops straight down
 const MOST_BODIES = 80;
 const GRAVITY = .045;                  // cubes per tick, per tick
-const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, .6, .6, .8);   // landing speed that shatters it
+const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, .6, .6, .8, 0);   // landing speed that shatters it
 const D26 = []; for (const y of [-UP, 0, UP]) for (const z of [-W, 0, W]) for (const x of [-1, 0, 1]) if (x || y || z) D26.push(x + y + z);
 let bodies = [];
 const bodyById = new Map(), calm = new Map(), kicks = new Map();   // calm: pieces that tumbled and came to rest
@@ -852,7 +852,7 @@ function pressBody(from) {
 const FUSE = 45;                      // ticks from lighting TNT to the bang
 const MAX_DEBRIS = 5000;
 // How much of a blast's strength each cube it passes through uses up.
-const TOUGH = Float32Array.of(0, 1e9, 1.5, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 3.5, .4, 2.6, 3, 1, .3, .4, 3.5, 1, .3, 1e9, .5, .4, .75);
+const TOUGH = Float32Array.of(0, 1e9, 1.5, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 3.5, .4, 2.6, 3, 1, .3, .4, 3.5, 1, .3, 1e9, .5, .4, .75, 1);
 let booms = [], debris = [], bangs = 0;
 
 // Gunpowder in the open burns like a fuse. Packed on nearly all sides, it goes off.
@@ -1027,7 +1027,7 @@ function step() {
   moveChunks();
   moveBodies();
   press();
-  levelTick();
+  levelTick(); poolTick();
   for (let y = 1; y < H - 1; y++) {
     const r = rnd(y, 7), flipX = r & 1, flipZ = r & 2;
     for (let a = 0; a < CD; a++) {
@@ -1421,7 +1421,7 @@ function shove([X, Y, Z, half = 1.9, tall = 8]) {
 
 let events = [];                       // blasts since the page last heard, so it can hurt, shake and sound
 // How well a material stands up to a hit: 1 never breaks, 0 always does.
-const HARD = Float32Array.of(0, 1, .62, .3, 0, 0, .35, 0, 0, 0, 0, 0, .2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .95, 0, .9, .93, .25, 0, 0, .95, .25, 0, 1, .2, .2, .4);
+const HARD = Float32Array.of(0, 1, .62, .3, 0, 0, .35, 0, 0, 0, 0, 0, .2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .95, 0, .9, .93, .25, 0, 0, .95, .25, 0, 1, .2, .2, .4, .25);
 const inside = (x, y, z) => x >= 1 && y >= 1 && z >= 1 && x < W - 1 && y < H - 1 && z < D - 1;
 
 // A cube leaves the grid and flies.
@@ -1548,6 +1548,52 @@ function fill({ x, y, z, r, t, only }) {
   }
 }
 
+// What a spitter or a flyer carried spills where it dies. It eats a shallow dish into the ground under the spot and bakes the dish
+// to a crust that acid cannot eat, so the pool stands in it. After a quarter of a minute or so the acid has boiled away; the
+// crust stays. air: it died on the wing, and its acid falls from there.
+const pools = [];
+function pool({ x, y, z, r = 4.2, air }) {
+  const X0 = Math.floor(x), Y0 = Math.floor(y), Z0 = Math.floor(z), cols = [], baked = t => t === TURF || t === EARTH || t === DIRT || t === SAND || t === MUD || t === WETSAND || t === CRUST;
+  let floor = 99;
+  for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
+    const far = Math.hypot(a, b);
+    if (far > r) continue;
+    for (let Y = Math.min(H - 3, Y0 + 3); Y >= Math.max(2, Y0 - (air ? 44 : 6)); Y--) {
+      if (!inside(X0 + a, Y, Z0 + b)) break;
+      const t = typeAt(at(X0 + a, Y, Z0 + b));
+      if (t === EMPTY || KIND[t] > 1 || t === LEAF) continue;
+      if (baked(t)) { cols.push([X0 + a, Y, Z0 + b, far]); if (far <= r - 1.2) floor = Math.min(floor, Y - 1); }
+      break;
+    }
+  }
+  if (floor > 90) { if (air) fill({ x, y, z, r: 2.1, t: ACID }); return; }       // nothing under it that acid can pool on
+  for (const [X, top, Z, far] of cols) {
+    const rim = far > r - 1.2;
+    for (let Y = Math.max(1, floor); Y <= top; Y++) {
+      const i = at(X, Y, Z), t = typeAt(i);
+      if (!baked(t)) continue;
+      put(i, rim || Y === floor ? CRUST : Y === floor + 1 && !air ? ACID : EMPTY);
+    }
+  }
+  if (air) fill({ x, y, z, r: 2.1, t: ACID });
+  pools.push({ x: X0, y: floor, z: Z0, born: tick, until: tick + 780 + rnd(X0 + Z0 * 131, 61) % 420 });
+}
+function poolTick() {
+  for (let k = pools.length - 1; k >= 0; k--) {
+    const p = pools[k];
+    if (p.born > tick) { pools.splice(k, 1); continue; }           // left over from a map that has been built again
+    if (tick < p.until) continue;
+    // It boils off a few cubes a tick, from the top.
+    let left = 0, gone = 0;
+    for (let Y = p.y + 4; Y > p.y && gone < 3; Y--) for (let a = -4; a <= 4 && gone < 3; a++) for (let b = -4; b <= 4 && gone < 3; b++) {
+      if (!inside(p.x + a, Y, p.z + b)) continue;
+      const i = at(p.x + a, Y, p.z + b);
+      if (typeAt(i) === ACID) { put(i, rnd(i, 62) % 3 ? EMPTY : SMOKE); gone++; left++; }
+    }
+    if (!left) pools.splice(k, 1);
+  }
+}
+
 // Cubes thrown out from a point: what is left of a creature, or sparks of metal from a machine.
 function gibs({ x, y, z, n, t = GORE, v = [0, 0, 0], wide = .3, size = 1.5 }) {
   for (let k = 0; k < n && debris.length < MAX_DEBRIS; k++) {
@@ -1594,7 +1640,7 @@ function pulse({ x, y, z, r, d, force = 1 }) {
   }
 }
 
-const COMMANDS = { shoot, smash, burn, fill, dig, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, beacon: () => { lightBeacon(); }, shove };
+const COMMANDS = { shoot, smash, burn, fill, pool, dig, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
 function command(m) { const f = COMMANDS[m.k]; if (f) f(m); }
 
 // ---- Handing the picture to the page ----

@@ -11,7 +11,7 @@ const MATS = [['empty', '#000000'], ['wall', '#5a5560'], ['stone', '#9a948f'], [
   ['gunpowder', '#3f3d45'], ['ice', '#b9e4f5', .3], ['plant', '#4da344'], ['water', '#2f86d8', .11], ['oil', '#6b4312', .5],
   ['lava', '#ff6a1a'], ['acid', '#9cf02e', .35], ['ember', '#e8431f'], ['fire', '#ffae2b', .8], ['smoke', '#6d6670', .2],
   ['steam', '#eef3f5', .13], ['burning oil', '#ff8a1c'], ['TNT', '#c8342b'], ['lit TNT', '#ff5a4a'], ['glass', '#d6eef2', .05], ['dirt', '#8a5a34'], ['mud', '#553420'], ['wet sand', '#a57f3c'],
-  ['metal', '#8b939e'], ['plastic', '#3a86c4'], ['hull', '#cfd3d9'], ['core', '#40d8ff'], ['turf', '#6a9a3a'], ['gore', '#8a2358'], ['red plastic', '#d2402f'], ['dark metal', '#3b404b'], ['earth', '#6f4d30'], ['leaf', '#3f8a35'], ['field', '#5ff0ff', .45], ['brood', '#c9d04a'], ['husk', '#b39a5e'], ['bone', '#e6dcc2'],
+  ['metal', '#8b939e'], ['plastic', '#3a86c4'], ['hull', '#cfd3d9'], ['core', '#40d8ff'], ['turf', '#6a9a3a'], ['gore', '#8a2358'], ['red plastic', '#d2402f'], ['dark metal', '#3b404b'], ['earth', '#6f4d30'], ['leaf', '#3f8a35'], ['field', '#5ff0ff', .45], ['brood', '#c9d04a'], ['husk', '#b39a5e'], ['bone', '#e6dcc2'], ['crust', '#4a5326'],
 ].map(([name, h, see = 0]) => ({ name, rgb: hex(h), see }));
 const PAL = new Float32Array(160);
 MATS.forEach((m, i) => PAL.set([...m.rgb, m.see], i * 4));
@@ -21,6 +21,7 @@ const SOUNDS = { 1: 'stone', 2: 'stone', 3: 'wood', 6: 'glass', 19: 'glass', 23:
 // What the player is asked to do, in order.
 const STAGES = [
   { id: 'door', title: 'Open the cargo door', hint: 'The switch is beside the door.' },
+  { id: 'nest', title: 'Burn out the skitter nest', hint: 'A mound of them stands just north-east of the ramp. Its dry husk burns: run the gun hot and shoot it, and the fire eats in to the brood.' },
   { id: 'pass', title: 'Find a way under the ridge', hint: 'The beacon is far to the east, past this cliff. Something huge once bored under it, in the north-east.' },
   { id: 'cell', title: 'Find the power cell', hint: 'The beacon needs power. A cargo pod lies buried on the far side of the Ironwood, to the south-east.' },
   { id: 'gorge', title: 'Cross the gorge', hint: 'The bridge is drawn back. Find the winch house upstream, or another way over.' },
@@ -35,8 +36,9 @@ const STAGES = [
 const POSTS = [
   // Only two families live on this map. Skitters (the biter, the spitter that lobs acid, the flyer that drops it) hold the wild
   // ground and breed in the nests; raiders (rifle, flame thrower, laser sniper) hold what they have built. The big ones are bosses.
-  // The crash site: the wreck, the ruins on the way north-east, the mouth of the bore and the chamber inside it.
-  ['skitter', 142, 118, 'wreck'], ['skitter', 151, 124, 'wreck'], ['skitter', 146, 137, 'wreck'],
+  // The crash site: a mound just off the ramp with its brood about it, then the wreck, the ruins on the way north-east, the mouth of the bore and the chamber inside it.
+  ['skitter', 108, 104, 'first', { nest: 6 }], ['skitter', 128, 120, 'first', { nest: 6 }], ['skitter', 112, 124, 'first', { nest: 6 }],
+  ['skitter', 151, 124, 'wreck'], ['skitter', 146, 137, 'wreck'],
   ['spit', 188, 62, 'ruins'], ['skitter', 176, 70, 'ruins'], ['skitter', 196, 74, 'ruins'],
   ['skitter', 228, 58, 'mouth'], ['skitter', 236, 44, 'mouth'],
   ['skitter', 284, 64, 'bore', { from: 12 }], ['skitter', 292, 72, 'bore', { from: 12 }], ['skitter', 296, 62, 'bore', { from: 12 }], ['skitter', 288, 70, 'bore', { from: 12 }], ['spit', 334, 44, 'out'],
@@ -63,9 +65,9 @@ const POSTS = [
   ['sniper', 790, 74, 'tower', { hold: true }], ['pyro', 776, 76, 'tower'], ['slinger', 796, 58, 'tower'],
   ['spit', 722, 168, 'pond', { nest: 4 }], ['spit', 738, 150, 'pond', { nest: 4 }], ['skitter', 766, 206, 'pond'], ['skitter', 770, 184, 'pond'], ['skitter', 740, 204, 'pond'],
   ['skitter', 866, 216, 'cave', { from: 12 }], ['skitter', 876, 224, 'cave', { from: 12 }], ['skitter', 872, 214, 'cave', { from: 12 }], ['skitter', 864, 226, 'cave', { from: 12 }],
-  // The last hill: the approach, and the stronghold. Whoever is inside the dome waits until it falls.
+  // The last hill: the approach, the brute that keeps the gate from outside, and the stronghold. Whoever is inside the dome waits until it falls.
   ['sniper', 926, 170, 'hill', { hold: true }], ['slinger', 938, 158, 'hill'], ['slinger', 944, 152, 'hill'], ['pyro', 922, 138, 'hill'],
-  ['brute', 954, 90, 'fort', { dome: true }], ['slinger', 962, 74, 'fort', { dome: true }], ['slinger', 962, 106, 'fort', { dome: true }],
+  ['brute', 924, 100, 'keeper'], ['slinger', 954, 90, 'fort', { dome: true }], ['slinger', 962, 74, 'fort', { dome: true }], ['slinger', 962, 106, 'fort', { dome: true }],
   ['turret', 946, 84, 'fort', { dome: true, hold: true }], ['turret', 946, 96, 'fort', { dome: true, hold: true }], ['turret', 978, 112, 'fort', { dome: true, hold: true }],
   ['sniper', 952, 66, 'fort', { dome: true, hold: true }], ['pyro', 956, 108, 'fort', { dome: true }], ['slinger', 972, 120, 'fort', { dome: true }], ['pyro', 974, 60, 'fort', { dome: true }]
 ];
@@ -90,6 +92,7 @@ G.SECRETS = SECRETS;
 const RAIDERS = new Set(['pyro', 'cryo', 'grenadier', 'slinger', 'sniper']);
 // The three kinds of nest, by the number in LEVEL.nest: what each is called, and what hatches from it.
 const NESTS = [{ name: 'Mound', hatch: 'skitter' }, { name: 'Acid blister', hatch: 'spit' }, { name: 'Hive', hatch: 'flyer' }], NEST_N = LEVEL.nest.length;
+const FIRST_NEST = NEST_N - 1;         // the mound by the crash site, which the player is sent to burn first
 // The guns raiders drop. ammo: shots in one. gap: seconds between shots.
 const ALTS = {
   burner: { name: 'Burner', ammo: 110, gap: .07 },
@@ -882,11 +885,11 @@ function newJourney() {
   G.has = { cell: false, heavy: false };
   G.gen = { hp: 260, top: 260, hit: 0 };
   G.pylon = LEVEL.pylons.map(() => ({ hp: 120, top: 120, hit: 0 })); G.domeDown = false; G.mechDead = false; G.alarm = { state: 'quiet', t: 0, beep: 0 }; G.took = 0; G.secrets = SECRETS.map(() => false);
-  G.nest = LEVEL.nest.map(([x, z, kind]) => ({ x, z, kind, alive: true, left: 1, brood: 10, next: 4 }));
+  G.nest = LEVEL.nest.map(([x, z, kind], i) => ({ x, z, kind, alive: true, left: 1, brood: i === FIRST_NEST ? 6 : 10, next: 4 }));
   G.posts = POSTS.map(p => ({ p, done: false }));
   G.ambushes = AMBUSHES.map(a => ({ a, done: false }));
   G.checks = CHECKS.map(c => ({ c, done: false }));
-  G.cachesOut = false; G.marksNow = null;
+  G.cachesOut = false; G.marksNow = null; G.pods = [];
 }
 newJourney();
 // Enemies burst out of the ground in a ring round a spot.
@@ -916,38 +919,92 @@ function callRescue() {
   say('Beacon lit', 'Rescue is ' + clock(RESCUE.eta) + ' out. Everything in the valley saw that light.', 6);
   Sound.alarm();
 }
-// One wave: skitters break out of the ground round the player, drones come over the ridges, and whatever walks on two legs or
-// more comes up the hill from the bore.
-function sendWave(w) {
-  const P = G.player, [lx, lz] = LEVEL.landing, [bx, bz] = LEVEL.beacon, many = G.hard < 1 ? .7 : G.hard > 1 ? 1.3 : 1;
-  const said = new Set();
-  for (const [what, count] of w) {
-    const n = Math.max(1, Math.round(count * many));
-    for (let k = 0; k < n && G.enemies.length < MOST_ALIVE + 6; k++) {
-      const type = RAIDERS.has(what) ? 'raider' : what;
-      let x, z, tries = 0;
-      if (what === 'skitter') {
-        do { const a = rand(6.283), r = rand(26, 40); x = clamp(P.x + Math.cos(a) * r, 945, 985); z = clamp(P.z + Math.sin(a) * r, 50, 130); }
-        while (++tries < 12 && (Math.hypot(x - lx, z - lz) < 14 || Math.hypot(x - bx, z - bz) < 9 || Math.hypot(x - P.x, z - P.z) < 18));
-        said.add('Skitters, coming up through the ground');
-      } else if (what === 'drone') {
-        const a = rand(6.283); x = clamp(P.x + Math.cos(a) * 70, 8, MAPW - 8); z = clamp(P.z + Math.sin(a) * 70, 8, MAPD - 8);
-        said.add('Drones overhead');
-      } else {
-        x = rand(908, 920); z = rand(150, 176);
-        if (what === 'sniper') { x = rand(912, 930); z = rand(176, 200); }
-        said.add(what === 'brute' ? 'A brute is coming up the hill' : what === 'spitter' ? 'A spitter is coming up the hill' : what === 'lancer' ? 'Lancers coming up the hill' : 'Raiders coming up the hill');
-      }
-      const e = Enemies.spawn(type, RAIDERS.has(what) ? what : null, x, z);
-      e.born2 = true; e.wait = rand(.2, 1.2);
-      if (what === 'skitter') {
-        Fx.burst([e.x, e.y + 1, e.z], 14, { c: MATS[31].rgb, speed: 18, up: 16, life: .7, size: .35, glow: 0 });
-        G.cmds.push({ k: 'gibs', x: e.x, y: e.y + 1, z: e.z, n: 5, t: 31, v: [0, .25, 0], wide: .2, size: 1 });
-      }
+// ---- Drop pods ----
+// Once the beacon is lit nobody walks in: raiders come down in pods, four to a pod at most, and so does the siege mech. A red ring on
+// the ground shows where one will land a moment before it does. A raider pod stays where it came down, and is cover for whoever wants it.
+const POD = { fall: 1.7, open: .6, high: 150 };
+// Somewhere to land: lo to hi cubes from the player, on level open ground with `room` clear all round, off the walls, the pad and the beacon.
+function podSpot(lo, hi, room) {
+  const P = G.player, F = FORT, [lx, lz] = LEVEL.landing, [bx, bz] = LEVEL.beacon;
+  const inFort = (x, z) => x > F.wall + 2 && z > F.north + 2 && z < F.south - 1, home = inFort(P.x, P.z);
+  const good = (x, z, near, any) => {
+    if (!any && inFort(x, z) !== home) return false;                                                                                // on the player's side of the walls, so that the crew can get at them
+    if (Math.abs(x - F.wall - .5) < room + 3 && z > F.north - room - 3 && z < F.south + room + 4) return false;                    // the west wall and its towers
+    if (x > F.wall - room - 3 && (Math.abs(z - F.north - .5) < room + 3 || Math.abs(z - F.south - .5) < room + 3)) return false;  // the north and south walls
+    if (Math.hypot(x - lx, z - lz) < 15 + room || Math.hypot(x - bx, z - bz) < 9 + room || Math.hypot(x - P.x, z - P.z) < near + room) return false;
+    if (Math.abs(x - lx) < 7 + room && z > lz && z < lz + 30) return false;                                                         // the way up the ship's ramp
+    if (G.pods.some(p => Math.hypot(x - p.x, z - p.z) < room + p.room + 3)) return false;
+    const y = World.floorAt(x, z, 34, 4);
+    if (y > 15) return false;
+    for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room], [room * .7, room * .7], [-room * .7, -room * .7], [room * .7, -room * .7], [-room * .7, room * .7]]) if (Math.abs(World.floorAt(x + a, z + b, 34, 4) - y) > 2) return false;
+    return true;
+  };
+  for (let n = 0; n < 44; n++) {
+    const a = rand(6.283), r = rand(lo, hi) * (n < 25 ? 1 : 1.5), x = Math.floor(clamp(P.x + Math.cos(a) * r, 904, 982)) + .5, z = Math.floor(clamp(P.z + Math.sin(a) * r, 50, 200)) + .5;
+    if (good(x, z, n < 30 ? 13 : 9, n >= 32)) return [x, z];
+  }
+  return null;
+}
+// Sends a pod down. crew: the kinds of raider in it, or 'mech'. Returns the pod, or null when there is nowhere for it to land.
+function dropPod(crew, far) {
+  const big = crew === 'mech', room = big ? 9 : 4, at = big ? podSpot(30, 46, room) : far ? podSpot(48, 70, room) : podSpot(20, 38, room);
+  if (!at) return null;
+  const y = World.floorAt(at[0], at[1], 34, 4), pod = { x: at[0], z: at[1], y, t: 0, crew, big, room, state: 0, yaw: 0, burn: 1, from: [rand(-50, 50), rand(-50, 50)], py: y + POD.high, px: at[0], pz: at[1] };
+  G.pods.push(pod);
+  G.marks.push({ p: [pod.x, y, pod.z], r: big ? 11 : 5.5, c: [1, .22, .1], t: POD.fall + (big ? .8 : 0) });
+  return pod;
+}
+function podStep(dt) {
+  const P = G.player;
+  for (const p of G.pods) {
+    p.t += dt;
+    const fall = POD.fall + (p.big ? .8 : 0), size = p.big ? 2.4 : 1;
+    if (p.state === 0) {
+      // Down out of the sky on a slant, braking hard at the end.
+      const k = clamp(p.t / fall, 0, 1), up = (1 - k) ** 1.6;
+      p.px = p.x + p.from[0] * up; p.pz = p.z + p.from[1] * up; p.py = p.y + POD.high * up;
+      const far = Math.hypot(p.px - P.x, p.py - P.y, p.pz - P.z);
+      Fx.burst([p.px, p.py - 2 * size, p.pz], p.big ? 5 : 2, { c: [1, .6, .2], c2: [.5, .5, .5], speed: 10, up: 14, life: .5, size: .5 * size, glow: 1 });
+      Fx.light([p.px, p.py - 3, p.pz], 40 * size, [2.2, 1.2, .5], .1);
+      if (k < 1) continue;
+      // Down. Whatever was under it is under it still.
+      p.state = 1; p.t = 0; p.py = p.y;
+      const to = Math.hypot(p.x - P.x, p.z - P.z), reach = p.big ? 12 : 5.6;
+      G.cmds.push({ k: 'boom', x: p.x, y: p.y + 1, z: p.z, r: p.big ? 7 : 3.4, who: 2 }, { k: 'pod', x: p.x, y: p.y - 1, z: p.z, big: p.big });
+      if (p.big) G.cmds.push({ k: 'gibs', x: p.x, y: p.y + 8, z: p.z, n: 70, t: 30, v: [0, .3, 0], wide: .8, size: 7 }, { k: 'gibs', x: p.x, y: p.y + 14, z: p.z, n: 40, t: 25, v: [0, .35, 0], wide: .7, size: 6 });
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < reach - 1 && e.y < p.y + 12) Enemies.damage(e, 9999, [0, -1, 0], [e.x, e.y + e.tall * .5, e.z]);
+      if (to < reach && !P.dead) { const a = to > .1 ? [(P.x - p.x) / to, (P.z - p.z) / to] : [1, 0]; P.x = p.x + a[0] * reach; P.z = p.z + a[1] * reach; P.vx += a[0] * 50; P.vz += a[1] * 50; P.vy = Math.max(P.vy, 16); P.ground = false; }
+      G.shake = Math.max(G.shake, (p.big ? 1 : .6) * clamp(1.2 - to / 90, 0, 1)); Sound.boom(p.big ? 10 : 6, to); Sound.thump(to);
+      Fx.burst([p.x, p.y + 1, p.z], p.big ? 90 : 36, { c: [.62, .58, .5], c2: [.8, .78, .7], speed: p.big ? 46 : 30, up: 8, life: .9, size: .55, glow: 0, g: 6 });
+      Fx.light([p.x, p.y + 3, p.z], p.big ? 90 : 50, [2.4, 1.4, .6], .4);
+      if (p.big) { const e = Enemies.spawn('mech', null, p.x, p.z); e.born2 = true; e.wait = 2.2; p.mech = e; p.state = 2; }
+    } else if (p.state === 1 && p.t > POD.open) {
+      // The doors blow off and the crew comes out, one from each side.
+      p.state = 2; Sound.door();
+      const turn = rand(6.283);
+      p.crew.forEach((what, k) => {
+        const a = turn + k * 6.283 / Math.max(3, p.crew.length), x = p.x + Math.cos(a) * 6, z = p.z + Math.sin(a) * 6;
+        const e = Enemies.spawn('raider', what, x, z); e.born2 = true; e.wait = rand(.2, 1);
+        Fx.burst([x, e.y + 4, z], 8, { c: [1, .7, .3], speed: 16, up: 6, life: .4, size: .3, glow: 1 });
+      });
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) G.cmds.push({ k: 'gibs', x: p.x + a * 4, y: p.y + 4, z: p.z + b * 4, n: 5, t: 25, v: [a * .45, .15, b * .45], wide: .15, size: 1.5 });
     }
   }
-  if (said.has('Skitters, coming up through the ground')) Sound.screech(20); else Sound.wave();
-  say('', [...said].join('. ') + '.', 3.5);
+  // A pod that has done its work is only cubes on the map now. The last few are remembered so that the next ones land clear of them.
+  while (G.pods.length > 14 && G.pods[0].state === 2) G.pods.shift();
+}
+// One wave of the rescue: raiders, in pods. Snipers come down farther off, where they have the range.
+function sendWave(w) {
+  const many = G.hard < 1 ? .7 : G.hard > 1 ? 1.3 : 1, crew = [], back = [];
+  for (const [what, count] of w) for (let k = Math.max(1, Math.round(count * many)); k > 0; k--) (what === 'sniper' ? back : crew).push(what);
+  let room = MOST_ALIVE + 6 - G.enemies.length - G.pods.reduce((n, p) => n + (p.state < 2 && !p.big ? p.crew.length : 0), 0), sent = 0;
+  for (const [list, far] of [[crew, false], [back, true]]) while (list.length && room > 0) {
+    const pod = dropPod(list.splice(0, Math.min(4, room)), far);
+    if (pod) { room -= pod.crew.length; sent++; }
+  }
+  if (!sent) return;
+  Sound.wave();
+  say('', sent > 1 ? 'Drop pods coming down. Watch for the red rings.' : 'A drop pod is coming down. Watch for the red ring.', 3.5);
 }
 function rescueStep(dt) {
   const R = G.rescue, S = G.ship, P = G.player;
@@ -966,11 +1023,12 @@ function rescueStep(dt) {
   }
   R.t += dt;
   // Halfway through the wait the siege mech comes up the hill for the beacon. The ship will not come down under its guns.
-  if (!R.mech && R.t > RESCUE.eta * .5) {
-    R.mech = Enemies.spawn('mech', null, LEVEL.out2[0] + 8, LEVEL.out2[1] - 18); R.mech.born2 = true;
-    say('Siege mech', 'It has come for the beacon. The ship will not land under its guns.', 6); Sound.alarm();
+  if (!R.mechPod && R.t > RESCUE.eta * .5) {
+    R.mechPod = dropPod('mech');
+    if (R.mechPod) { say('Siege mech', 'Its pod is coming down. The ship will not land under its guns.', 6); Sound.alarm(); }
   }
-  R.held = !!R.mech && !R.mech.dead && !R.landed;
+  if (R.mechPod && R.mechPod.mech) R.mech = R.mechPod.mech;
+  R.held = !!R.mechPod && !(R.mech && R.mech.dead) && !R.landed;
   if (R.held) R.t = Math.min(R.t, RESCUE.eta - RESCUE.down - 3);
   const left = RESCUE.eta - R.t;
   if (!R.landed) {
@@ -1069,7 +1127,7 @@ function director(dt) {
   if (P.x > LEVEL.out[0] - 6) G.through = true;
   if (P.x > LEVEL.out2[0] - 6) G.through2 = true;
   if (P.x > rimX(P.z, 1) + 3) G.over = true;                       // on the far side of the gorge, however it was crossed
-  const done = G.mission ? G.mission.done(P) : [G.opened, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.domeDown, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
+  const done = G.mission ? G.mission.done(P) : [G.opened, !G.nest[FIRST_NEST].alive || G.through, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.domeDown, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
   let st = 0;
   while (st < STAGES.length - 1 && done[st]) st++;
   if (st !== G.stage) { G.stage = st; say(STAGES[st].title, STAGES[st].hint, 7); Sound.ui(); }
@@ -1077,6 +1135,7 @@ function director(dt) {
   const S = STAGES[G.stage], c = LEVEL.cell, g = LEVEL.generator, k = LEVEL.console;
   const b1 = LEVEL.bore, b2 = LEVEL.bore2;
   G.goal = G.mission ? G.mission.goal(S, P) : S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' }
+    : S.id === 'nest' ? { p: [LEVEL.nest[FIRST_NEST][0], 16, LEVEL.nest[FIRST_NEST][1]], label: 'Skitter nest' }
     : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10, b1[1]], label: 'The worm bore', find: true } : { p: [LEVEL.out[0], 12, LEVEL.out[1]], label: 'Way out' })
     : S.id === 'cell' ? { p: [LEVEL.pod[0], c[1] + 8, LEVEL.pod[1]], label: 'Cargo pod', find: true }
     : S.id === 'gorge' ? (G.bridged ? { p: [LEVEL.span[0], GORGE.west + 6, LEVEL.span[1]], label: 'Drawbridge' } : { p: [LEVEL.winch[0], LEVEL.winch[1] + 12, LEVEL.winch[2] + 8], label: 'Winch house', find: true })
@@ -1087,7 +1146,7 @@ function director(dt) {
   // A place that has to be found shows on the compass only, until the player is near enough to see it.
   if (G.goal && G.goal.find && Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z) > 110) G.goal.vague = true;
   if (G.rescue && G.rescue.aboard) G.goal = null;
-  rescueStep(dt);
+  rescueStep(dt); podStep(dt);
   G.gen.hit = Math.max(0, G.gen.hit - dt);
   if (!G.opened) { G.level = 0; Sound.music(G.state === 'play', 0); return; }
 
@@ -1252,10 +1311,12 @@ function frame(now) {
   const blobs = [], inGame = G.state !== 'title';
   if (inGame && !P.dead && !P.aboard) blobs.push([P.x, P.y + 1, P.z, 2.4]);
   if (G.ship && G.ship.shown && G.ship.y - G.ship.ground < 60) blobs.push([G.ship.x, G.ship.ground + 1, G.ship.z, 11]);
+  for (const p of G.pods) if (p.state === 0 && p.py - p.y < 60) blobs.push([p.x, p.y + 1, p.z, p.big ? 9 : 4]);
   const near = G.enemies.filter(seen).sort((a, b) => a.far - b.far);
   for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob]);
   Fx.build();
   Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6));
+  for (const p of G.pods) if (p.state === 0) Render.draw('droppod', Models.mats('droppod', { x: p.px, y: p.py, z: p.pz, yaw: 0, t: p.t, burn: 1 }, scratch, p.big ? 2.4 : 1), NONE, 1, 1);
   if (G.ship && G.ship.shown) Render.draw('shuttle', Models.mats('shuttle', G.ship, scratch), NONE, 1, 1);
   if (inGame && !P.dead && !P.aboard) Render.draw('hero', Models.mats('hero', posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 3) / 5, .25, 1), cam.back > 9);
   for (const e of near) Render.draw(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));

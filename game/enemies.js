@@ -528,7 +528,7 @@ function die(e, dir) {
     G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 9, who: 2 }, { k: 'boom', x: c[0], y: e.y + 3, z: c[2], r: 6, who: 2 }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 60, t: DARK, wide: .7, size: 3 }, { k: "gibs", x: c[0], y: c[1] + 4, z: c[2], n: 40, t: 25, wide: .6, size: 3 });
     Sound.growl(far); G.shake = Math.max(G.shake, 1); G.mechDown(e);
   }
-  else if (e.type === 'skitter' || e.type === 'spit' || e.type === 'flyer') { Sound.screech(far); if (e.type !== 'skitter') G.cmds.push({ k: 'fill', x: c[0], y: c[1] + 1, z: c[2], r: 1.3, t: ACID }); }
+  else if (e.type === 'skitter' || e.type === 'spit' || e.type === 'flyer') { Sound.screech(far); if (e.type !== 'skitter') { G.cmds.push({ k: 'pool', x: c[0], y: e.type === 'spit' ? e.y + 1 : c[1], z: c[2], air: e.type === 'flyer' }); Fx.burst(c, 14, { c: [.55, 1, .15], speed: 16, up: 8, life: .6, size: .35, glow: 1 }); } }     // what it carried spills: a pool of acid where it died, or under where it flew
   else if (e.kind === 'pyro') {                             // the tank on its back goes up, and what was in it burns where it falls
     G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 4.4, who: 2 }, { k: 'fill', x: c[0], y: c[1] + 2, z: c[2], r: 2.2, t: BURNOIL });
     Fx.light(c, 30, [2.4, 1.2, .4], .4); Sound.hit('flesh', far);

@@ -34,7 +34,8 @@ const LEVEL = {
   bore: [254, 50], den: [DEN[0], DEN[2]], out: [328, 47],    // the first worm bore: its mouth, the chamber in the middle, the far end
   pod: [470, 190], cell: [470.5, 0, 179.5],                 // the cargo pod under the landslide (its open side), and the power cell inside it
   // The nests: x, z, kind. 0 a mound (skitters), 1 an acid blister (spitters), 2 a hive on a spire of bone (flyers).
-  nest: [[411, 118, 0], [431, 128, 0], [418, 144, 1], [374, 100, 2], [730, 160, 1], [800, 128, 2]],
+  // The last one stands by the crash site: it is the first thing the player is sent to destroy.
+  nest: [[411, 118, 0], [431, 128, 0], [418, 144, 1], [374, 100, 2], [730, 160, 1], [800, 128, 2], [118, 112, 0]],
   // The gorge: the west end of the drawbridge, the winch that runs it out, the giants that can be felled across, and the gully to the water.
   span: [Math.floor(rimX(GORGE.bridge + 3, -1)) - 3, GORGE.bridge + 3], winch: [Math.floor(rimX(GORGE.winch, -1)) - 18.5, 0, GORGE.winch + .5],
   giants: [Math.floor(rimX(GORGE.narrows, -1)) - 6, GORGE.narrows], gully: [Math.floor(rimX(GORGE.gully, -1)) - 30, GORGE.gully],
@@ -875,6 +876,37 @@ function domeTick() {
   let top = 0;                                                // it dies from the top down, a layer a tick
   for (const i of domeCells) top = Math.max(top, i >> YS);
   domeCells = domeCells.filter(i => { if (i >> YS < top) return true; if (typeAt(i) === FIELD) put(i, EMPTY); return false; });
+}
+
+// ---- Drop pods ----
+// What a raider drop pod is made of, cube by cube: a, b from its middle, y up from its floor plate. 0 nothing, 1 dark metal, 2 red
+// plastic, 3 hull. Four legs, a doorway in each side and a roof. shut: with its doors on, as it is on the way down.
+function podShape(a, y, b, shut) {
+  const r2 = a * a + b * b;
+  if (y === 0) return r2 <= 13 ? 1 : 0;
+  if (y <= 10) {
+    if (r2 > 13 || r2 <= 6) return 0;
+    if ((Math.abs(a) <= 1 || Math.abs(b) <= 1) && y <= 8) return shut ? 3 : 0;
+    return y === 9 ? 2 : (a + b + y) % 4 === 0 ? 3 : 1;
+  }
+  return y === 11 ? (r2 <= 13 ? 3 : 0) : y === 12 ? (r2 <= 5 ? 1 : 0) : y === 13 ? (r2 <= 1 ? 2 : 0) : 0;
+}
+// A pod has come down at x, z with its floor at height y: it is stood there, cube by cube, and whatever was in its way is gone.
+// big: the siege mech's pod, which bursts on landing. All that is left of it is a broken rim.
+function standPod({ x, y, z, big }) {
+  x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+  const set = (X, Y, Z, t) => { if (!inside(X, Y, Z)) return; const i = at(X, Y, Z); if (typeAt(i) !== WALL) put(i, t); };
+  if (big) {
+    for (let a = -9; a <= 9; a++) for (let b = -9; b <= 9; b++) {
+      const r = Math.hypot(a, b), h = Math.floor(hash2(x + a, z + b, 77) * 7) - 2;
+      if (r > 6.6 && r <= 8.4) for (let k = 0; k < h; k++) set(x + a, y + k, z + b, (a + b + k) % 3 ? DARK : HULL);
+    }
+    return;
+  }
+  for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let k = 0; k <= 13; k++) {
+    const t = podShape(a, k, b);
+    if (t || (k > 0 && k <= 11 && a * a + b * b <= 13)) set(x + a, y + k, z + b, [EMPTY, DARK, REDP, HULL][t]);
+  }
 }
 
 // An earth fall across a bore: it has to be dug through.
