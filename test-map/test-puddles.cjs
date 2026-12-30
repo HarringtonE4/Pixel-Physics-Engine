@@ -1,0 +1,9 @@
+const S=require('./'+process.argv[2]);const T=Object.fromEntries(S.NAMES.map((n,i)=>[n,i]));const{at,typeAt}=S;
+function look(name,draw){const t=T[process.argv[3]];const col=new Map();let hi=0;for(let y=1;y<62;y++)for(let z=1;z<127;z++)for(let x=1;x<127;x++)if(typeAt(at(x,y,z))==t){col.set(x+z*128,(col.get(x+z*128)||0)+1);hi=Math.max(hi,y)}
+ const seen=new Set(),sizes=[];for(const k of col.keys()){if(seen.has(k))continue;let q=[k],n=0;seen.add(k);while(q.length){const c=q.pop();n++;for(const d of[1,-1,128,-128,127,129,-127,-129])if(col.has(c+d)&&!seen.has(c+d)){seen.add(c+d);q.push(c+d)}}sizes.push(n)}sizes.sort((a,b)=>b-a);
+ let ext=0;for(const k of col.keys())ext=Math.max(ext,Math.hypot((k&127)-64,(k>>7)-64));
+ console.log(name,process.argv[2],'cubes',S.count[t],'covers',col.size,'biggest patch',sizes[0],'other patches',sizes.length-1,'holding',col.size-sizes[0],'farthest',ext.toFixed(0),'top',hi,'above floor',S.count[t]-[...col.keys()].filter(k=>typeAt(at(k&127,1,k>>7))==t).length,'awake',S.awakeBlocks());
+ if(draw)for(let z=38;z<92;z+=2){let l='';for(let x=36;x<92;x++){const n=col.get(x+z*128)||0;l+=n?(n>2?'#':n):'.'}console.log(l)}}
+for(const n of[60,250,450]){S.clear();for(let k=0;k<n;k++){S.stroke({x:64,y:12,z:64,r:3,t:T[process.argv[3]],n:k});S.step()}let s=0;while(S.awakeBlocks()&&s<1500){S.step();s++}console.log('settle ticks',s);look('pour '+n,n==60)}
+S.clear();S.box(40,1,40,84,20,84,T.stone);S.box(42,1,42,82,20,82,0);for(let k=0;k<500;k++){S.stroke({x:50,y:30,z:50,r:4,t:T[process.argv[3]],n:k});S.step()}let s=0;while(S.awakeBlocks()&&s<1500){S.step();s++}
+let lo=99,h2=0;if(process.argv[3]=='water'){for(let z=42;z<82;z++)for(let x=42;x<82;x++){let y=1;while(typeAt(at(x,y,z))==T.water)y++;lo=Math.min(lo,y-1);h2=Math.max(h2,y-1)}console.log('basin level lowest',lo,'highest',h2,'settle',s)}

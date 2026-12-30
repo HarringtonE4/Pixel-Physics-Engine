@@ -1,0 +1,3 @@
+const S=require(process.argv[2]);const{box,step,count}=S;
+for(const[n,b]of[['beam',()=>{box(20,1,60,80,5,64,3);box(18,1,60,20,4,64,13)}],['single cube',()=>{for(let x=10;x<120;x+=6)for(let z=10;z<120;z+=6)box(x,1,z,x+1,2,z+1,12)}]]){S.clear();b();const w=count[3]+count[12];let k=0,half=0;while(k<8000&&count[3]+count[12]){step();k++;if(!half&&count[3]+count[12]<w/2)half=k}console.log(process.argv[2],n,w,'half gone',half,'all gone',k,'left',count[3])}
+S.buildMap();box(72,1,99,73,4,102,13);const w=count[3];let h=0,k=0;for(;k<4000&&count[3]>w*.1;k++){step();if(!h&&count[3]<w/2)h=k}console.log('hut half caught',h,'90% caught',k);

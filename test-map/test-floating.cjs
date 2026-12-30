@@ -1,0 +1,4 @@
+const S=require('./'+(process.argv[2]||'sim.js'));const T=Object.fromEntries(S.NAMES.map((n,i)=>[n,i]));const{step,typeAt,at}=S;
+for(const[mat,r,x,z]of[['wood',3,98,18],['wood',4,98,38],['wood',2,90,18],['ice',3,98,18],['ice',5,98,20],['plant',3,98,18],['wood',7,98,20]]){S.buildMap();S.stroke({x,y:22,z,r,t:T[mat],n:1});
+ let prev=null,moves=0,turns=0,ld=0;const track=[];for(let k=0;k<900;k++){step();let s=0,n=0;for(let y=1;y<30;y++)for(let c=z-9;c<=z+9;c++)for(let a=x-9;a<=x+9;a++)if(typeAt(at(a,y,c))==T[mat]&&a>75&&c>7){s+=y;n++}const m=s/n;if(prev!==null&&k>150&&mat!='plant'&&Math.abs(m-prev)>.01){moves++;const d=Math.sign(m-prev);if(ld&&d!=ld)turns++;ld=d}prev=m}
+ console.log(mat,'r'+r,'after tick 150: moves',moves,'reversals',turns,'mean y',prev.toFixed(1),'chunks',S.chunkList().map(c=>c.id+':'+c.cells.length+(c.afloat?'~':'')).join(' '))}

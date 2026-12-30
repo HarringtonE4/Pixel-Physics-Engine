@@ -1,0 +1,9 @@
+const S=require('./sim.js');const T=Object.fromEntries(S.NAMES.map((n,i)=>[n,i]));const{box,step,at,count,typeAt}=S;
+const real=()=>{const c=new Int32Array(19);for(const v of S.cell)c[v&255]++;for(const p of S.debrisList())c[p.t]++;return c.every((v,i)=>v==count[i])};
+const run=(name,n)=>{let mx=0,sum=0,fl=0,sh=0;const x=[];for(let k=0;k<n;k++){const a=performance.now();step();x.push(performance.now()-a);fl=Math.max(fl,S.debrisList().length);sh=Math.max(sh,S.chunkList().filter(c=>c.id).length)}x.sort((a,b)=>a-b);console.log(name,'| bangs',S.bangs(),'most debris',fl,'most loose pieces',sh,'ms median',x[n>>1].toFixed(1),'p95',x[n*.95|0].toFixed(1),'max',x[n-1].toFixed(0),'counts right',real())};
+const top=(x0,x1,z0,z1,t)=>{for(let y=61;y>0;y--)for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++)if(typeAt(at(x,y,z))==t)return y};
+S.buildMap();run('idle',100);console.log('stone',count[T.stone],'tnt',count[T.TNT]);S.put(at(55,6,63),T.fire);run('tower',600);console.log('tower top 35 ->',top(46,64,54,72,T.stone),'stone',count[T.stone],'wood',count[T.wood],'tnt',count[T.TNT]+count[T['lit TNT']],'awake',S.awakeBlocks(),'chunks',S.chunkList().length);
+S.buildMap();box(71,1,99,74,4,102,T.fire);run('fuse to heap',200);console.log('wood',count[T.wood],'gun',count[T.gunpowder]);
+S.buildMap();S.stroke({x:98,y:18,z:18,r:4,t:T.TNT});run('tnt in pool settles',200);console.log('tnt',count[T.TNT],'water',count[T.water]);S.stroke({x:98,y:20,z:18,r:3,t:T.fire,n:1});S.stroke({x:98,y:17,z:18,r:2,t:T.ember,n:1});run('pool',500);console.log('water',count[T.water],'steam',count[T.steam],'tnt',count[T.TNT]);
+S.clear();S.box(30,1,30,60,20,60,T.stone);S.stroke({x:45,y:28,z:45,r:8,t:T.TNT});run('settle',30);S.stroke({x:45,y:34,z:45,r:4,t:T.fire,n:1});run('huge charge on block',400);console.log('stone 17100 ->',count[T.stone]);
+S.clear();for(let k=0;k<8;k++)box(20+k*11,1,60,23+k*11,4,63,T.TNT);S.put(at(20,4,60),T.fire);run('chain of 8',300);console.log('tnt left',count[T.TNT]);

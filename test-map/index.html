@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Falling cubes test map</title>
+<meta name="claude:search" content="A 3D falling-sand sandbox in a glass box, with a playable wizard who runs, jumps, floats and pours materials from a wand. Pour sand, water, oil, lava, acid, gunpowder, TNT, glass, dirt, mud, wet sand and nine other materials and watch the small cubes fall, flow, burn, melt, explode and react. Unbalanced pieces fall, tumble and break, and joined water levels out. Build castles and houses from 16 blocks such as walls, towers, arches, stairs and roofs, or open a sample castle. Has seven ready-made stations, a slice view, pause and single step. Similar to a 3D Noita or powder toy, drawn as a voxel diorama on a plum background.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--panel:#2b2130e6;--ink:#fbf3ee;--soft:#cdbdca;--line:#ffffff24;--sun:#ffcf4a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#5a4560;color:var(--ink);font:400 15px/1.4 Rubik,system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+canvas.turning{cursor:grabbing}
+button,input,summary{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:transparent;cursor:pointer}
+button:hover{background:#ffffff1c}
+button[aria-pressed=true]{background:var(--sun);color:#2b2130;font-weight:500}
+:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+.panel{background:var(--panel);border-radius:12px}
+#ui{position:fixed;inset:12px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;pointer-events:none}
+#ui .panel{pointer-events:auto}
+#top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#side{width:270px;padding:12px 14px;max-height:calc(100vh - 260px);overflow-y:auto}
+h1{font-size:20px;line-height:1.15;font-weight:600;margin:0 0 6px}
+#read{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums;margin:0}
+#read span{display:block}
+#read b{color:var(--ink);font-weight:500}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+summary::before{content:"";width:8px;height:8px;border:solid var(--sun);border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 12px 0 2px;flex:none}
+details[open] summary::before{transform:rotate(45deg)}
+#tries button{display:block;width:100%;text-align:left;padding:8px 10px;margin:2px 0;line-height:1.35}
+#tries small{display:block;color:var(--soft);font-size:13px}
+#counts{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:0 0 8px;font-size:14px;font-variant-numeric:tabular-nums}
+#counts dt,#counts dd{margin:0}#counts dd{text-align:right}
+#view{display:flex;flex-wrap:wrap;justify-content:flex-end;padding:4px;max-width:740px}
+#bottom{padding:8px 10px;align-self:center;max-width:100%}
+#row{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;justify-content:center}
+#tools,#kitRow{display:flex}
+label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+output{min-width:1.6em;font-variant-numeric:tabular-nums;font-weight:500}
+input[type=range]{width:104px;accent-color:var(--sun);height:28px}
+#mats,#kit{display:flex;overflow-x:auto;gap:2px;padding:4px 2px 2px;scrollbar-width:thin}
+#mats button,#kit button{flex:1 0 auto;min-width:54px;padding:4px 5px 6px;font-size:13px;line-height:1.1;display:grid;justify-items:center;align-content:start;gap:3px}
+#mats svg,#kit canvas{width:30px;height:33px}
+#tags span{position:fixed;left:0;top:0;padding:3px 9px;border-radius:6px;background:var(--panel);font-size:13px;font-weight:500;white-space:nowrap;pointer-events:none}
+#bottom{position:relative}#touch{position:absolute;left:4px;right:4px;bottom:calc(100% + 10px);display:none;justify-content:space-between;align-items:flex-end;pointer-events:none}
+@media(pointer:coarse){#touch{display:flex}}
+#pad,#jump{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;background:var(--panel);border-radius:50%}
+#pad{width:116px;height:116px;display:grid;place-items:center}#pad i{width:48px;height:48px;border-radius:50%;background:var(--sun)}#jump{width:76px;height:76px;padding:0}
+#msg{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;font-size:18px;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:860px){
+ #ui{inset:8px}#side{width:212px;max-height:46vh;padding:8px 12px}h1{font-size:17px}
+ #view{max-width:230px}#view button,#tools button{padding:0 10px;font-size:14px}
+}
+@media(max-width:520px){
+ #top{flex-direction:column;align-items:stretch;gap:6px}
+ #side{width:auto;display:flex;flex-wrap:wrap;gap:0 14px;padding:8px 12px 0}h1,#read{flex:1 0 100%;margin:0}#read span{display:inline-block;margin-right:10px}
+ #side details[open]{flex:1 0 100%}summary{font-size:14px}summary::before{margin-right:8px}
+ #view{max-width:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto}#view>*{flex:none}
+ #row{gap:0 14px}label{font-size:13px}input[type=range]{width:76px}
+}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="3D test map. Drag to pour the chosen material, right-drag to turn."></canvas>
+<div id="tags"></div>
+<div id="msg">Building the map…</div>
+<div id="ui">
+ <div id="top">
+  <section id="side" class="panel">
+   <h1>Falling cubes test map</h1>
+   <p id="read">Starting</p>
+   <details id="tryBox"><summary>Things to try</summary><div id="tries"></div></details>
+   <details id="countBox"><summary>Cube counts</summary><dl id="counts"></dl></details>
+   <details id="helpBox"><summary>Controls</summary>
+    <dl id="counts2" style="margin:0 0 8px;font-size:14px"></dl></details>
+  </section>
+  <nav id="view" class="panel" aria-label="View and time">
+   <button id="wizard" aria-pressed="false" title="Key V">Wizard</button>
+   <button id="pause" aria-pressed="false">Pause</button>
+   <button id="once">Step</button>
+   <button id="slow" aria-pressed="false">Slow</button>
+   <button id="slice" aria-pressed="false">Slice</button>
+   <button id="names" aria-pressed="true">Labels</button>
+   <button id="blocks" aria-pressed="false">Active blocks</button>
+   <button id="reset">Reset</button>
+   <button id="castle" title="A sample castle on an empty map">Castle</button>
+   <button id="empty">Empty</button>
+   <label id="cutBox" hidden>Cut depth <input id="cut" type="range" min="4" max="122" value="64"></label>
+  </nav>
+ </div>
+ <section id="bottom" class="panel">
+  <div id="touch" hidden><div id="pad" aria-label="Move the wizard"><i></i></div><button id="jump">Jump</button></div>
+  <div id="row">
+   <div id="tools">
+    <button id="t-pour" aria-pressed="true">Pour</button>
+    <button id="t-build" aria-pressed="false">Build</button>
+    <button id="t-erase" aria-pressed="false">Erase</button>
+    <button id="t-turn" aria-pressed="false">Turn</button>
+   </div>
+   <label id="sizeBox">Brush <input id="size" type="range" min="1" max="8" value="3"><output id="sizeOut">3</output></label>
+   <div id="kitRow" hidden><button id="rotate" title="Key F">Rotate</button><button id="loose" aria-pressed="true" title="On: blocks stick to what they touch. Off: they only rest on each other.">Glue</button></div>
+   <label>Height <input id="lift" type="range" min="0" max="40" value="10"><output id="liftOut">10</output></label>
+  </div>
+  <div id="mats"></div>
+  <div id="kit" hidden></div>
+ </section>
+</div>
+<script src="kit.js"></script>
+<script src="castle-map.js"></script>
+<script src="wizard.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
