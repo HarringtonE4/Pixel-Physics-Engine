@@ -11,7 +11,13 @@ const PASS = { x: 290, z: 50, half: -20, wide: 25 }, GATE = { x: 702, z: 84, hal
 // The second runs from the boneyard to the beacon's hill, and has fallen in at two places.
 const BORE = [[250, 8, 50], [262, 6, 51], [274, 3, 56], [285, 3, 68], [295, 3, 66], [304, 4, 54], [314, 6, 48], [326, 8, 47]], DEN = [290, 3, 68];
 const BORE2 = [[832, 8, 200], [845, 6, 201], [858, 4, 204], [870, 4, 202], [882, 4, 199], [894, 6, 197], [906, 8, 196]], PLUGS = [[858, 204], [882, 199]];
-const streamX = z => 540 + 9 * Math.sin(z / 28);            // the stream runs north to south
+const streamX = z => 540 + 9 * Math.sin(z / 28);            // the river runs north to south
+// The gorge: the river has cut deep into a long rise of rock that crosses the valley. The far (east) rim stands higher than the near
+// one, too high to jump to. bed: the river's floor. water: the first cube of air over the river. narrows: where it is thinnest (z).
+// bridge: the drawbridge's first row (z) and how many rows wide. gully: the cut that leads down toward the water on each side (z).
+const GORGE = { bed: 2, water: 9, west: 22, east: 34, narrows: 126, bridge: 187, wide: 7, gully: 226, winch: 62 };
+const gorgeHalf = z => { const t = Math.min(1, Math.max(0, (Math.abs(z - GORGE.narrows) - 5) / 13)); return 11 + 10 * t * t * (3 - 2 * t); };       // half its width
+const rimX = (z, side) => streamX(z) + side * gorgeHalf(z);                              // where the wall is: side -1 west, 1 east
 // Where things are. The page reads this; heights are found from the cubes. The road crosses each area from one side to the far side:
 // the ship is in the south-west of the crash site and the first bore in its north-east; the bore comes up in the north-west of the
 // Ironwood and the pod is in its south-east; the camp's gate is in the north-east of its ground; the second bore is in the south-east
@@ -25,7 +31,9 @@ const LEVEL = {
   bore: [254, 50], den: [DEN[0], DEN[2]], out: [328, 47],    // the first worm bore: its mouth, the chamber in the middle, the far end
   pod: [470, 190], cell: [470.5, 0, 179.5],                 // the cargo pod under the landslide (its open side), and the power cell inside it
   nest: [[411, 118], [431, 128], [418, 144]],               // the three mounds
-  ford: [540, 190],                                         // the plank bridge over the stream
+  // The gorge: the west end of the drawbridge, the winch that runs it out, the giants that can be felled across, and the gully to the water.
+  span: [Math.floor(rimX(GORGE.bridge + 3, -1)) - 3, GORGE.bridge + 3], winch: [Math.floor(rimX(GORGE.winch, -1)) - 18.5, 0, GORGE.winch + .5],
+  giants: [Math.floor(rimX(GORGE.narrows, -1)) - 6, GORGE.narrows], gully: [Math.floor(rimX(GORGE.gully, -1)) - 30, GORGE.gully],
   camp: [646, 85], shed: [671, 108], generator: [680.5, 0, 108.5], locker: [688, 0, 62],
   gate: [GATE.x, GATE.z],
   bore2: [836, 200], out2: [908, 196],                      // the second bore: its mouth and its far end
@@ -49,21 +57,22 @@ const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a
 
 // ---- The ground ----
 // top: the first cube of air in each column. bed: the first cube above bedrock. Between them is dirt with turf on top.
-const FLATS = [[666, 86, 36, 48, 8], [967, 90, 20, 44, 10]];      // level ground for the camp and the beacon: x, z, half sizes, height
+const FLATS = [[666, 86, 36, 48, 8], [967, 90, 20, 44, 10], [LEVEL.winch[0], GORGE.winch, 10, 10, GORGE.west - 1]];      // level ground for the camp, the beacon and the winch house: x, z, half sizes, height
 function lay(x, z) {
   let h = 5.5 + 3.5 * hills(x, z, 26, 1) + 1.2 * hills(x, z, 9, 2);
   // Level ground for the ship, round the pond, for the camp and the beacon, and along the stream.
   const pad = 1 - smooth(.8, 1.35, Math.hypot((x - SHIP.x) / 34, (z - SHIP.z + 6) / 52));
   const [px, pz, pr] = POND, shore = 1 - smooth(pr + 1, pr + 10, Math.hypot(x - px, z - pz));
   h += (SHIP.y - h) * Math.max(pad, shore);
+  // The land climbs to the gorge from both sides, higher on the far one.
+  const gd = x - streamX(z), sd = Math.abs(gd), half = gorgeHalf(z);
+  h += ((gd < 0 ? GORGE.west : GORGE.east) - h) * (1 - smooth(half + 5, half + (gd < 0 ? 36 : 42), sd));
   for (const [fx, fz, hx, hz, fh] of FLATS) h += (fh - h) * (1 - smooth(.85, 1.25, Math.max(Math.abs(x - fx) / hx, Math.abs(z - fz) / hz)));
-  const sd = Math.abs(x - streamX(z));
-  h += (7 - h) * (1 - smooth(7, 18, sd));
   // The ridge round the map.
   const e = Math.min(x, z, W - 1 - x, D - 1 - z);
   let rim = Math.max(0, (36 - e) / 36);
   if (z > D - 40) rim *= .45 + .55 * smooth(9, 20, Math.abs(x - SHIP.x));        // the notch the ship cut on its way down
-  // The ridges across the valley: cliffs too high for the jump jets, each with one way through.
+  // The ridges across the valley: cliffs too high to climb, each with one way through.
   for (const R of [PASS, GATE, PASS2]) {
     const across = Math.abs(x - R.x - 7 * Math.sin(z / 21 + R.x)), open = smooth(R.half, R.half + 7, Math.abs(z - R.z));
     rim = Math.max(rim, (1 - smooth(R.wide, R.wide + 8, across)) * open);
@@ -73,8 +82,14 @@ function lay(x, z) {
   const pond = Math.hypot(x - px, z - pz);
   if (pond < pr) { h = SHIP.y - 1 - 4.5 * (1 - (pond / pr) ** 2); soil = 0; }
   else if (pond < pr + 2.5) soil = 1;
-  if (sd < 6.5) { h = Math.min(h, 6 - 4 * (1 - (sd / 6.5) ** 2)); soil = 0; }       // the stream's bed
-  else if (sd < 9) soil = Math.min(soil, 1);
+  if (sd < half) { h = GORGE.bed; soil = 0; }                                       // the river's bed, between sheer walls of rock
+  else if (sd < half + 3) soil = 0;
+  if (Math.abs(z - GORGE.gully) < 5) {
+    // The gully. On the near side a ramp runs from the rim down into the water, the way back out for anyone who falls in.
+    // On the far side it stops at a ledge five cubes over the water: too high to climb to from the river, but not from ice.
+    const u = sd - half, f = gd < 0 ? GORGE.bed + (u + 8) * .5 : GORGE.water + 5 + Math.max(0, u - 5) * .5;
+    if (u >= 0) { h = Math.min(h, f); soil = 0; } else if (gd < 0) h = Math.max(h, f);
+  }
   const top = Math.max(2, Math.min(H - 8, Math.round(h)));
   return [top, Math.max(1, top - soil)];
 }
@@ -94,8 +109,10 @@ function ground() {
   const [px, pz, pr] = POND;
   for (let z = pz - pr; z <= pz + pr; z++) for (let x = px - pr; x <= px + pr; x++)
     for (let y = topAt(x, z); y < SHIP.y - 1; y++) if (Math.hypot(x - px, z - pz) < pr) put(at(x, y, z), WATER);
-  for (let z = 1; z < D - 1; z++) for (let x = Math.floor(streamX(z)) - 8; x <= streamX(z) + 8; x++)
-    if (Math.abs(x - streamX(z)) < 6.5) for (let y = topAt(x, z); y < 6; y++) put(at(x, y, z), WATER);
+  for (let z = 1; z < D - 1; z++) for (let x = Math.floor(streamX(z)) - 32; x <= streamX(z) + 22; x++) {
+    const gd = x - streamX(z), half = gorgeHalf(z);
+    if (Math.abs(gd) < half || (Math.abs(z - GORGE.gully) < 5 && gd < 0 && gd > -half - 9)) for (let y = topAt(x, z); y < GORGE.water; y++) put(at(x, y, z), WATER);
+  }
 }
 // Turns the dirt under something heavy into bedrock, so that it stands on firm ground.
 function firm(x, z) {
@@ -169,6 +186,11 @@ function ship() {
 // The door comes down a row at a time and the ramp grows out in front of it.
 function lowerRamp() { if (rampStage < 0) rampStage = 0; }
 function levelTick() {
+  giantsTick();
+  if (spanStage >= 0 && spanStage < spanCols.length * 5) {                                           // the deck runs out, a row from each end at a time
+    if (spanStage % 5 === 0) for (const [i, t] of spanCols[spanStage / 5]) if (typeAt(i) !== WALL && !SOLID[typeAt(i)]) put(i, t);
+    spanStage++;
+  }
   if (gateStage >= 0 && gateCells.length && tick % 2 === 0) {                                       // the field dies from the top down
     let top = 0;
     for (const i of gateCells) top = Math.max(top, i >> YS);
@@ -191,7 +213,9 @@ function clearOf(x, z, r) {                                  // is this spot fre
   if (Math.hypot((x - SHIP.x) / (30 + r), (z - SHIP.z) / (46 + r)) < 1) return false;
   if (Math.abs(x - SHIP.x) < 15 + r && z > 92 && z < 140) return false;
   if (Math.hypot(x - POND[0], z - POND[1]) < POND[2] + 4 + r) return false;
-  if (Math.abs(x - streamX(z)) < 9 + r) return false;
+  const gd = Math.abs(x - streamX(z));
+  if (gd < gorgeHalf(z) + 6 + r) return false;
+  if (gd < 64 && (Math.abs(z - GORGE.gully) < 7 + r || Math.abs(z - GORGE.bridge - 3) < 7 + r)) return false;       // the gullies, and the road to the bridge
   if (Math.abs(x - GATE.x) < 34 && Math.abs(z - GATE.z) < GATE.half + 3 + r) return false;
   for (const [bx, , bz] of BORE) if (Math.hypot(x - bx, z - bz) < 12 + r) return false;
   for (const [bx, , bz] of BORE2) if (Math.hypot(x - bx, z - bz) < 12 + r) return false;
@@ -356,7 +380,9 @@ function mound(x, z) {
     const far = Math.hypot(a, y * 1.05, b) + 1.2 * (hash3(x + a, y, z + b, 51) - .5), i = at(x + a, y0 + y - 1, z + b);
     if (far > 8 || !soft(i)) continue;
     const vent = Math.hypot(a, b) < 1.6 && y > 3, core = Math.hypot(a, (y - 2) * 1.2, b);
-    put(i, vent ? EMPTY : core < 3.4 ? COMB : core < 4.3 && y > 4 ? EMPTY : far > 7 ? TURF : EARTH);
+    // A dry husk over all of it, round the brood and down the vent, and four wicks of it through the earth: fire anywhere on the outside finds its way in.
+    const wick = (a === 0 || b === 0) && y >= 1 && y <= 3, lining = core < 4.7 || (Math.hypot(a, b) < 3 && y > 3);
+    put(i, vent ? EMPTY : core < 3.4 ? COMB : core < 4.3 && y > 4 ? EMPTY : far > 6.3 || wick || lining ? HUSK : EARTH);
   }
   for (let k = 0; k < 14; k++) { const a = Math.round(9 * Math.cos(k * 2.4)), b = Math.round(9 * Math.sin(k * 2.4)), i = at(x + a, topAt(x + a, z + b), z + b); if (typeAt(i) === EMPTY && k % 3) put(i, GORE); }
   watch(x - 4, y0 - 1, z - 4, x + 4, y0 + 5, z + 4, COMB);
@@ -517,6 +543,103 @@ function ribs(x, z, dx, dz, n, r) {
     }
   }
 }
+// ---- The gorge ----
+// The drawbridge: two pairs of pylons, a stub of deck on each rim, and the rest of the deck, which runs out from both ends
+// when the winch is turned. The far rim is higher, so the deck climbs a cube every few steps.
+let spanCols = [], spanStage = -1;
+function drawbridge() {
+  spanCols = []; spanStage = -1;
+  const z0 = GORGE.bridge, z1 = z0 + GORGE.wide - 1;
+  let xa = 1e9, xb = 0;
+  for (let z = z0; z <= z1; z++) { xa = Math.min(xa, Math.floor(rimX(z, -1)) - 3); xb = Math.max(xb, Math.ceil(rimX(z, 1)) + 3); }
+  const deckY = x => Math.round(GORGE.west - 1 + (GORGE.east - GORGE.west) * Math.min(1, Math.max(0, (x - xa - 3) / (xb - xa - 6))));
+  const column = x => { const list = [], y = deckY(x); for (let z = z0; z <= z1; z++) { list.push([at(x, y, z), (x + z) % 5 === 0 ? METAL : DARK], [at(x, y - 1, z), DARK]); if (z === z0 || z === z1) list.push([at(x, y + 1, z), x % 6 === 0 ? REDP : DARK]); } return list; };
+  const n = xb - xa + 1;
+  for (let k = 0; k < Math.ceil(n / 2); k++) { const cells = column(xa + k); if (xb - k !== xa + k) cells.push(...column(xb - k)); spanCols.push(cells); }
+  for (let k = 0; k < 6; k++) for (const [i, t] of spanCols[k]) if (typeAt(i) === EMPTY) put(i, t);                  // the stubs
+  for (const [x, top] of [[xa - 1, GORGE.west], [xb + 1, GORGE.east]]) for (const z of [z0 - 3, z1 + 2]) {             // the pylons
+    for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) { firm(x + a, z + b); for (let y = Math.max(1, topAt(x + a, z + b) - 2); y < top + 13; y++) hollow(at(x + a, y, z + b), y > top + 10 ? CORE : (y + 2) % 5 === 0 ? REDP : DARK); }
+  }
+  for (let x = xa - 8; x <= xb + 8; x++) for (let z = z0 - 4; z <= z1 + 4; z++) used[x + z * MAPW] = 1;
+}
+function runBridge() { if (spanStage < 0) spanStage = 0; }
+// The winch house: a stone hut open to the south, with the drum of the winch inside and a red lamp on a mast over the roof.
+function winchHouse(x, z) {
+  const y0 = topAt(x, z);
+  for (let a = -7; a <= 7; a++) for (let b = -6; b <= 6; b++) {
+    firm(x + a, z + b);
+    for (let y = -1; y <= 10; y++) {
+      const side = Math.abs(a) === 7, back = b === -6, front = b === 6, roof = y === 10, floor = y === -1, i = at(x + a, y0 + y, z + b);
+      const door = front && Math.abs(a) <= 4 && y >= 0 && y <= 8, slit = side && Math.abs(b) <= 2 && y >= 4 && y <= 6;
+      if ((side || back || front || roof || floor) && !door && !slit) hollow(i, roof ? DARK : floor ? STONE : (a + b + y) % 7 === 0 ? DARK : STONE);
+      else if (typeAt(i) !== EMPTY) { if (typeAt(i) === WALL) { count[WALL]--; count[EMPTY]++; cell[i] = EMPTY; } else put(i, EMPTY); }
+    }
+  }
+  // The drum, on its side between two cheeks, and the lever in front of it.
+  for (let a = -3; a <= 3; a++) for (let y = 0; y <= 5; y++) for (let b = -4; b <= -1; b++) {
+    const cheek = Math.abs(a) === 3, round = Math.hypot(y - 2.5, b + 2.5) < 2.4;
+    if (cheek) put(at(x + a, y0 + y, z + b), DARK); else if (round) put(at(x + a, y0 + y, z + b), (a + y) % 2 ? METAL : REDP);
+  }
+  for (let y = 0; y <= 3; y++) put(at(x, y0 + y, z + 1), y === 3 ? CORE : DARK);
+  for (let y = 11; y < 22; y++) put(at(x - 6, y0 + y, z - 5), y > 19 ? CORE : DARK);
+  LEVEL.winch[1] = y0 + 2;
+  for (let a = -9; a <= 9; a++) for (let b = -8; b <= 12; b++) used[x + a + (z + b) * MAPW] = 1;
+}
+// A giant of the old forest, dead and bare but for a tuft at its top: four cubes thick, taller than the gorge is wide, and leaning
+// out over it. Cut half way through anywhere near the foot and it goes over, always the way it leans, and comes to rest as a
+// log from its own stump up to the far rim. The fall is drawn by the level, not left to chance: the giant swings down about its foot.
+const GIANTS = [];
+const leanOf = (g, y) => Math.floor((y - g.base) / 8);
+function giant(x, z) {
+  const base = topAt(x, z), tall = Math.min(H - 3 - base, 40), g = { x, z, base, tall, cells: [], drawn: [], step: -1 };
+  for (let a = -1; a <= 8; a++) for (let b = -1; b <= 4; b++) firm(x + a, z + b);
+  for (let y = Math.max(1, base - 2); y < base + tall; y++) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+    const i = at(x + a + (y < base ? 0 : leanOf(g, y)), y, z + b);
+    hollow(i, WOOD); if (y >= base + 3) g.cells.push(i);
+  }
+  for (let a = -1; a <= 4; a++) for (let b = -1; b <= 4; b++) if ((a < 0 || a > 3) !== (b < 0 || b > 3)) { const i = at(x + a, base, z + b); if (typeAt(i) === EMPTY) put(i, WOOD); }      // roots
+  const top = leanOf(g, base + tall - 1);
+  for (let a = -1; a <= 4; a++) for (let b = -1; b <= 4; b++) for (let y = base + tall - 5; y < base + tall + 1; y++) {
+    const i = at(x + top + a, y, z + b);
+    if (typeAt(i) === EMPTY && y < H - 2 && hash3(x + a, y, z + b, 71) < .7 && (y < base + tall || (a >= 0 && a < 4 && b >= 0 && b < 4))) { put(i, LEAF); g.cells.push(i); }
+  }
+  // Where it will lie: from the ground just east of its foot to a few cubes on to the far rim.
+  g.px = x + 4.5; g.py = base + 1.5; g.ex = Math.ceil(rimX(z + 2, 1)) + 7; g.ey = GORGE.east + 1.5;
+  g.long = Math.hypot(g.ex - g.px, g.ey - g.py); g.from = Math.atan2(tall, 5); g.to = Math.atan2(g.ey - g.py, g.ex - g.px);
+  GIANTS.push(g);
+}
+const FALL_TICKS = 44;
+function giantsTick() {
+  for (const g of GIANTS) {
+    if (g.step < 0) {
+      if (g.step === -2 || tick % 2) continue;
+      // Is it cut most of the way through at any height a gun or a blast could reach?
+      for (let y = g.base + 3; y < g.base + 16 && g.step < 0; y++) {
+        let n = 0;
+        for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (typeAt(at(g.x + a + leanOf(g, y), y, g.z + b)) === WOOD) n++;
+        if (n <= 8) g.step = 0;                                  // half way through is enough: the lean does the rest
+      }
+      if (g.step < 0) continue;
+      for (const i of g.cells) if (typeAt(i) === WOOD || typeAt(i) === LEAF) put(i, EMPTY);
+      solidsChanged = true;
+    }
+    // One more step of the swing: what was drawn last time is taken away and the trunk is drawn again, a little lower.
+    const k = Math.min(1, ++g.step / FALL_TICKS), turn = g.from + (g.to - g.from) * k * k, cx = Math.cos(turn), cy = Math.sin(turn);
+    for (const i of g.drawn) if (typeAt(i) === WOOD) put(i, EMPTY);
+    g.drawn = [];
+    const seen = new Set();
+    for (let t = 0; t <= g.long; t += .5) for (const s of [-1.2, -.4, .4, 1.2]) {
+      const X = Math.floor(g.px + cx * t - cy * s), Y = Math.floor(g.py + cy * t + cx * s);
+      if (seen.has(X + Y * 4096) || !inside(X, Y, g.z)) continue;
+      seen.add(X + Y * 4096);
+      for (let b = 0; b < 4; b++) { const i = at(X, Y, g.z + b), m = typeAt(i); if (m === EMPTY || m === LEAF || KIND[m] === TIMED || KIND[m] === LIQUID) { put(i, WOOD); g.drawn.push(i); } }
+    }
+    solidsChanged = true;
+    if (g.step >= FALL_TICKS) { g.step = -2; g.drawn = []; events.push({ fell: 1, x: (g.px + g.ex) / 2, y: g.ey, z: g.z + 2 }); }
+    else if (g.step === 1) events.push({ fell: 0, x: g.px, y: g.py + 6, z: g.z + 2 });
+  }
+}
+
 // A plank bridge on posts, east to west across water. It burns, and it can be shot out from under whoever is on it.
 function bridge(x0, x1, z, wide) {
   const y = Math.max(topAt(x0, z), topAt(x1, z));
@@ -601,7 +724,7 @@ function plug(x, z) {
 }
 function buildLevel() {
   clear();
-  used.fill(0); KEEP.length = 0; TARGETS.length = 0; LOADS.length = 0;
+  used.fill(0); KEEP.length = 0; TARGETS.length = 0; LOADS.length = 0; GIANTS.length = 0;
   ground();
   ship();
   ruins(184, 58);
@@ -609,7 +732,12 @@ function buildLevel() {
   // Everything built, before the forest grows round it.
   bore(BORE, 8); den(DEN[0], DEN[1], DEN[2], 14);
   ribs(230, 50, 1, 0, 3, 13);
-  bridge(529, 551, 190, 7);
+  // The gorge: the drawbridge on the road, the winch house upstream with its cable along the rim, and the giants at the narrows.
+  drawbridge();
+  winchHouse(Math.floor(LEVEL.winch[0]), GORGE.winch - 3);
+  cable(Math.floor(LEVEL.winch[0]) + 9, GORGE.winch + 6, Math.floor(LEVEL.winch[0]) + 9, GORGE.bridge - 6); cable(Math.floor(LEVEL.winch[0]) + 9, GORGE.bridge - 6, LEVEL.span[0] - 2, GORGE.bridge - 6);
+  claim(LEVEL.giants[0], GORGE.narrows, 16);
+  for (const b of [-9, -1, 7]) giant(Math.floor(rimX(GORGE.narrows + b + 2, -1)) - 7, GORGE.narrows + b);
   bunker(604, 128);
   // The boneyard: what is left of the worm lies in a line from the gate to where it went under the last ridge.
   bore(BORE2, 8); for (const [x, z] of PLUGS) plug(x, z);

@@ -9,7 +9,7 @@ const TRAITS = { 1: ['Bedrock', 'nothing breaks it'], 2: ['Stone', 'chips slowly
   9: ['Oil', 'burns'], 10: ['Lava', 'burns everything'], 11: ['Acid', 'eats almost anything'], 16: ['Burning oil', 'keep out'], 17: ['TNT', 'one bullet sets it off'], 19: ['Glass', 'shatters'], 20: ['Loose dirt', 'slides'],
   23: ['Metal', 'bullets spark off it'], 24: ['Plastic', 'bullets go through, fire melts it'], 25: ['Hull plate', 'holds against bullets'], 26: ['Reactor', 'keep this whole'], 27: ['Turf', 'blasts dig it out'],
   29: ['Fuel barrel', 'shoot it and stand back'], 30: ['Metal', 'bullets spark off it'], 31: ['Earth', 'blasts dig it out'], 32: ['Leaves', 'burn fast, hide nothing from a beam'],
-  33: ['Energy gate', 'nothing gets through while it has power'], 34: ['Brood', 'the inside of a nest: it burns'] };
+  33: ['Energy gate', 'nothing gets through while it has power'], 34: ['Brood', 'the inside of a nest: it burns'], 35: ['Husk', 'the dry skin of a nest: it catches fire easily'] };
 const font = (px, bold = 600) => { c.font = `${bold} ${Math.round(px * S)}px Rajdhani, "Segoe UI", system-ui, sans-serif`; };
 const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 
@@ -140,7 +140,7 @@ function draw(dt, fps) {
     c.fillStyle = on ? 'rgba(255,176,32,.9)' : DIM; c.fillRect(rx - 236 * S, y - 15 * S, 236 * S, 20 * S);
     label(A.name.toUpperCase(), rx - 8 * S, y, 15, on ? '#041018' : WHITE, 'right', 700);
     label(String(P.alt.ammo), rx - 228 * S, y, 15, on ? '#041018' : AMBER, 'left', 700);
-    label(Keys.short('swap'), rx - 244 * S, y, 13, WHITE, 'right', 700);
+    label(Keys.short(on ? 'gun1' : 'gun2'), rx - 244 * S, y, 13, WHITE, 'right', 700);
   }
   bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
   label(P.venting ? 'VENTING' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting ? RED : TEAL, 'right');
@@ -224,7 +224,11 @@ function draw(dt, fps) {
       c.fillStyle = TEAL; c.fillRect(cx - wide / 2 * a, y + 12 * S, wide * a, 2 * S);
       label(m.big.toUpperCase(), cx, y, 44, WHITE, 'center', 700);
     }
-    if (m.small) label(m.small, cx, y + (m.big ? 36 : 0) * S, 19, m.big ? 'rgba(242,245,247,.9)' : AMBER, 'center');
+    if (m.small) {                                         // a line too long for the screen is broken in two at the space nearest its middle
+      font(19); let lines = [m.small];
+      if (c.measureText(m.small).width > W * .88) { const mid = m.small.length / 2; let cut = -1; for (let k = 0; k < m.small.length; k++) if (m.small[k] === ' ' && (cut < 0 || Math.abs(k - mid) < Math.abs(cut - mid))) cut = k; if (cut > 0) lines = [m.small.slice(0, cut), m.small.slice(cut + 1)]; }
+      lines.forEach((t, k) => label(t, cx, y + ((m.big ? 36 : 0) + k * 22) * S, 19, m.big ? 'rgba(242,245,247,.9)' : AMBER, 'center'));
+    }
     c.globalAlpha = 1;
   }
 }

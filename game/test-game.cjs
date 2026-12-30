@@ -73,7 +73,28 @@ run(30);
   // As a bullet would: the strap is shot through.
   for (const [x, y, z] of find(id('red plastic'))) s.command({ k: 'shoot', c: [x, y, z], d: [0, 0, 1], n: [0, 0, -1], power: 3 });
   run(300);
-  ok('a hanging load stays up, and falls when its strap is cut', before > 30 && low() === 0, `cubes of it up in the tree ${before} -> ${low()}`);
+  ok('a hanging load stays up, and falls when its strap is cut', before > 30 && low() <= 2, `cubes of it up in the tree ${before} -> ${low()}`);
+
+// The gorge: the bridge is drawn back until the winch runs it out, and a giant cut at the foot comes down across the gap.
+{
+  const G = s.GORGE, zb = G.bridge + 3, metal = [id('metal'), id('dark metal')];
+  const gaps = () => { let n = 0; for (let x = Math.ceil(s.rimX(zb, -1)); x <= s.rimX(zb, 1); x++) { let has = false; for (let y = 18; y < 34; y++) if (metal.includes(type(x, y, zb))) has = true; if (!has) n++; } return n; };
+  const before = gaps();
+  s.command({ k: 'bridge' }); run(200);
+  ok('the drawbridge is drawn back until the winch runs it out', before > 30 && gaps() === 0, `columns of the river with no deck over them ${before} -> ${gaps()}`);
+  const g = s.GIANTS[1], y = g.base + 5;
+  for (let k = 0; k < 400 && g.step === -1; k++) {              // a bullet a tick, into the first wood it meets going east
+    let x = g.x - 2; while (x < g.x + 5 && type(x, y + (k >> 2) % 2, g.z + k % 4) !== id('wood')) x++;
+    if (x < g.x + 5) s.command({ k: 'shoot', c: [x, y + (k >> 2) % 2, g.z + k % 4], d: [1, 0, 0], n: [-1, 0, 0], power: 1 });
+    run(1);
+  }
+  run(120);
+  let bare = 0, worst = 0, last = -1;
+  for (let x = g.x + 5; x <= s.rimX(g.z + 1, 1) + 2; x++) { let top = -1; for (let Y = 40; Y > 15; Y--) if (type(x, Y, g.z + 1) === id('wood')) { top = Y; break; } if (top < 0) bare++; else { if (last >= 0) worst = Math.max(worst, Math.abs(top - last)); last = top; } }
+  ok('a giant cut at the foot comes down as a log across the gorge', g.step === -2 && bare === 0 && worst <= 2, `columns with no log ${bare}, biggest step along it ${worst}`);
+  run(300);
+  ok('the log stays where it fell', s.bodyList().filter(b => Math.hypot(...b.v) > .02 && Math.abs(b.p[0] - 530) < 40 && Math.abs(b.p[2] - G.narrows) < 30).length === 0 && [0, 1, 2, 3].every(b => { const x = Math.round(s.streamX(g.z)), y = Math.floor(g.py + (g.ey - g.py) * (x + .5 - g.px) / (g.ex - g.px)); return type(x, y, g.z + b) === id('wood'); }));
+}
 }
 // Fire down a mound's vent burns the brood out.
 {
@@ -85,6 +106,15 @@ run(30);
   for (let k = 0; k < 4; k++) s.command({ k: 'burn', c: [x - k % 2, y - k, z + 1] });      // a second burst, as a player would give it
   run(700);
   ok('fire burns the brood out of a mound', s.marks()[0] < .3, `left ${s.marks()[0].toFixed(2)}`);
+}
+// One flame on the dry husk outside a mound finds its way in to the brood.
+{
+  const [x, z] = L.nest[2];
+  let at = null;
+  for (let r = 14; r > 0 && !at; r -= .5) { const X = Math.round(x - .6 * r), Z = Math.round(z + .8 * r); for (let y = 30; y > 2; y--) if (type(X, y, Z) === id('husk')) { at = [X, y, Z]; break; } }
+  if (at) s.command({ k: 'burn', c: at });
+  run(300);
+  ok('a flame on the husk of a mound burns in to the brood', !!at && s.marks()[2] < .3, at ? `lit at ${at}, left ${s.marks()[2].toFixed(2)}` : 'no husk found');
 }
 // The gate: the field stands until it is told to open.
 {

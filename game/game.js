@@ -11,7 +11,7 @@ const MATS = [['empty', '#000000'], ['wall', '#5a5560'], ['stone', '#9a948f'], [
   ['gunpowder', '#3f3d45'], ['ice', '#b9e4f5', .3], ['plant', '#4da344'], ['water', '#2f86d8', .11], ['oil', '#6b4312', .5],
   ['lava', '#ff6a1a'], ['acid', '#9cf02e', .35], ['ember', '#e8431f'], ['fire', '#ffae2b', .8], ['smoke', '#6d6670', .2],
   ['steam', '#eef3f5', .13], ['burning oil', '#ff8a1c'], ['TNT', '#c8342b'], ['lit TNT', '#ff5a4a'], ['glass', '#d6eef2', .05], ['dirt', '#8a5a34'], ['mud', '#553420'], ['wet sand', '#a57f3c'],
-  ['metal', '#8b939e'], ['plastic', '#3a86c4'], ['hull', '#cfd3d9'], ['core', '#40d8ff'], ['turf', '#6a9a3a'], ['gore', '#8a2358'], ['red plastic', '#d2402f'], ['dark metal', '#3b404b'], ['earth', '#6f4d30'], ['leaf', '#3f8a35'], ['field', '#5ff0ff', .45], ['brood', '#c9d04a'],
+  ['metal', '#8b939e'], ['plastic', '#3a86c4'], ['hull', '#cfd3d9'], ['core', '#40d8ff'], ['turf', '#6a9a3a'], ['gore', '#8a2358'], ['red plastic', '#d2402f'], ['dark metal', '#3b404b'], ['earth', '#6f4d30'], ['leaf', '#3f8a35'], ['field', '#5ff0ff', .45], ['brood', '#c9d04a'], ['husk', '#b39a5e'],
 ].map(([name, h, see = 0]) => ({ name, rgb: hex(h), see }));
 const PAL = new Float32Array(160);
 MATS.forEach((m, i) => PAL.set([...m.rgb, m.see], i * 4));
@@ -23,6 +23,7 @@ const STAGES = [
   { id: 'door', title: 'Open the cargo door', hint: 'The switch is beside the door.' },
   { id: 'pass', title: 'Find a way under the ridge', hint: 'The beacon is far to the east, past this cliff. Something huge once bored under it, in the north-east.' },
   { id: 'cell', title: 'Find the power cell', hint: 'The beacon needs power. A cargo pod lies buried on the far side of the Ironwood, to the south-east.' },
+  { id: 'gorge', title: 'Cross the gorge', hint: 'The bridge is drawn back. Find the winch house upstream, or another way over.' },
   { id: 'gate', title: 'Cut the power to the gate', hint: 'An energy gate bars the way, north-east past the raider camp. Follow the red cable to what feeds it.' },
   { id: 'pass2', title: 'Find where the worm went under', hint: 'One more ridge. Follow the bones of the worm south-east to its last bore.' },
   { id: 'beacon', title: 'Light the beacon', hint: 'It stands in the north-east of this hill. Fit the power cell into the console at its foot.' },
@@ -41,7 +42,10 @@ const POSTS = [
   ['skitter', 404, 110, 'nest', { nest: 0 }], ['skitter', 418, 122, 'nest', { nest: 0 }], ['skitter', 438, 136, 'nest', { nest: 1 }], ['skitter', 426, 120, 'nest', { nest: 1 }], ['skitter', 410, 150, 'nest', { nest: 2 }], ['skitter', 426, 148, 'nest', { nest: 2 }],
   ['lancer', 446, 96, 'deep'], ['lancer', 458, 112, 'deep'],
   ['lancer', 458, 204, 'pod'], ['lancer', 484, 206, 'pod'], ['drone', 470, 210, 'pod'], ['drone', 478, 200, 'pod'],
+  // The gorge: wasps over the drawn bridge, raiders at the winch house, and a slinger on the far rim who covers the crossing.
   ['drone', 530, 178, 'ford'], ['drone', 548, 196, 'ford'], ['drone', 538, 186, 'ford'],
+  ['cryo', 500, 78, 'winch'], ['pyro', 494, 62, 'winch'], ['grenadier', 510, 46, 'winch'], ['slinger', 507, 70, 'winch', { hold: true }],
+  ['slinger', 578, 184, 'far', { hold: true }], ['lancer', 584, 126, 'far'],
   // The open ground and the camp.
   ['slinger', 609, 133, 'field', { hold: true, from: 20 }], ['pyro', 590, 160, 'field'], ['grenadier', 600, 176, 'field'], ['drone', 620, 150, 'field'],
   ['slinger', 646, 66, 'camp', { hold: true }], ['slinger', 646, 107, 'camp', { hold: true }],
@@ -59,14 +63,14 @@ const POSTS = [
 // Enemies that come out of the ground when the player walks into a place: x, z, how near, how many, what.
 const AMBUSHES = [[400, 100, 14, 4, 'skitter'], [575, 160, 16, 3, 'drone'], [770, 140, 16, 5, 'skitter'], [920, 150, 14, 3, 'drone']];
 // Supplies lying about. A melter (acid) lies near each place lancers hold, and an arc caster near water.
-const CACHES = [['melter', 204, 78], ['arc', 198, 112], ['melter', 452, 100], ['arc', 500, 176], ['melter', 748, 112], ['arc', 826, 190], ['melter', 932, 176],
+const CACHES = [['melter', 204, 78], ['arc', 198, 112], ['melter', 452, 100], ['arc', 502, 196], ['melter', 748, 112], ['arc', 826, 190], ['melter', 932, 176],
   ['medkit', 150, 110], ['ammo', 200, 70], ['ammo', 244, 62], ['ammo', 294, 74],
-  ['ammo', 340, 56], ['medkit', 380, 110], ['medkit', 430, 160], ['ammo', 470, 160], ['ammo', 500, 200], ['medkit', 520, 180],
-  ['medkit', 566, 180], ['ammo', 610, 140], ['ammo', 664, 90], ['medkit', 682, 60],
+  ['ammo', 340, 56], ['medkit', 380, 110], ['medkit', 430, 160], ['ammo', 470, 160], ['ammo', 500, 200], ['medkit', 506, 176], ['freezer', LEVEL.gully[0] + 6, LEVEL.gully[1]], ['ammo', 498, 70],
+  ['medkit', 580, 196], ['ammo', 610, 140], ['ammo', 664, 90], ['medkit', 682, 60],
   ['medkit', 724, 90], ['ammo', 770, 110], ['medkit', 806, 180], ['ammo', 826, 196],
   ['medkit', 914, 190], ['ammo', 930, 150], ['medkit', 952, 86], ['ammo', 970, 54], ['ammo', 950, 70], ['medkit', 972, 74]];
 // Where the player comes back to after going down: x, z, name. One at the way into each area, and none between.
-const CHECKS = [[SHIP.x, 122, 'the crash site'], [334, 47, 'the Ironwood'], [556, 190, 'the stream'], [716, 84, 'the gate'], [912, 196, 'the last hill']];
+const CHECKS = [[SHIP.x, 122, 'the crash site'], [334, 47, 'the Ironwood'], [582, 190, 'the far rim'], [716, 84, 'the gate'], [912, 196, 'the last hill']];
 const RAIDERS = new Set(['pyro', 'cryo', 'grenadier', 'slinger']);
 // The guns raiders drop. ammo: shots in one. gap: seconds between shots.
 const ALTS = {
@@ -83,7 +87,7 @@ G.dropOf = { pyro: 'burner', cryo: 'freezer', grenadier: 'bomber', slinger: 'sto
 const TIPS = {
   skitter: ['Skitter', 'Fast and weak, and never alone. The kinetic pulse bursts them. They come from the mounds in the Ironwood: burn one out and it stops.'],
   lancer: ['Lancer', 'Its beam turns slowly. Keep moving, dash, or put something solid between you. Acid eats it alive.'],
-  raider: ['Raiders', 'Shielded, and each carries a different gun. Sometimes they drop it: swap to it with F. Fire goes through their shields.'],
+  raider: ['Raiders', 'Shielded, and each carries a different gun. Sometimes they drop it: the gun keys take it in hand, or put it away. Fire does double damage to them.'],
   spitter: ['Spitter', 'Bullets glance off its hull. Shoot the glowing tank on its back and stay out of the acid.'],
   drone: ['Wasps', 'They circle and sting in threes. Shoot them down, or get under a roof. Electricity drops them, and their sting runs through water.'],
   brute: ['Brute', 'It walks through anything. Sidestep the charge, then shoot it while it gets its breath back.']
@@ -128,7 +132,7 @@ async function connect() {
     info = m.f; fresh = true;
     G.count = m.count; G.tick = m.tick; G.cost = m.cost; G.rate = m.rate; G.flying = m.flying;
     G.marksNow = m.marks;
-    if (m.spots) { LEVEL.cell[1] = m.spots[0]; LEVEL.generator[1] = m.spots[1]; LEVEL.console[1] = m.spots[2]; }
+    if (m.spots) { LEVEL.cell[1] = m.spots[0]; LEVEL.generator[1] = m.spots[1]; LEVEL.console[1] = m.spots[2]; LEVEL.winch[1] = m.spots[3]; }
     for (const b of m.events) onBlast(b);
     crush(m.moving);
     if (!G.ready) { G.ready = true; $('go').disabled = false; $('go').textContent = 'Start'; G.player.y = World.floorAt(G.player.x, G.player.z, 14, 9); }
@@ -166,8 +170,8 @@ function press(code) {
   if (act === 'melee') melee();
   if (act === 'vent') vent();
   if (act === 'dash') dash();
-  if (act === 'swap') swap(-1);
-  if (!act && (code === 'Digit1' || code === 'Digit2')) swap(code === 'Digit1' ? 0 : 1);
+  if (act === 'gun1') swap(0);
+  if (act === 'gun2') swap(1);
 }
 function release(code) {
   keys.delete(code);
@@ -341,6 +345,7 @@ function fire() {
     if (!shielded && who.T.gore === 28 && Math.random() < .35) G.cmds.push({ k: 'gibs', x: end[0], y: end[1], z: end[2], n: 1, t: 28, v: [d[0] * .2, .1, d[2] * .2], wide: .15, size: .5 });
   } else if (hit) {
     G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: G.has.heavy ? 1.6 : 1 });
+    if (hit.m === 35 && G.player.heat > .6) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });       // rounds from a hot gun light the dry husk of a mound
     if (G.atGenerator(hit.c)) { hitGenerator(G.has.heavy ? 15 : 10); G.hitMark = .14; G.hitKind = 1; }
     const c = MATS[hit.m].rgb, out = [hit.n[0] * .8 - d[0] * .3, hit.n[1] * .8 - d[1] * .3 + .3, hit.n[2] * .8 - d[2] * .3], hard = hit.m === 23 || hit.m === 25 || hit.m === 30 || hit.m === 26;
     Fx.burst(end, hard ? 5 : 3, hard ? { c: [1, .85, .4], speed: 26, dir: out, life: .3, size: .14 } : { c, speed: 13, dir: out, life: .45, size: .24, glow: 0 });
@@ -388,7 +393,7 @@ function fireAlt() {
     const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t], mid = [(m[0] + end[0]) / 2 + rand(-1, 1), (m[1] + end[1]) / 2 + rand(-1, 1), (m[2] + end[2]) / 2 + rand(-1, 1)];
     arc(m, mid, [1, .95, .5], .2); arc(mid, end, [1, .95, .5], .2);
     if (who || hit) { if (shock(end, who, false)) { G.hitMark = .14; G.hitKind = 1; } }
-    if (hit && !who && (hit.m === 9 || hit.m === 5 || hit.m === 17 || hit.m === 32)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });      // a spark sets fuel alight
+    if (hit && !who && (hit.m === 9 || hit.m === 5 || hit.m === 17 || hit.m === 32 || hit.m === 35)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });      // a spark sets fuel alight
     G.shake = Math.max(G.shake, .15);
   } else if (A.kind === 'melter') {
     G.shots.push({ kind: 'acid', foe: false, x: m[0], y: m[1] + .5, z: m[2], vx: d[0] * 80, vy: d[1] * 80 + 12, vz: d[2] * 80, g: 70, life: 4, r: .7 });
@@ -518,6 +523,7 @@ function usable() {
   if (!G.opened && near(LEVEL.panel, 13)) return ['door', 'Lower the ramp'];
   if (!G.has.cell && near(LEVEL.cell, 6.5) && Math.abs(P.y - LEVEL.cell[1]) < 9) return ['cell', 'Take the power cell'];
   if (!G.has.heavy && near(LEVEL.locker, 7)) return ['heavy', 'Open the locker'];
+  if (!G.bridged && near(LEVEL.winch, 7) && Math.abs(P.y - LEVEL.winch[1]) < 8) return ['winch', 'Throw the winch'];
   if (!G.lit && near(LEVEL.console, 9)) return G.has.cell ? ['beacon', 'Fit the power cell'] : ['', 'The console is dead. It needs a power cell.'];
   if (G.rescue && G.rescue.landed && !G.rescue.aboard && Math.min(Math.hypot(P.x - G.ship.x, P.z - G.ship.z), Math.hypot(P.x - G.ship.x, P.z - G.ship.z - 16)) < 13) return ['board', 'Board the rescue ship'];
   return null;
@@ -538,6 +544,11 @@ function use() {
   } else if (u[0] === 'heavy') {
     G.has.heavy = true; Sound.pickup();
     say('Heavy rounds', 'The machine gun now hits half again as hard, on flesh and on cubes.', 5);
+  } else if (u[0] === 'winch') {
+    G.bridged = true; G.cmds.push({ k: 'bridge' });
+    Sound.door(); Sound.pickup();
+    say('The bridge is running out', 'Downstream, to the south. The far rim will have heard it.', 5);
+    for (const e of G.enemies) if (e.idle && e.post && (e.post.group === 'far' || e.post.group === 'ford')) e.wakeIn = rand(1, 4);
   } else if (u[0] === 'beacon') {
     G.lit = true; G.cmds.push({ k: 'beacon' });
     Sound.door(); Sound.pickup();
@@ -652,14 +663,14 @@ function playerStep(dt) {
     else if (ALTS[p.kind]) {
       const A = ALTS[p.kind];
       if (P.alt && P.alt.kind === p.kind) P.alt.ammo = Math.min(A.ammo * 2, P.alt.ammo + A.ammo); else P.alt = { kind: p.kind, ammo: A.ammo };
-      say('', A.name + ' picked up. F swaps guns.', 3);
+      say('', A.name + ' picked up. ' + Keys.short('gun2') + ' takes it in hand, ' + Keys.short('gun1') + ' the machine gun.', 3.5);
     }
     else { if (P.nades >= 5 && P.oil >= 4) continue; P.nades = Math.min(5, P.nades + 2); P.oil = Math.min(4, P.oil + 1); say('', 'Grenades', 2); }
     Sound.pickup(); G.pickups.splice(k, 1);
   }
 }
 // The first time each weakness tells, say so.
-G.sawWeak = (type, how) => tipOnce('weak-' + type, 'Weakness', Enemies.TYPES[type].name + 's cannot stand ' + Enemies.WEAK_WORDS[how] + (Enemies.TYPES[type].shield ? ': it goes straight through their shields.' : ': it does far more harm to them than bullets do.'));
+G.sawWeak = (type, how) => tipOnce('weak-' + type, 'Weakness', Enemies.TYPES[type].name + 's cannot stand ' + Enemies.WEAK_WORDS[how] + ': it does double damage to them.');
 G.drop = (kind, x, y, z) => { G.pickups.push({ kind, x, y, z, t: rand(6) }); if (G.pickups.length > 40) G.pickups.shift(); };
 
 // ---- Things in flight: grenades, bombs, bolts of ice, stones, stings, and the supply pod ----
@@ -706,8 +717,16 @@ function land(s, at, d, hit, who) {
   }
   else if (s.kind === 'bomb') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: s.small ? 3.2 : s.foe ? 4.6 : 5.6, who: s.foe ? 2 : 1 });
   else if (s.kind === 'ice') {
-    const onWater = hit && hit.m === 8;                         // on water it freezes a wide sheet: enough of them make a bridge
-    G.cmds.push(onWater ? { k: 'fill', x: at[0] + d[0] * 2, y: at[1] - 1.2, z: at[2] + d[2] * 2, r: 5.2, t: 6, only: 8 } : { k: 'fill', x: at[0], y: at[1], z: at[2], r: 2.7, t: 6 });
+    let onWater = hit && hit.m === 8, c = [at[0] + d[0] * 2, at[1] - 1.2, at[2] + d[2] * 2];      // on water it freezes a wide sheet: enough of them make a bridge
+    if (hit && !onWater) {
+      // On ice, or on a bank, with water close by: the sheet grows out over that water instead of a lump piling up on what is there.
+      const turn = Math.atan2(d[0], d[2]), Y = Math.floor(at[1]);
+      look: for (const r of [2, 4, 6]) for (const a of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, 3.14]) for (const y of [Y, Y - 1, Y - 2]) {
+        const x = at[0] + Math.sin(turn + a) * r, z = at[2] + Math.cos(turn + a) * r;
+        if (World.mat(Math.floor(x), y, Math.floor(z)) === 8 && World.mat(Math.floor(x), y + 1, Math.floor(z)) !== 8) { onWater = true; c = [x + Math.sin(turn + a) * 2, y - .2, z + Math.cos(turn + a) * 2]; break look; }
+      }
+    }
+    G.cmds.push(onWater ? { k: 'fill', x: c[0], y: c[1], z: c[2], r: 5.2, t: 6, only: 8 } : { k: 'fill', x: at[0], y: at[1], z: at[2], r: 2.7, t: 6 });
     if (onWater && !s.foe) tipOnce('ice', 'Ice', 'The freezer turns water into a sheet you can walk on. A few shots in a row make a bridge.');
     Fx.burst(at, 16, { c: [.7, .92, 1], speed: 18, life: .5, size: .25 }); Sound.hit('glass', far);
     if (!s.foe) Enemies.freeze(at, 6.5, 30);
@@ -739,6 +758,12 @@ function land(s, at, d, hit, who) {
 let lastBoom = -1;
 function onBlast(b) {
   if (G.state !== 'play' && G.state !== 'won' && G.state !== 'lost') return;
+  if (b.fell !== undefined) {                                  // a giant going over: a crack as it starts, and the ground shakes as it lands
+    const far = Math.hypot(b.x - G.player.x, b.z - G.player.z);
+    if (b.fell) { Sound.stomp(far * .4); Sound.boom(5, far); G.shake = Math.max(G.shake, clamp(1.2 - far / 90, 0, 1)); Fx.burst([b.x, b.y, b.z], 40, { c: MATS[3].rgb, speed: 26, up: 10, life: .9, size: .4, glow: 0 }); Enemies.noise(b.x, b.z, 120); }
+    else Sound.hit('wood', far * .3);
+    return;
+  }
   const P = G.player, c = [P.x, P.y + 5, P.z], d = [c[0] - b.x, c[1] - b.y, c[2] - b.z], far = Math.hypot(...d) || 1, reach = b.r * 2.3 + 3;
   if (G.time - lastBoom > .05) { lastBoom = G.time; Sound.boom(b.r, far); }
   G.shake = Math.max(G.shake, clamp(b.r / 5 * (1 - far / (b.r * 14)), 0, 1.3));
@@ -775,7 +800,7 @@ function crush(moving) {
 
 // ---- The journey ----
 function newJourney() {
-  G.stage = 0; G.opened = false; G.through = false; G.through2 = false; G.lit = false; G.endIn = 0; G.rescue = null; G.ship = null; G.downs = 0; G.check = null;
+  G.stage = 0; G.opened = false; G.through = false; G.through2 = false; G.over = false; G.bridged = false; G.lit = false; G.endIn = 0; G.rescue = null; G.ship = null; G.downs = 0; G.check = null;
   G.has = { cell: false, heavy: false };
   G.gen = { hp: 260, top: 260, hit: 0 };
   G.nest = LEVEL.nest.map(([x, z]) => ({ x, z, alive: true, left: 1, brood: 10, next: 4 }));
@@ -927,7 +952,8 @@ function director(dt) {
   // The stage: the first thing on the list that is not done yet.
   if (P.x > LEVEL.out[0] - 6) G.through = true;
   if (P.x > LEVEL.out2[0] - 6) G.through2 = true;
-  const done = [G.opened, G.through, G.has.cell, G.gen.hp <= 0, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
+  if (P.x > rimX(P.z, 1) + 3) G.over = true;                       // on the far side of the gorge, however it was crossed
+  const done = [G.opened, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
   let st = 0;
   while (st < STAGES.length - 1 && done[st]) st++;
   if (st !== G.stage) { G.stage = st; say(STAGES[st].title, STAGES[st].hint, 7); Sound.ui(); }
@@ -937,6 +963,7 @@ function director(dt) {
   G.goal = S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' }
     : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10, b1[1]], label: 'The worm bore', find: true } : { p: [LEVEL.out[0], 12, LEVEL.out[1]], label: 'Way out' })
     : S.id === 'cell' ? { p: [LEVEL.pod[0], c[1] + 8, LEVEL.pod[1]], label: 'Cargo pod', find: true }
+    : S.id === 'gorge' ? (G.bridged ? { p: [LEVEL.span[0], GORGE.west + 6, LEVEL.span[1]], label: 'Drawbridge' } : { p: [LEVEL.winch[0], LEVEL.winch[1] + 12, LEVEL.winch[2] + 8], label: 'Winch house', find: true })
     : S.id === 'gate' ? { p: [g[0], g[1] + 10, g[2]], label: 'Generator', find: true }
     : S.id === 'pass2' ? (P.x < b2[0] + 6 ? { p: [b2[0] + 4, 10, b2[1]], label: 'The last bore', find: true } : { p: [LEVEL.out2[0], 12, LEVEL.out2[1]], label: 'Way out' })
     : S.id === 'beacon' ? { p: [k[0], k[1] + 4, k[2]], label: 'Beacon' } : { p: [LEVEL.landing[0], k[1] + 2, LEVEL.landing[1] + (S.id === 'board' ? 16 : 0)], label: S.id === 'board' ? 'Rescue ship' : 'Landing pad' };
@@ -973,7 +1000,7 @@ function director(dt) {
     if (!n.alive) return;
     if (marks && marks[i] !== undefined) n.left = marks[i];
     const far = Math.hypot(n.x - P.x, n.z - P.z);
-    if (far < 60) tipOnce('nest', 'Nest mound', 'The brood inside burns. Get fire down the vent in the top, or dig through the earth to it.');
+    if (far < 60) tipOnce('nest', 'Nest mound', 'Its dry husk burns, and the fire eats its way in to the brood. Light it from as far off as you like: a flame, a spark, a blast, or a gun run hot.');
     if (n.left < .5) {
       n.alive = false;
       const dead = G.nest.filter(m => !m.alive).length;
@@ -995,6 +1022,7 @@ function director(dt) {
   if (P.x > 336) tipOnce('loads', 'Hanging loads', 'Cargo from the crash is caught in some trees. Cut the red strap and it comes down on whatever is under it.');
   if (Math.hypot(P.x - LEVEL.pod[0], P.z - LEVEL.pod[1]) < 34) tipOnce('pod', 'The landslide', 'Bullets dig earth slowly. A grenade, a blast pod or the kinetic pulse (' + Keys.name('melee') + ') shifts it faster.');
   if (P.x > 714 && P.x < 840) tipOnce('bones', 'The boneyard', 'The worm died here. Its ribs lie in a line that ends where it went under the last ridge.');
+  if (G.has.cell && !G.over && P.x > rimX(P.z, -1) - 46) tipOnce('gorge', 'The gorge', 'Too wide and too high to jump. The winch house upstream runs the bridge out. The dead giants at the narrows lean over the gap: cut one through at the foot. Or go down the gully to the south and freeze a way to the far ledge.');
   if (Math.hypot(P.x - LEVEL.bore2[0], P.z - LEVEL.bore2[1]) < 30) tipOnce('fall', 'The cave-in', 'Earth has come down across the bore. The kinetic pulse (' + Keys.name('melee') + ') digs through it, and so does a grenade.');
   if (P.x > 560) tipOnce('camp', 'The raider camp', 'The generator shed has metal walls and a wooden door. Wood can be shot through, or burned.');
   // How busy the music is.

@@ -224,9 +224,9 @@ const BRAINS = {
     e.orbit += dt * .45 * e.side;
     if ((e.runIn -= dt) < 0 && !e.run && !P.dead) { e.run = 5; e.runIn = rand(9, 15); }
     const ground = World.floorAt(e.x, e.z, Math.min(60, Math.floor(e.y) + 2), 2);
-    // It circles high and wide. A player it has lost sight of (under a roof, say) it comes looking for along the ground, by the way the walkers take.
+    // It circles high and wide. A player close by that it has lost sight of (under a roof, say) it comes looking for along the ground, by the way the walkers take.
     e.dark = e.sees ? 0 : e.dark + dt; e.close -= dt;
-    const hunting = e.dark > 4 && !P.dead, wide = e.close > 0 ? 9 : 38;
+    const hunting = e.dark > 4 && far < 48 && !P.dead, wide = e.close > 0 ? 9 : 38;      // from farther off it keeps to the air and flies over to look
     const want = [P.x + Math.cos(e.orbit) * wide, e.close > 0 ? P.y + 5 : clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, 57), P.z + Math.sin(e.orbit) * wide];
     if (hunting) { go(e, dt, P.x, P.z, e.T.speed * .9); e.close = 7; e.run = 0; e.aim = 0; return; }       // it drops and skims the ground, as a walker would go
     if (e.run > 0) {                                    // now and then one flies straight over and lets a bomb go
@@ -245,8 +245,14 @@ const BRAINS = {
     v = v.map(q => q / l * s);
     const k = Math.min(1, dt * 2.5);
     e.vx += (v[0] - e.vx) * k; e.vy += (v[1] - e.vy) * k; e.vz += (v[2] - e.vz) * k;
-    const nx = clamp(e.x + e.vx * dt, 3, 252), ny = e.y + e.vy * dt, nz = clamp(e.z + e.vz * dt, 3, 252);
-    if (!World.touches(e, nx, ny, nz)) { e.x = nx; e.y = ny; e.z = nz; e.jam = Math.max(0, e.jam - dt * .5); }
+    const nx = clamp(e.x + e.vx * dt, 3, MAPW - 4), ny = e.y + e.vy * dt, nz = clamp(e.z + e.vz * dt, 3, MAPD - 4);
+    if (World.touches(e, e.x, e.y, e.z)) {                // inside something (a tree's crown it was posted in, cubes that fell round it): it pushes out the nearest way
+      let out = null;
+      for (let r = 1; r <= 12 && !out; r++) for (const o of [[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) if (!World.touches(e, e.x + o[0] * r, e.y + o[1] * r, e.z + o[2] * r)) { out = o; break; }
+      out ||= [0, 1, 0];
+      e.x = clamp(e.x + out[0] * 18 * dt, 3, MAPW - 4); e.y = clamp(e.y + out[1] * 18 * dt, 3, 58); e.z = clamp(e.z + out[2] * 18 * dt, 3, MAPD - 4);
+    }
+    else if (!World.touches(e, nx, ny, nz)) { e.x = nx; e.y = ny; e.z = nz; e.jam = Math.max(0, e.jam - dt * .5); }
     else if (e.roam <= 0 && e.close <= 0 && !World.touches(e, e.x, e.y + 22 * dt, e.z)) { e.y += 22 * dt; e.vx *= .5; e.vz *= .5; e.jam += dt * .3; }
     else { e.side = -e.side; e.vx = -e.vx; e.vz = -e.vz; e.jam += dt * (e.roam > 0 ? 4 : 1); }
     e.swing = clamp(Math.hypot(e.vx, e.vz) / e.T.speed, 0, 1);
@@ -306,9 +312,9 @@ const BRAINS = {
 };
 
 // ---- Getting hurt ----
-// What each kind cannot stand. That kind of harm goes straight through its shield and does WEAK_BY times the damage.
+// What each kind cannot stand. That kind of harm does WEAK_BY times the damage, and nothing more than that.
 // how: 'pulse' the kinetic pulse, 'fire', 'acid', 'shock' electricity. Anything else (bullets, blasts, ice) has no name.
-const WEAK = { skitter: 'pulse', lancer: 'acid', raider: 'fire', drone: 'shock' }, WEAK_BY = 2.5;
+const WEAK = { skitter: 'pulse', lancer: 'acid', raider: 'fire', drone: 'shock' }, WEAK_BY = 2;
 const WEAK_WORDS = { pulse: 'the kinetic pulse', acid: 'acid', fire: 'fire', shock: 'electricity' }, WEAK_COL = { pulse: [.4, 1, 1], acid: [.6, 1, .2], fire: [1, .6, .15], shock: [1, .95, .4] };
 // Takes health off an enemy. dir: the way the blow was going. at: where it landed, for weak spots. Returns 2 for a weak spot, 3 for a kill, else 1.
 function damage(e, amount, dir, at, how) {
@@ -316,18 +322,18 @@ function damage(e, amount, dir, at, how) {
   if (e.idle) wake(e, true);
   e.shown = 3.5; e.calm = 0; e.flash = 1;
   const sore = !!how && WEAK[e.type] === how;
-  if (e.shield > 0 && (sore || how === 'shock')) {                 // electricity shorts any shield out; a weakness ignores it
+  if (sore) { amount *= WEAK_BY; e.sore = 1.2; G.sawWeak(e.type, how); }     // a weakness doubles the harm, to a shield as to the body
+  if (e.shield > 0 && how === 'shock') {                           // electricity shorts any shield out, and spends half of itself doing it
     e.shield = 0; e.calm = 0;
     Fx.burst(chest(e), 16, { c: BLUE, speed: 22, life: .4, size: .25 }); Sound.hit('glass', toPlayer(e));
-    if (!sore) amount *= .5;
+    amount *= .5;
   }
   if (e.shield > 0) {
-    e.shield -= amount; e.flashC = BLUE;
+    e.shield -= amount; e.flashC = sore ? WEAK_COL[how] : BLUE;
     if (e.shield <= 0) { Fx.burst(chest(e), 16, { c: BLUE, speed: 22, life: .4, size: .25 }); Sound.hit('glass', toPlayer(e)); }
     return 1;
   }
   let k = e.T.armor, weak = false;
-  if (sore) { k *= WEAK_BY; weak = true; e.sore = 1.2; G.sawWeak(e.type, how); }
   if (at) {
     if (e.type === 'spitter' && at[1] > e.y + e.tall * .6) { k = 1.1; weak = true; }
     else if (e.T.head && at[1] > e.y + e.tall * .84) { k *= e.T.head; weak = true; }
