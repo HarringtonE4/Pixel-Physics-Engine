@@ -4,6 +4,11 @@ const Hud = (() => {
 const canvas = document.getElementById('hud'), c = canvas.getContext('2d');
 const TEAL = '#35e0e6', RED = '#ff4a3a', AMBER = '#ffb020', WHITE = '#f2f5f7', BLUE = '#4aa8ff', DIM = 'rgba(8,14,20,.55)';
 let W = 2, H = 2, S = 1, t = 0;
+// What the gun is pointing at, and what that material does. One entry per material of sim.js.
+const TRAITS = { 1: ['Bedrock', 'nothing breaks it'], 2: ['Stone', 'chips slowly, stops bullets'], 3: ['Wood', 'splinters and burns'], 4: ['Sand', 'pours'], 6: ['Ice', 'cracks and melts'], 8: ['Water', 'puts out fire'],
+  9: ['Oil', 'burns'], 10: ['Lava', 'burns everything'], 11: ['Acid', 'eats almost anything'], 16: ['Burning oil', 'keep out'], 17: ['TNT', 'one bullet sets it off'], 19: ['Glass', 'shatters'], 20: ['Loose dirt', 'slides'],
+  23: ['Metal', 'bullets spark off it'], 24: ['Plastic', 'bullets go through, fire melts it'], 25: ['Hull plate', 'holds against bullets'], 26: ['Reactor', 'keep this whole'], 27: ['Turf', 'blasts dig it out'],
+  29: ['Fuel barrel', 'shoot it and stand back'], 30: ['Metal', 'bullets spark off it'], 31: ['Earth', 'blasts dig it out'], 32: ['Leaves', 'burn fast, hide nothing from a beam'] };
 const font = (px, bold = 600) => { c.font = `${bold} ${Math.round(px * S)}px Rajdhani, "Segoe UI", system-ui, sans-serif`; };
 const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 
@@ -53,7 +58,7 @@ function draw(dt, fps) {
     const p = project([e.x, e.y + e.tall + 1.5, e.z]);
     if (p[2] < 1) continue;
     const w = (e.T.big ? 90 : 52) * S, x = p[0] - w / 2, y = p[1] - 8 * S;
-    bar(x, y, w, 5 * S, e.hp / e.top, e.type === 'brute' && e.state === 'tired' ? AMBER : RED);
+    bar(x, y, w, 5 * S, e.hp / e.top, e.T.armor < 1 && !(e.type === 'brute' && e.state === 'tired') ? AMBER : RED);
     if (e.topShield) bar(x, y - 6 * S, w, 4 * S, Math.max(0, e.shield) / e.topShield, BLUE);
     if (e === target) label(e.name, p[0], y - (e.topShield ? 11 : 5) * S, 14, WHITE, 'center');
   }
@@ -93,6 +98,8 @@ function draw(dt, fps) {
       c.beginPath(); c.arc(cx, cy, r, a1 - (a1 - a0) * P.heat, a1); c.stroke();
     }
     if (P.venting) label('VENTING', cx, cy + r + 20 * S, 14, AMBER, 'center');
+    const tr = !target && G.aim && G.aim.far < 90 && TRAITS[G.aim.m];
+    if (tr) { c.globalAlpha = .8; label(tr[0].toUpperCase(), cx + 46 * S, cy + 3 * S, 13, WHITE, 'left', 700); label(tr[1], cx + 46 * S, cy + 18 * S, 13, 'rgba(242,245,247,.75)'); c.globalAlpha = 1; }
     // A hit: a cross. Wider and red for a kill, amber for a weak spot.
     if (G.hitMark > 0) {
       const k = G.hitKind === 3 ? 1.5 : 1, a = 5 * S * k, b = 11 * S * k;
@@ -123,7 +130,14 @@ function draw(dt, fps) {
 
   // Bottom right: the gun's heat, grenades, the pulse.
   const rx = W - 28 * S;
-  label('MG-7 "HAMMER"', rx, by - 40 * S, 13, 'rgba(242,245,247,.75)', 'right');
+  label('MG-7 "HAMMER"', rx, by - 40 * S, 13, P.gun === 0 ? WHITE : 'rgba(242,245,247,.5)', 'right', P.gun === 0 ? 700 : 600);
+  if (P.alt) {
+    const A = G.ALTS[P.alt.kind], on = P.gun === 1, y = by - 62 * S;
+    c.fillStyle = on ? 'rgba(255,176,32,.9)' : DIM; c.fillRect(rx - 236 * S, y - 15 * S, 236 * S, 20 * S);
+    label(A.name.toUpperCase(), rx - 8 * S, y, 15, on ? '#041018' : WHITE, 'right', 700);
+    label(String(P.alt.ammo), rx - 228 * S, y, 15, on ? '#041018' : AMBER, 'left', 700);
+    label('F', rx - 244 * S, y, 13, WHITE, 'right', 700);
+  }
   bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
   label(P.venting ? 'VENTING' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting ? RED : TEAL, 'right');
   for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
@@ -132,6 +146,10 @@ function draw(dt, fps) {
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();
   c.strokeStyle = ready ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(px, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.pulse / 7)); c.stroke();
   label('Q', px, py + 5 * S, 13, ready ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
+  const dx2 = px - 30 * S, dashOk = P.dashWait <= 0;
+  c.strokeStyle = DIM; c.beginPath(); c.arc(dx2, py, 9 * S, 0, 7); c.stroke();
+  c.strokeStyle = dashOk ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(dx2, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.dashWait / 1.3)); c.stroke();
+  label('C', dx2, py + 5 * S, 13, dashOk ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
 
   // Top middle: the compass, with a mark for every enemy.
   const cw2 = Math.min(460 * S, W * .5), top = 26 * S, span = Math.PI * .75;
@@ -163,6 +181,21 @@ function draw(dt, fps) {
   label(Math.round(rest * 100) + '%', rx - 198 * S, 47 * S, 16, hot ? RED : WHITE, 'right', 700);
   if (G.coreHit > 0) label('REACTOR UNDER ATTACK', rx, 66 * S, 14, RED, 'right', 700);
   if (G.debug) label(`${Math.round(fps)} fps  game ${(G.ms || 0).toFixed(1)} ms  frame ${(G.ms2 || 0).toFixed(1)} ms  sim ${(G.cost || 0).toFixed(1)} ms  ${Math.round(G.rate || 0)} ticks/s  flying ${G.flying || 0}  foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.7)');
+
+  // A card on the left the first time a kind of enemy turns up.
+  if (G.tips.length) {
+    const tip = G.tips[0], a = clamp(Math.min(tip.t * 3, (8 - tip.t) * 2), 0, 1), w = Math.min(330 * S, W * .34), x = 28 * S - (1 - a) * 40, y = H * .36;
+    font(15); const words = tip.text.split(' '), lines = []; let line = '';
+    for (const word of words) { if (c.measureText(line + ' ' + word).width > w - 28 * S && line) { lines.push(line); line = word; } else line = line ? line + ' ' + word : word; }
+    lines.push(line);
+    c.globalAlpha = a;
+    c.fillStyle = 'rgba(8,14,20,.72)'; c.fillRect(x, y, w, (44 + lines.length * 19) * S);
+    c.fillStyle = RED; c.fillRect(x, y, 3 * S, (44 + lines.length * 19) * S);
+    label('NEW HOSTILE', x + 14 * S, y + 18 * S, 11, RED, 'left', 700); label(tip.title.toUpperCase(), x + 96 * S, y + 19 * S, 17, WHITE, 'left', 700);
+    lines.forEach((l, k) => label(l, x + 14 * S, y + (42 + k * 19) * S, 15, 'rgba(242,245,247,.88)'));
+    c.globalAlpha = 1;
+  }
+  if (G.phase === 'intro' && !P.dead) label('W A S D move     Mouse look     Shift sprint     Space jump, hold for jets     C dash', cx, H - 26 * S, 15, 'rgba(242,245,247,.8)', 'center');
 
   // The words in the middle.
   if (G.msg) {

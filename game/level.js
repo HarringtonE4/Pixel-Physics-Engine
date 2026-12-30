@@ -245,7 +245,28 @@ const PROPS = {
   tank: (x, z, t) => prop(x, z, 6, 8, 6, (a, y, b) => y === 0 || y === 7 ? PLASTIC : shell(a, y, b, 6, 8, 6) ? GLASS : y < 6 ? t : 0),
   container: (x, z, turned) => { const w = turned ? 9 : 18, d = turned ? 18 : 9; return prop(x, z, w, 9, d, (a, y, b) => { const u = turned ? b : a, v = turned ? a : b; return u === 17 ? 0 : !shell(u, y, v, 18, 9, 9) ? 0 : u % 4 === 0 && y > 0 && y < 8 ? DARK : METAL; }); },
   barrier: (x, z, turned) => { const w = turned ? 3 : 11, d = turned ? 11 : 3; return prop(x, z, w, 5, d, (a, y, b) => { const v = turned ? a : b; return y === 0 || v === 1 ? (y === 4 ? DARK : METAL) : 0; }); },
-  log: (x, z, turned) => prop(x, z, turned ? 3 : 15, 3, turned ? 15 : 3, () => WOOD)
+  log: (x, z, turned) => prop(x, z, turned ? 3 : 15, 3, turned ? 15 : 3, () => WOOD),
+  // A stone wall with a toothed top: the cover that lasts longest.
+  wall: (x, z, turned) => prop(x, z, turned ? 3 : 15, 7, turned ? 15 : 3, (a, y, b) => y < 5 || (turned ? b : a) % 4 < 2 ? STONE : 0),
+  // A wooden watchtower: four legs, a deck to stand on, a rail. Shoot the legs out and it comes down.
+  tower: (x, z) => prop(x, z, 9, 16, 9, (a, y, b) => {
+    const side = a < 2 || a > 6, end = b < 2 || b > 6, rim = a === 0 || a === 8 || b === 0 || b === 8;
+    if (y < 11) return (side && end) || (y === 5 && (side || end)) ? WOOD : 0;
+    if (y < 13) return WOOD;
+    return rim && (y === 15 || (a + b) % 4 === 0) ? WOOD : 0;
+  }),
+  // A sheet of glass tilted at the sun on a metal post.
+  solar: (x, z) => prop(x, z, 12, 10, 8, (a, y, b) => {
+    const h = 5 + Math.floor(b / 2);
+    if (y === h || (b % 2 === 1 && y === h + 1)) return a === 0 || a === 11 || b === 0 || b === 7 ? DARK : GLASS;
+    return a >= 5 && a <= 6 && b >= 3 && b <= 4 && y < h ? METAL : 0;
+  }),
+  // A plastic tent, open at one end. It melts.
+  tent: (x, z) => prop(x, z, 12, 8, 9, (a, y, b) => {
+    const h = 7 - Math.floor(Math.abs(a - 5.5) * 1.2);
+    if (y > h) return 0;
+    return y >= h - 1 || (b === 8 && y < h) ? (a === 0 || a === 11 || (b % 4 === 0 && y >= h - 1) ? DARK : PLASTIC) : 0;
+  })
 };
 const LAYOUT = [
   // Inside the cargo bay.
@@ -256,7 +277,12 @@ const LAYOUT = [
   ['barrel', 150, 116], ['barrel', 84, 132], ['barrel', 128, 96], ['barrel', 60, 112], ['barrel', 186, 104], ['barrel', 132, 62], ['barrel', 100, 70], ['barrel', 168, 152],
   ['drum', 154, 116], ['drum', 92, 126], ['drum', 176, 122],
   ['tank', 140, 112, 11], ['tank', 104, 104, 8], ['tank', 64, 84, 11], ['tank', 176, 74, 11],
-  ['log', 112, 84], ['log', 150, 78, 1], ['log', 80, 100, 1], ['log', 176, 90], ['woodCrate', 120, 100], ['pallet', 140, 92], ['crate', 160, 124], ['crate', 96, 110]
+  ['log', 112, 84], ['log', 150, 78, 1], ['log', 80, 100, 1], ['log', 176, 90], ['woodCrate', 120, 100], ['pallet', 140, 92], ['crate', 160, 124], ['crate', 96, 110],
+  // Stone walls, watchtowers, solar sheets and tents: something of every material in every direction.
+  ['wall', 112, 108], ['wall', 132, 106], ['wall', 84, 116, 1], ['wall', 170, 130, 1], ['wall', 120, 74], ['wall', 196, 96, 1], ['wall', 52, 100, 1],
+  ['tower', 96, 84], ['tower', 160, 84], ['solar', 156, 142], ['solar', 70, 140], ['solar', 118, 58], ['solar', 200, 70],
+  ['tent', 60, 120], ['tent', 182, 56], ['tent', 34, 70],
+  ['barrel', 128, 40], ['barrel', 70, 60], ['barrel', 190, 46], ['barrel', 30, 96], ['barrel', 222, 100], ['barrel', 110, 92], ['drum', 146, 108], ['drum', 76, 96]
 ];
 
 // The engine that tore off: a broken shell lying in the clearing with burning fuel round it.

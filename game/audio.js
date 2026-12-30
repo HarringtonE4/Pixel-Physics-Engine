@@ -76,6 +76,7 @@ return {
   hurt() { noise(.12, { freq: 500, q: .9, gain: .3, slide: .4 }); tone(90, .15, { gain: .3, slide: .6 }); },
   shieldDown() { tone(520, .35, { type: 'sawtooth', gain: .1, slide: .25 }); },
   shieldUp() { tone(300, .3, { gain: .08, slide: 2.4 }); },
+  step(what) { what === 'metal' ? noise(.05, { freq: 900, q: 3, gain: .07 }) : what === 'wood' ? noise(.05, { freq: 500, q: 2, gain: .07 }) : noise(.06, { freq: 260, q: .9, gain: .06 }); },
   ui() { tone(700, .05, { type: 'triangle', gain: .07 }); },
   pickup() { tone(520, .09, { type: 'triangle', gain: .1 }); tone(780, .14, { type: 'triangle', gain: .1, when: .08 }); },
   alarm() { for (let k = 0; k < 4; k++) tone(520, .28, { type: 'square', gain: .05, slide: 1.5, when: k * .4 }); },

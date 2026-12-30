@@ -29,6 +29,9 @@ button.quiet{background:transparent;color:var(--ink);border-color:var(--line)}
 button:hover{filter:brightness(1.12)}
 button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
 button:disabled{opacity:.5;cursor:default}
+.pick{display:inline-flex}
+.pick button{padding:8px 14px;font-size:16px;margin-left:-1px}
+.pick button.on{background:rgba(53,224,230,.18);border-color:var(--teal);color:var(--teal);position:relative}
 label{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--soft)}
 input[type=range]{accent-color:var(--teal);width:130px}
 .tips{margin-top:14px;font-size:16px}
@@ -49,11 +52,13 @@ input[type=range]{accent-color:var(--teal);width:130px}
       <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
       <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
       <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
-      <div><kbd>R</kbd> Vent the gun's heat</div><div><kbd>G</kbd> Grenade</div>
-      <div><kbd>Q</kbd> Kinetic pulse</div><div><kbd>E</kbd> Use</div>
+      <div><kbd>C</kbd> Dash</div><div><kbd>Q</kbd> Kinetic pulse</div>
+      <div><kbd>G</kbd> Grenade</div><div><kbd>R</kbd> Vent the gun's heat</div>
+      <div><kbd>F</kbd> Swap to a picked-up gun</div><div><kbd>E</kbd> Use</div>
       <div><kbd>P</kbd> Pause</div><div><kbd>M</kbd> Sound on or off</div>
     </div>
-    <div class="row"><button id="go" disabled>Loading the forest</button></div>
+    <div class="row"><button id="go" disabled>Loading the forest</button>
+      <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span></div>
   </div>
 </div>
 
@@ -64,13 +69,16 @@ input[type=range]{accent-color:var(--teal);width:130px}
       <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
       <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
       <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
-      <div><kbd>R</kbd> Vent heat</div><div><kbd>G</kbd> Grenade</div>
-      <div><kbd>Q</kbd> Kinetic pulse</div><div><kbd>E</kbd> Use</div>
+      <div><kbd>C</kbd> Dash</div><div><kbd>Q</kbd> Kinetic pulse</div>
+      <div><kbd>G</kbd> Grenade</div><div><kbd>R</kbd> Vent heat</div>
+      <div><kbd>F</kbd> Swap guns</div><div><kbd>E</kbd> Use</div>
     </div>
-    <p class="tips">The gun never runs dry, but it overheats: fire in bursts, or vent early with R. Shields come back after a few seconds out of the fight. Health only comes from supplies. Lancers and raiders have shields too. Shoot the spitter's glowing tank. The brute is weak right after a charge.</p>
+    <p class="tips">The gun never runs dry, but it overheats: fire in bursts, or vent early with R. Shields come back after a few seconds out of the fight. Health only comes from supplies. Lancers and raiders have shields too. Shoot the spitter's glowing tank. The brute is weak right after a charge. If the picture stutters, lower the picture detail: the game also lowers it by itself when frames come slowly.</p>
     <div class="row">
       <label>Sound <input id="vol" type="range" min="0" max="100" value="70"></label>
       <label>Mouse speed <input id="sens" type="range" min="30" max="250" value="100"></label>
+      <label>Picture detail <input id="res" type="range" min="40" max="100" value="100"></label>
+      <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span>
     </div>
     <div class="row"><button id="resume">Resume</button><button id="restart" class="quiet">Start over</button></div>
   </div>

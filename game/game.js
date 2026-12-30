@@ -22,18 +22,37 @@ const WAVES = [
   { name: 'Skitters in the treeline', groups: [[0, 'skitter', 5, 0], [6, 'skitter', 4, 1], [11, 'skitter', 5, 2]] },
   { name: 'Lancers on the ridge', groups: [[0, 'skitter', 6, 0], [3, 'lancer', 2, 1], [12, 'skitter', 5, 4], [16, 'lancer', 1, 2]] },
   { name: 'Raiders', groups: [[0, 'slinger', 2, 0], [2, 'pyro', 2, 3], [10, 'skitter', 6, 2], [14, 'cryo', 1, 1], [16, 'grenadier', 1, 0]] },
-  { name: 'Wasps', groups: [[0, 'drone', 4, 0], [4, 'skitter', 8, 1], [9, 'lancer', 2, 4], [15, 'drone', 3, 3], [18, 'pyro', 1, 2]] },
+  { name: 'Wasps', groups: [[0, 'drone', 3, 0], [4, 'skitter', 7, 1], [10, 'lancer', 2, 4], [17, 'drone', 2, 3], [20, 'pyro', 1, 2]] },
   { name: 'The spitter', groups: [[0, 'spitter', 1, 0], [3, 'skitter', 7, 2], [8, 'slinger', 2, 1], [14, 'grenadier', 2, 4], [20, 'skitter', 6, 3]] },
   { name: 'The brute', groups: [[0, 'brute', 1, 0], [2, 'skitter', 8, 1], [8, 'drone', 4, 2], [14, 'lancer', 2, 3], [18, 'cryo', 2, 4]] },
   { name: 'Everything they have', groups: [[0, 'skitter', 10, 0], [2, 'brute', 1, 1], [5, 'spitter', 1, 2], [10, 'drone', 5, 3], [14, 'lancer', 3, 4], [18, 'pyro', 2, 0], [20, 'slinger', 2, 2], [24, 'grenadier', 2, 1], [30, 'skitter', 10, 4], [36, 'brute', 1, 0], [40, 'spitter', 1, 3]] }
 ];
 const RAIDERS = new Set(['pyro', 'cryo', 'grenadier', 'slinger']);
+const GATES = ['north', 'north-west', 'north-east', 'west', 'east'];
+// The guns raiders drop. ammo: shots in one. gap: seconds between shots.
+const ALTS = {
+  burner: { name: 'Burner', ammo: 110, gap: .07 },
+  freezer: { name: 'Freezer', ammo: 8, gap: .5 },
+  bomber: { name: 'Bomber', ammo: 6, gap: .7 },
+  stoner: { name: 'Slinger', ammo: 36, gap: .2 }
+};
+G.ALTS = ALTS;
+G.dropOf = { pyro: 'burner', cryo: 'freezer', grenadier: 'bomber', slinger: 'stoner' };
+// What the player is told the first time each kind of enemy turns up.
+const TIPS = {
+  skitter: ['Skitter', 'Fast and weak. Some run past you for the reactor: watch the amber marks on the compass.'],
+  lancer: ['Lancer', 'Its beam turns slowly. Keep moving, dash with C, or put something solid between you.'],
+  raider: ['Raiders', 'Shielded, and each carries a different gun. Sometimes they drop it: swap to it with F.'],
+  spitter: ['Spitter', 'Bullets glance off its hull. Shoot the glowing tank on its back and stay out of the acid.'],
+  drone: ['Wasps', 'They circle and sting in threes. Shoot them down, or get under a roof.'],
+  brute: ['Brute', 'It walks through anything. Sidestep the charge, then shoot it while it gets its breath back.']
+};
 const MOST_ALIVE = 34, LOSE_AT = .4;
 
 // ---- Setting up ----
 G.sun = unit([.42, .7, .58]);
 G.state = 'title'; G.phase = 'intro'; G.intro = true; G.wave = 0; G.kills = 0; G.core = 1; G.msg = null; G.dirs = []; G.hitMark = 0; G.beamNear = 1e9;
-G.sens = 1; G.field = World.makeField(); G.home = World.makeField(); G.mats = MATS;
+G.sens = 1; G.hard = 1; G.marks = []; G.tips = []; G.seen = new Set(); G.field = World.makeField(); G.home = World.makeField(); G.mats = MATS;
 const fail = text => { const n = $('note'); n.textContent = text; n.hidden = false; };
 if (!Render.setup(view, PAL)) fail(Render.error);
 for (const [name, m] of Object.entries(Models.MODELS)) Render.addModel(name, m.data);
@@ -42,7 +61,7 @@ function newPlayer() {
   const [x, y, z] = LEVEL.start;
   return { x, y, z, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0, yaw: Math.PI, pitch: 0,
     walk: 0, swing: 0, aim: 0, act: 0, kick: 0, t: 0, hp: 100, shield: 100, calm: 9, heat: 0, cool: 0, quiet: 9, venting: 0, fuel: 1.1,
-    nades: 3, nadeWait: 0, pulse: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0 };
+    nades: 3, nadeWait: 0, pulse: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0, alt: null, gun: 0, face: Math.PI, dash: 0, dashWait: 0, dx: 0, dz: 0 };
 }
 G.player = newPlayer();
 
@@ -93,7 +112,10 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyQ') pulse();
   if (e.code === 'KeyG') grenade();
   if (e.code === 'KeyR') vent();
+  if (e.code === 'KeyC') dash();
+  if (e.code === 'KeyF' || e.code === 'Digit2' || e.code === 'Digit1') swap(e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : -1);
 });
+addEventListener('wheel', () => { if (G.state === 'play') swap(-1); }, { passive: true });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); fireHeld = aimHeld = false; });
 view.addEventListener('mousedown', e => {
@@ -142,8 +164,8 @@ const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStar
 function restart(fromWave) {
   tell({ level: true, paused: false });
   G.enemies.length = G.shots.length = G.pickups.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
-  G.player = newPlayer(); G.core = 1; G.coreHit = 0; G.msg = null; G.shake = 0; queue = [];
-  if (!fromWave) { G.kills = 0; G.time = 0; G.wave = 0; G.phase = 'intro'; G.intro = true; }
+  G.player = newPlayer(); G.core = 1; G.coreHit = 0; G.msg = null; G.shake = 0; queue = []; G.marks.length = 0; G.tips.length = 0;
+  if (!fromWave) { G.kills = 0; G.time = 0; G.wave = 0; G.phase = 'intro'; G.intro = true; G.seen.clear(); }
   else { G.wave = fromWave - 1; G.phase = 'opening'; G.intro = true; G.clock = 5; G.cmds.push({ k: 'door' }); say('Wave ' + fromWave, 'Again, from the top.', 4); }
   G.state = 'play'; show(null); lock(); Sound.start(); Sound.music(true, 0);
 }
@@ -152,8 +174,15 @@ $('resume').onclick = () => pause(false);
 $('retry').onclick = () => restart(G.wave);
 $('again').onclick = () => restart(0);
 $('restart').onclick = () => restart(0);
-$('vol').oninput = e => { Sound.volume = e.target.value / 100; };
-$('sens').oninput = e => { G.sens = e.target.value / 100; };
+// Sound, mouse speed and difficulty are remembered on this device, where the browser allows it.
+const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, sens: G.sens, hard: G.hard, res: G.res || 1 })); } catch { /* not allowed here */ } };
+function setHard(h) { G.hard = h; for (const b of document.querySelectorAll('[data-hard]')) b.classList.toggle('on', +b.dataset.hard === h); }
+try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
+setHard(G.hard);
+for (const b of document.querySelectorAll('[data-hard]')) b.onclick = () => { setHard(+b.dataset.hard); keep(); };
+$('vol').oninput = e => { Sound.volume = e.target.value / 100; keep(); };
+$('res').oninput = e => { G.res = e.target.value / 100; keep(); };
+$('sens').oninput = e => { G.sens = e.target.value / 100; keep(); };
 function say(big, small, secs = 4) { G.msg = { big, small, t: 0, dur: secs }; }
 G.say = say;
 
@@ -186,9 +215,10 @@ function aimAt() {
   const o = [e0[0] + f[0] * lead, e0[1] + f[1] * lead, e0[2] + f[2] * lead], hit = World.ray(o, f, 420);
   let t = hit ? hit.t : 420, who = null;
   for (const e of G.enemies) { const tb = World.hitBox(o, f, e, .25); if (tb >= 0 && tb < t) { t = tb; who = e; } }
-  return { p: [o[0] + f[0] * t, o[1] + f[1] * t, o[2] + f[2] * t], who, far: t + lead };
+  return { p: [o[0] + f[0] * t, o[1] + f[1] * t, o[2] + f[2] * t], who, far: t + lead, m: !who && hit ? hit.m : 0 };
 }
-const muzzle = () => Models.point('hero', G.player, 2, [1.5, 0, 16]);
+const pose = { }, posed = () => Object.assign(pose, G.player, { yaw: G.player.face });
+const muzzle = () => Models.point('hero', posed(), 2, [1.5, 0, 16]);
 
 // ---- The gun ----
 const TRACE = [1, .8, .45];
@@ -213,12 +243,67 @@ function fire() {
     const c = MATS[hit.m].rgb, out = [hit.n[0] * .8 - d[0] * .3, hit.n[1] * .8 - d[1] * .3 + .3, hit.n[2] * .8 - d[2] * .3], hard = hit.m === 23 || hit.m === 25 || hit.m === 30 || hit.m === 26;
     Fx.burst(end, hard ? 5 : 3, hard ? { c: [1, .85, .4], speed: 26, dir: out, life: .3, size: .14 } : { c, speed: 13, dir: out, life: .45, size: .24, glow: 0 });
     if (G.time - (G.lastHitSound || 0) > .09) { G.lastHitSound = G.time; Sound.hit(SOUNDS[hit.m] || 'dirt', t); }
+    // Metal turns a bullet that strikes it at a slant: the ricochet can still hit something.
+    const into = -(d[0] * hit.n[0] + d[1] * hit.n[1] + d[2] * hit.n[2]);
+    if (hard && into < .75 && Math.random() < .7) {
+      const r = unit([d[0] + 2 * into * hit.n[0] + rand(-.08, .08), d[1] + 2 * into * hit.n[1] + rand(-.08, .08), d[2] + 2 * into * hit.n[2] + rand(-.08, .08)]), o = [end[0] + hit.n[0] * .3, end[1] + hit.n[1] * .3, end[2] + hit.n[2] * .3];
+      const h2 = World.ray(o, r, 90);
+      let t2 = h2 ? h2.t : 90, w2 = null;
+      for (const e of G.enemies) { const tb = World.hitBox(o, r, e, .12); if (tb >= 0 && tb < t2) { t2 = tb; w2 = e; } }
+      const e2 = [o[0] + r[0] * t2, o[1] + r[1] * t2, o[2] + r[2] * t2];
+      if (w2) { G.hitKind = Enemies.damage(w2, 6, r, e2); G.hitMark = .14; }
+      else if (h2) G.cmds.push({ k: 'shoot', c: h2.c, d: r, n: h2.n, power: .6 });
+      Fx.tracer(o, e2, [1, .6, .3], .07, .08);
+    }
   }
   Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, TRACE, .1, .06);
   Fx.cube(m, .55 + rand(.3), [1, .9, .6], 2);
   Fx.light(m, 16, [1.6, 1.2, .6], .06);
   Sound.shot();
   P.kick = 1; P.pitch += .004 + rand(.004); P.yaw += rand(-.003, .003); G.shake = Math.max(G.shake, .1);
+}
+// The gun taken from a raider. Each throws a material of the engine, as theirs did.
+function fireAlt() {
+  const P = G.player, A = P.alt, m = muzzle(), a = G.aim;
+  let d = unit([a.p[0] - m[0], a.p[1] - m[1], a.p[2] - m[2]]);
+  if (d[0] * cam.f[0] + d[1] * cam.f[1] + d[2] * cam.f[2] < .5) d = cam.f;
+  A.ammo--; P.kick = .6;
+  if (A.kind === 'burner') {
+    const reach = Math.min(36, Math.hypot(a.p[0] - m[0], a.p[1] - m[1], a.p[2] - m[2]));
+    G.cmds.push({ k: 'spray', from: [m[0] + d[0] * 1.5, m[1] + d[1] * 1.5, m[2] + d[2] * 1.5], to: [m[0] + d[0] * reach, m[1] + d[1] * reach, m[2] + d[2] * reach], t: 16, n: 4, arc: 0, seed: G.tick + A.ammo });
+    Enemies.scorch(m, d, 38, 7);
+    Fx.burst(m, 2, { c: [1, .6, .15], c2: [1, .85, .3], speed: 42, dir: d, wide: .18, life: .45, size: .4, g: 8 });
+    Fx.glow(m, 14, [2, 1, .3]);
+    if (Math.random() < .2) Sound.whoosh(0);
+  } else if (A.kind === 'freezer') {
+    G.shots.push({ kind: 'ice', foe: false, x: m[0], y: m[1], z: m[2], vx: d[0] * 95, vy: d[1] * 95, vz: d[2] * 95, g: 8, life: 3, r: .6 });
+    Sound.zap(0);
+  } else if (A.kind === 'bomber') {
+    G.shots.push({ kind: 'bomb', foe: false, x: m[0], y: m[1] + 1, z: m[2], vx: cam.f[0] * 84, vy: cam.f[1] * 84 + 22, vz: cam.f[2] * 84, g: 115, life: 4, r: .6 });
+    Sound.thump(0);
+  } else {
+    G.shots.push({ kind: 'slug', foe: false, x: m[0], y: m[1], z: m[2], vx: d[0] * 175, vy: d[1] * 175, vz: d[2] * 175, g: 8, life: 2.5, dmg: 34, r: .35 });
+    Sound.thump(0); G.shake = Math.max(G.shake, .2);
+  }
+  if (A.ammo <= 0) { say('', ALTS[A.kind].name + ' is empty', 2); P.alt = null; P.gun = 0; }
+}
+// Which gun is in hand: 0 the machine gun, 1 the one picked up, -1 the other one.
+function swap(to) {
+  const P = G.player;
+  if (!P.alt) { P.gun = 0; return; }
+  const g = to < 0 ? 1 - P.gun : to;
+  if (g !== P.gun) { P.gun = g; Sound.ui(); }
+}
+// A short burst of the jets along the ground. Nothing can hit the player during it.
+function dash() {
+  const P = G.player;
+  if (P.dead || P.dashWait > 0 || P.dash > 0) return;
+  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  let gx = sy * mz - cy * mx, gz = cy * mz + sy * mx;
+  const l = Math.hypot(gx, gz);
+  if (l < .1) { gx = -sy; gz = -cy; } else { gx /= l; gz /= l; }
+  P.dash = .16; P.dashWait = 1.3; P.dx = gx; P.dz = gz; P.vy = Math.max(P.vy, 10);
+  Sound.whoosh(0); Sound.throwIt();
 }
 function vent() {
   const P = G.player;
@@ -257,7 +342,8 @@ function use() {
 // ---- The player ----
 G.hurt = (amount, from, kind) => {
   const P = G.player;
-  if (P.dead || G.god || G.state !== 'play') return;
+  if (P.dead || G.god || G.state !== 'play' || (P.dash > 0 && kind !== 'fire' && kind !== 'acid')) return;
+  amount *= G.hard;
   P.calm = 0;
   const loud = amount > 2 || G.time - P.lastHurt > .3;
   if (loud) P.lastHurt = G.time;
@@ -293,9 +379,17 @@ function playerStep(dt) {
   P.aiming = aimHeld;
   P.sprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && mz > 0 && !P.aiming && !firing;
   const speed = (P.sprint ? 52 : P.aiming ? 21 : 34) * (P.chill > 0 ? .5 : 1), jump = keys.has('Space'), bx = P.x, bz = P.z;
-  World.move(P, dt, gx, gz, speed, jump, P.fuel > 0 ? 1 : 0);
-  const moved = Math.hypot(P.x - bx, P.z - bz);
+  P.dashWait = Math.max(0, P.dashWait - dt);
+  if (P.dash > 0) {
+    P.dash -= dt;
+    World.move(P, dt, P.dx, P.dz, 105, false, 0);
+    if (P.dash <= 0) { P.vx *= .35; P.vz *= .35; }
+    Fx.burst([P.x, P.y + 3, P.z], 3, { c: [.4, .9, 1], c2: [1, 1, 1], speed: 10, dir: [-P.dx * 2, 0, -P.dz * 2], wide: .5, life: .3, size: .3, g: 0 });
+  } else World.move(P, dt, gx, gz, speed, jump, P.fuel > 0 ? 1 : 0);
+  const moved = Math.hypot(P.x - bx, P.z - bz), stride = Math.sin(P.walk);
   P.walk += moved * .55; P.swing = mix(P.swing, clamp(moved / dt / 34, 0, 1.4), Math.min(1, dt * 10));
+  if (P.ground && moved > .05 && stride * Math.sin(P.walk) < 0) Sound.step(SOUNDS[World.mat(Math.floor(P.x), Math.floor(P.y - .5), Math.floor(P.z))] || 'dirt');
+  P.face = turnTo(P.face, P.sprint && l > .1 ? Math.atan2(gx, gz) : P.yaw, dt * 12);
   if (P.jetting) {
     P.fuel -= dt;
     Fx.burst([P.x, P.y + 4, P.z], 2, { c: [.4, .9, 1], c2: [1, .8, .4], speed: 14, dir: [0, -2, 0], wide: .4, life: .3, size: .25 });
@@ -310,6 +404,9 @@ function playerStep(dt) {
     P.venting -= dt; P.heat = Math.max(0, P.ventFrom * P.venting / P.ventFor);
     if (Math.random() < dt * 30) Fx.burst(muzzle(), 1, { c: [.8, .85, .9], speed: 6, up: 6, life: .5, size: .3, glow: 0, g: -10 });
     if (P.venting <= 0) { P.venting = 0; P.heat = 0; }
+  } else if (fireHeld && P.gun === 1 && P.alt) {
+    if (P.cool <= 0) { P.cool = ALTS[P.alt.kind].gap; fireAlt(); }
+    if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5);
   } else if (fireHeld) {
     if (P.cool <= 0) {
       fire(); P.cool = Math.max(P.cool, -dt) + 1 / 11.5; P.heat += .042; P.quiet = 0;
@@ -318,8 +415,9 @@ function playerStep(dt) {
   } else { P.cool = Math.max(P.cool, 0); if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5); }
 
   // Shields come back when nothing has hit them for a while. Health does not.
+  if (P.nades < 3 && (P.nadeBack = (P.nadeBack || 0) + dt) > 25) { P.nades++; P.nadeBack = 0; }
   P.calm += dt; P.pulse = Math.max(0, P.pulse - dt); P.nadeWait = Math.max(0, P.nadeWait - dt); P.chill = Math.max(0, P.chill - dt); P.crush -= dt;
-  if (P.calm > 4 && P.shield < 100) { if (P.shield <= 0) Sound.shieldUp(); P.shield = Math.min(100, Math.max(P.shield, 0) + dt * 30); }
+  if (P.calm > 3.5 && P.shield < 100) { if (P.shield <= 0) Sound.shieldUp(); P.shield = Math.min(100, Math.max(P.shield, 0) + dt * 30); }
   G.hazard = null;
   for (const up of [.5, 3, 6]) { const hz = HAZARD[World.mat(Math.floor(P.x), Math.floor(P.y + up), Math.floor(P.z))]; if (hz) G.hurt(hz[0] * dt, null, hz[1]); }
   P.lit = mix(P.lit, World.ray([P.x, P.y + 6, P.z], G.sun, 70) ? .25 : 1, Math.min(1, dt * 6));
@@ -330,6 +428,11 @@ function playerStep(dt) {
     if (p.y > 1 && !World.feel(Math.floor(p.x), Math.floor(p.y - .2), Math.floor(p.z))) p.y -= 20 * dt;
     if (Math.hypot(p.x - P.x, p.z - P.z) > 4.2 || Math.abs(p.y - P.y - 3) > 8) continue;
     if (p.kind === 'medkit') { if (P.hp >= 100) continue; P.hp = Math.min(100, P.hp + 45); say('', 'Health restored', 2); }
+    else if (ALTS[p.kind]) {
+      const A = ALTS[p.kind];
+      if (P.alt && P.alt.kind === p.kind) P.alt.ammo = Math.min(A.ammo * 2, P.alt.ammo + A.ammo); else P.alt = { kind: p.kind, ammo: A.ammo };
+      say('', A.name + ' picked up. F swaps guns.', 3);
+    }
     else { if (P.nades >= 5) continue; P.nades = Math.min(5, P.nades + 2); say('', 'Grenades', 2); }
     Sound.pickup(); G.pickups.splice(k, 1);
   }
@@ -346,7 +449,7 @@ function shotsStep(dt) {
     const hit = World.ray(o, d, l + .3);
     let t = hit ? hit.t : l + 1, who = null;
     if (s.foe) { const tp = P.dead ? -1 : World.hitBox(o, d, P, s.r); if (tp >= 0 && tp < t && tp <= l) { t = tp; who = P; } }
-    else if (s.kind === 'grenade') for (const e of G.enemies) { const tb = World.hitBox(o, d, e, s.r); if (tb >= 0 && tb < t && tb <= l) { t = tb; who = e; } }
+    else if (s.kind !== 'pod') for (const e of G.enemies) { const tb = World.hitBox(o, d, e, s.r); if (tb >= 0 && tb < t && tb <= l) { t = tb; who = e; } }
     let gone = s.life <= 0;
     if (who || (hit && t <= l + .3)) {
       const at = [o[0] + d[0] * Math.max(0, t - .4), o[1] + d[1] * Math.max(0, t - .4), o[2] + d[2] * Math.max(0, t - .4)];
@@ -369,13 +472,16 @@ function shotsStep(dt) {
 function land(s, at, d, hit, who) {
   const P = G.player, far = Math.hypot(at[0] - P.x, at[1] - P.y - 5, at[2] - P.z);
   if (s.kind === 'grenade') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: 6.5, who: 1 });
-  else if (s.kind === 'bomb') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: 4.6, who: 2 });
+  else if (s.kind === 'bomb') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: s.small ? 3.2 : s.foe ? 4.6 : 5.6, who: s.foe ? 2 : 1 });
   else if (s.kind === 'ice') {
     G.cmds.push({ k: 'fill', x: at[0], y: at[1], z: at[2], r: 2.7, t: 6 });
     Fx.burst(at, 16, { c: [.7, .92, 1], speed: 18, life: .5, size: .25 }); Sound.hit('glass', far);
-    if (far < 6) { G.hurt(s.dmg, s.from, 'ice'); P.chill = 2.6; }
+    if (!s.foe) Enemies.freeze(at, 6.5, 30);
+    else if (far < 6) { G.hurt(s.dmg, s.from, 'ice'); P.chill = 2.6; }
   } else if (s.kind === 'slug') {
-    if (who) G.hurt(s.dmg, s.from, 'slug');
+    if (who && s.foe) G.hurt(s.dmg, s.from, 'slug');
+    else if (who) { Enemies.damage(who, s.dmg, d, at); if (!who.T.big) { who.vx += d[0] * 40; who.vz += d[2] * 40; who.stun = Math.max(who.stun, .35); } G.hitMark = .14; G.hitKind = 1; Sound.hit('stone', far); }
+    else if (hit && !s.foe) { G.cmds.push({ k: 'smash', x: at[0] + d[0], y: at[1] + d[1], z: at[2] + d[2], r: 2.1, d, force: .7, chance: 1, push: 60 }, { k: 'gibs', x: at[0], y: at[1], z: at[2], n: 4, t: 2, v: [-d[0] * .15, .1, -d[2] * .15], wide: .12, size: .5 }); Sound.hit('stone', far); }
     else if (hit) { G.cmds.push({ k: 'smash', x: at[0] + d[0], y: at[1] + d[1], z: at[2] + d[2], r: 1.5, d, force: .5, chance: .8 }, { k: 'gibs', x: at[0], y: at[1], z: at[2], n: 3, t: 2, v: [-d[0] * .15, .1, -d[2] * .15], wide: .12, size: .5 }); Sound.hit('stone', far); }
     Fx.burst(at, 6, { c: MATS[2].rgb, speed: 14, life: .4, size: .25, glow: 0 });
   } else if (s.kind === 'zap') {
@@ -423,7 +529,8 @@ let queue = [];
 function startWave(n) {
   G.wave = n; G.phase = 'wave'; G.intro = false; G.waveT = 0;
   queue = WAVES[n - 1].groups.map(([at, what, count, gate]) => ({ at, what, left: count, gate, next: 0 }));
-  say('Wave ' + n, WAVES[n - 1].name, 4.5);
+  const from = [...new Set(queue.map(g => GATES[g.gate]))];
+  say('Wave ' + n, WAVES[n - 1].name + '. From the ' + (from.length > 1 ? from.slice(0, -1).join(', ') + ' and ' + from[from.length - 1] : from[0]) + '.', 5);
   Sound.wave();
   G.home.start(128, 12, 174);
 }
@@ -445,6 +552,7 @@ function director(dt) {
       const type = RAIDERS.has(g.what) ? 'raider' : g.what;
       Enemies.spawn(type, RAIDERS.has(g.what) ? g.what : null, gx + along[0] * j + inward[0] * deep, gz + along[1] * j + inward[1] * deep);
       g.left--; g.next = G.waveT + (g.what === 'skitter' ? .35 : .9);
+      if (!G.seen.has(type)) { G.seen.add(type); G.tips.push({ title: TIPS[type][0], text: TIPS[type][1], t: 0 }); }
     }
     G.left = left;
     if (!left && !G.enemies.length) {
@@ -457,6 +565,7 @@ function director(dt) {
       }
     }
   } else if (G.phase === 'rest') { if ((G.clock -= dt) < 0) startWave(G.wave + 1); }
+  if (G.coreHit > 0) G.goal = { p: LEVEL.core, label: 'Reactor' };
   if (G.phase !== 'intro' && G.core < LOSE_AT) finish(false, 'core');
   // How busy the music is.
   const heat = G.phase === 'wave' ? clamp(.3 + G.enemies.length / 22, 0, 1) : G.phase === 'opening' ? .3 : 0;
@@ -504,6 +613,14 @@ function frame(now) {
     G.flashHurt = Math.max(0, (G.flashHurt || 0) - dt * 1.4); G.flashShield = Math.max(0, (G.flashShield || 0) - dt * 2.5);
     for (let k = G.dirs.length - 1; k >= 0; k--) { const d = G.dirs[k]; if (d.from && d.from.x !== undefined) { d.x = d.from.x; d.z = d.from.z; } if ((d.t -= dt * .7) <= 0) G.dirs.splice(k, 1); }
     if (G.msg && (G.msg.t += dt) > G.msg.dur) G.msg = null;
+    if (G.tips.length && (G.tips[0].t += dt) > 8) G.tips.shift();
+    // Warnings on the ground: where the acid, the bomb or the brute is about to be.
+    for (let k = G.marks.length - 1; k >= 0; k--) {
+      const m = G.marks[k], blink = .7 + .5 * Math.sin(G.time * 18);
+      if ((m.t -= dt) <= 0) { G.marks.splice(k, 1); continue; }
+      if (m.line) for (let q = 6; q < m.line[4]; q += 3.5) { const x = m.line[0] + m.line[2] * q, z = m.line[1] + m.line[3] * q; Fx.cube([x, World.floorAt(x, z, Math.min(60, m.y + 8), 2) + .3, z], .4, m.c, blink); }
+      else for (let q = 0; q < 14; q++) { const a = q * .449 + G.time * 1.5, x = m.p[0] + Math.cos(a) * m.r, z = m.p[2] + Math.sin(a) * m.r; Fx.cube([x, World.floorAt(x, z, Math.min(60, Math.floor(m.p[1]) + 8), 2) + .3, z], .38, m.c, blink); }
+    }
     // The way to the player, worked out a little each frame.
     G.field.work(700); G.home.work(250);
     const P = G.player;
@@ -527,7 +644,7 @@ function frame(now) {
   for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob]);
   Fx.build();
   Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6));
-  if (inGame && !P.dead) Render.draw('hero', Models.mats('hero', P, scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 1.5) / 3, .25, 1));
+  if (inGame && !P.dead) Render.draw('hero', Models.mats('hero', posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 1.5) / 3, .25, 1));
   for (const e of near) Render.draw(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));
   for (const p of G.pickups) Render.draw(p.kind, Models.mats(p.kind, { x: p.x, y: p.y + .6 + Math.sin(p.t * 3) * .5, z: p.z, yaw: p.t * 1.5 }, scratch), NONE, 1);
   for (const s of G.shots) {
@@ -548,6 +665,6 @@ window.GAME = {
   G, cam, begin, restart, startWave, pause, finish, say,
   spawn: (what, x, z) => Enemies.spawn(RAIDERS.has(what) ? 'raider' : what, RAIDERS.has(what) ? what : null, x, z),
   fire: on => { fireHeld = on; }, aim: on => { aimHeld = on; }, key: (code, on) => { on ? keys.add(code) : keys.delete(code); },
-  use, pulse, grenade, vent, tell, get free() { return free; }, set free(v) { free = v; }
+  use, pulse, grenade, vent, dash, swap, tell, ALTS, get free() { return free; }, set free(v) { free = v; }
 };
 })();

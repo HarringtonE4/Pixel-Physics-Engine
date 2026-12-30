@@ -46,8 +46,8 @@ function person(k, gun) {
   const leg = s => ({ at: [2 * s, 9, 0], fill: set => { set.box(-1, -7, -1, 1, -1, 1, k.suit); set.box(-1, -4, 1, 1, -3, 2, k.plate); set.box(-1, -9, -1, 1, -8, 2, k.dark); set.box(-1, -1, -1, 1, 0, 1, k.plate); } });
   return build(.4, [
     { at: [0, 9, 0], fill: set => {
-      set.box(-3, 1, -2, 3, 8, 2, (x, y) => y > 4 ? k.plate : k.suit); set.box(-3, 0, -2, 3, 0, 2, k.dark); set.box(-2, 3, -4, 2, 7, -3, k.dark);
-      set.box(-1, 5, 3, 1, 6, 3, k.trim, 1); set.box(-1, 4, -5, 1, 5, -5, k.trim, 1); set.box(-4, 7, -2, -4, 8, 2, k.mark); set.box(4, 7, -2, 4, 8, 2, k.plate);
+      set.box(-3, 1, -2, 3, 8, 2, (x, y) => y > 4 ? k.plate : k.suit); set.box(-3, 0, -2, 3, 0, 2, k.dark); set.box(-2, 4, -3, 2, 7, -3, k.dark); set.box(-1, 2, -3, 1, 3, -3, k.suit);
+      set.box(-1, 5, 3, 1, 6, 3, k.trim, 1); set.box(-2, 6, -4, -2, 7, -4, k.trim, 1); set.box(2, 6, -4, 2, 7, -4, k.trim, 1); set.box(-4, 7, -2, -4, 8, 2, k.mark); set.box(4, 7, -2, 4, 8, 2, k.plate);
     } },
     { at: [0, 18, 0], fill: set => { set.box(-2, 0, -2, 2, 4, 2, k.plate); set.box(-2, 1, 3, 2, 3, 3, k.visor, 1); set.box(-1, 5, -2, 1, 5, 1, k.mark); set.box(-1, -1, -1, 1, -1, 1, k.dark); } },
     { at: [-4, 16, 0], fill: set => { set.box(-1, -1, 0, 0, 0, 5, k.suit); set.box(-1, -1, 5, 0, 0, 6, k.dark); gun(set); } },
@@ -130,7 +130,11 @@ const MODELS = {
   ammo: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.olive); set.box(-1, 3, -1, 1, 3, 1, C.orange, 1); set.box(-3, 0, -1, -3, 1, 1, C.orange, 1); set.box(3, 0, -1, 3, 1, 1, C.orange, 1); } }]),
   grenade: build(.3, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 1.6, 1.6, C.olive2); set(0, 2, 0, C.red, 1); } }]),
   bomb: build(.45, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 2.2, 1.6, C.steel); set(0, -3, 0, C.red, 1); set.box(-1, 2, 0, 1, 2, 0, C.steel2); } }]),
-  rock: build(.5, [{ at: [0, 0, 0], fill: set => set.ball(0, 0, 0, 1.7, 1.5, 1.7, C.stone) }])
+  rock: build(.5, [{ at: [0, 0, 0], fill: set => set.ball(0, 0, 0, 1.7, 1.5, 1.7, C.stone) }]),
+  // A raider's gun lying on the ground, one for each kind.
+  ...Object.fromEntries([['burner', C.flame], ['freezer', C.ice], ['bomber', C.khaki], ['stoner', C.stone]].map(([name, c]) => [name, build(.5, [{ at: [0, 3, 0], fill: set => {
+    set.box(-1, -1, -5, 0, 1, 4, C.steel); set.box(-1, -3, -4, 0, -2, -3, C.steel2); set.box(-1, 0, 5, 0, 0, 7, c, 1); set.box(-1, 2, -2, 0, 2, 2, c, 1); set.box(-1, -2, 0, 0, -2, 1, C.dark);
+  } }])]))
 };
 
 // ---- Posing ----
