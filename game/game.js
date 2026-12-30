@@ -66,7 +66,7 @@ function newPlayer() {
 G.player = newPlayer();
 
 // ---- The cubes, in their worker ----
-let worker = null, held = null, fresh = false, info = null;
+let worker = null, held = null, fresh = false, waited = false, info = null;
 const changed = new Set();
 async function connect() {
   try {
@@ -106,6 +106,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'KeyP' || (e.code === 'Escape' && free)) { if (G.state === 'play') pause(true); else if (G.state === 'pause') pause(false); }
+  if (e.code === 'KeyT') G.debug = !G.debug;
   if (e.code === 'KeyM') { Sound.volume = Sound.volume ? 0 : .7; $('vol').value = Sound.volume * 100; }
   if (G.state !== 'play') return;
   if (e.code === 'KeyE') use();
@@ -592,7 +593,7 @@ const sharp = (() => {                         // lowers the picture's resolutio
       if (gaps.length < 30 && !(sum > 1200 && gaps.length >= 4)) return;
       const ms = gaps.sort((a, b) => a - b)[gaps.length >> 1];
       gaps = []; sum = 0; this.fps = 1000 / ms;
-      if (ms > 24) { if (++slow >= 2 && scale > .35) { scale = Math.max(.35, scale * Math.max(.6, Math.sqrt(17 / ms))); slow = 0; hold = clockT + 6000; } }
+      if (ms > 24) { if ((++slow >= 2 || ms > 50) && scale > .3) { scale = Math.max(.3, scale * Math.max(.5, Math.sqrt(17 / ms))); slow = 0; hold = clockT + 6000; } }      // very slow frames: act at once
       else { slow = 0; if (scale < 1 && ms < 18 && clockT > hold) { scale = Math.min(1, scale * 1.12); hold = clockT + 2500; } }
     }
   };
@@ -639,10 +640,12 @@ function frame(now) {
 
   G.ms = mix(G.ms || 0, performance.now() - now0, .05);
   if (playing) sharp.frame(gap); else sharp.rest();
-  const k = Math.min(devicePixelRatio || 1, 1.5) * sharp.scale * (G.res || 1);
+  G.scale = sharp.scale;
+  const k = G.fixed || Math.min(devicePixelRatio || 1, 1.5) * sharp.scale * (G.res || 1);     // G.fixed: a set size, for measuring
   const w = Math.max(2, Math.round(view.clientWidth * k)), h = Math.max(2, Math.round(view.clientHeight * k));
   if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
-  if (fresh) { Render.upload(World.vox, info, changed); changed.clear(); fresh = false; }
+  // New cubes go to the graphics card. After a big load (fire and smoke over a wide area) the next one waits a frame, which halves the traffic.
+  if (fresh) { if (Render.sent > 1e6 && !waited) waited = true; else { Render.upload(World.vox, info, changed); changed.clear(); fresh = waited = false; } }
 
   const P = G.player, eye = cam.eye, seen = b => (b.x - eye[0]) * cam.f[0] + (b.y - eye[1]) * cam.f[1] + (b.z - eye[2]) * cam.f[2] > -12;
   const blobs = [], inGame = G.state !== 'title';

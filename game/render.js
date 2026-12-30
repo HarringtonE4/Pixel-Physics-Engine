@@ -90,6 +90,7 @@ void main(){
   vec3 ro=eye,rd=normalize(cam*vec3(q,focal));
   rd+=vec3(lessThan(abs(rd),vec3(1e-5)))*2e-5;
   vec3 inv=1./rd,s=step(0.,rd),sum=vec3(0);float clear=1.,far=1e9,veil=1e9;
+  vec3 fog=mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);        // worked out once a ray, not once a wisp of smoke
   vec3 lo=vec3(1),hi=vec3(TOP);
   vec3 a=(lo-ro)*inv,b=(hi-ro)*inv,nr=min(a,b),fr=max(a,b);float t=max(max3(nr),skip),tf=min3(fr);
   if(t<tf){
@@ -110,7 +111,7 @@ void main(){
           if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
           base=light(base,p,n,c);
         }
-        sum+=clear*haze(base,rd,t);clear=0.;break;
+        sum+=clear*mix(base,fog,1.-exp(-t*.0028));clear=0.;break;
       }
       float t2=advance(c,ro,rd,inv,s,jump,n);
       if(m!=0){
@@ -125,7 +126,7 @@ void main(){
         }
         if(before!=m&&m==19){float f=pow(1.-abs(dot(rd,n0)),2.);al=max(al,.1+.5*f);}
         if(veil>1e8&&al>.3)veil=t;
-        sum+=clear*al*haze(col,rd,t);clear*=1.-al;
+        sum+=clear*al*mix(col,fog,1.-exp(-t*.0028));clear*=1.-al;
       }
       before=m;t=t2;
       if(clear<.03||t>=tf-1e-4)break;
@@ -230,20 +231,35 @@ function array(data) {
 }
 function addModel(name, data) { const m = { data, count: data.length / 11, vao: null }; if (gl) [m.vao] = array(data); models.set(name, m); }
 
-// The cubes: all of them the first time, afterwards only the 16-cube blocks that changed.
-let whole = true;
+// The cubes: all of them the first time, afterwards only the part that changed. changed: the 16-cube blocks that did.
+// Each upload is one call with a small tightly packed copy. Many calls a frame, or calls that read a box out of the whole array
+// (the "unpack skip" settings), are very slow on some graphics cards: that made the game crawl whenever fire burned.
+let whole = true, pack = new Uint8Array(16 * 16 * 16 * 2), sent = 0; const boxes4 = [null, null, null, null];        // sent: bytes in the last upload, for the speed readout
+function send(vox, x0, z0, y0, wx, wz, wy) {
+  const need = wx * wz * wy * 2;
+  if (pack.length < need) pack = new Uint8Array(need);
+  let to = 0;
+  for (let y = y0; y < y0 + wy; y++) for (let z = z0; z < z0 + wz; z++, to += wx * 2) { const from = (x0 + z * W + y * W * D) * 2; pack.set(vox.subarray(from, from + wx * 2), to); }
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, x0, z0, y0, wx, wz, wy, gl.RG, gl.UNSIGNED_BYTE, pack, 0);
+  sent += need;
+}
 function upload(vox, info, changed) {
   gl.activeTexture(gl.TEXTURE0);
-  if (whole || changed.size > 260) { gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, W, D, H, gl.RG, gl.UNSIGNED_BYTE, vox); whole = false; }
-  else if (changed.size) {
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W); gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, D);
+  let done = whole; sent = 0;
+  if (!done && changed.size) {
+    // One box round the changed blocks of each quarter of the map: at most four calls, and far less to send than one box round everything.
+    for (let q = 0; q < 4; q++) boxes4[q] = null;
+    let cubes = 0;
     for (const k of changed) {
-      const x = (k & 15) * 16, z = (k >> 4 & 15) * 16, y = (k >> 8) * 16;
-      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, z); gl.pixelStorei(gl.UNPACK_SKIP_IMAGES, y);
-      gl.texSubImage3D(gl.TEXTURE_3D, 0, x, z, y, 16, 16, 16, gl.RG, gl.UNSIGNED_BYTE, vox);
+      const x = k & 15, z = k >> 4 & 15, y = k >> 8, q = (x >> 3) + (z >> 3) * 2, b = boxes4[q];
+      if (!b) boxes4[q] = [x, x, z, z, y, y];
+      else { if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (z < b[2]) b[2] = z; if (z > b[3]) b[3] = z; if (y < b[4]) b[4] = y; if (y > b[5]) b[5] = y; }
     }
-    for (const p of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_IMAGE_HEIGHT, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS, gl.UNPACK_SKIP_IMAGES]) gl.pixelStorei(p, 0);
+    for (const b of boxes4) if (b) cubes += (b[1] - b[0] + 1) * (b[3] - b[2] + 1) * (b[5] - b[4] + 1) * 4096;
+    if (cubes > W * D * H * .6) done = true;                                            // nearly everything: send it all, below
+    else for (const b of boxes4) if (b) send(vox, b[0] * 16, b[2] * 16, b[4] * 16, (b[1] - b[0] + 1) * 16, (b[3] - b[2] + 1) * 16, (b[5] - b[4] + 1) * 16);
   }
+  if (done) { gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, W, D, H, gl.RG, gl.UNSIGNED_BYTE, vox); whole = false; sent = W * D * H * 2; }
   gl.activeTexture(gl.TEXTURE1); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, W >> 3, D >> 3, H >> 3, gl.RGBA, gl.UNSIGNED_BYTE, info);
 }
 
@@ -324,5 +340,5 @@ function boxes(data, count) {
 }
 function end() { gl.disable(gl.DEPTH_TEST); }
 
-return { setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

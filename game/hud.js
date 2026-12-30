@@ -3,7 +3,7 @@
 const Hud = (() => {
 const canvas = document.getElementById('hud'), c = canvas.getContext('2d');
 const TEAL = '#35e0e6', RED = '#ff4a3a', AMBER = '#ffb020', WHITE = '#f2f5f7', BLUE = '#4aa8ff', DIM = 'rgba(8,14,20,.55)';
-let W = 2, H = 2, S = 1, t = 0;
+let W = 2, H = 2, S = 1, t = 0, card = "";
 // What the gun is pointing at, and what that material does. One entry per material of sim.js.
 const TRAITS = { 1: ['Bedrock', 'nothing breaks it'], 2: ['Stone', 'chips slowly, stops bullets'], 3: ['Wood', 'splinters and burns'], 4: ['Sand', 'pours'], 6: ['Ice', 'cracks and melts'], 8: ['Water', 'puts out fire'],
   9: ['Oil', 'burns'], 10: ['Lava', 'burns everything'], 11: ['Acid', 'eats almost anything'], 16: ['Burning oil', 'keep out'], 17: ['TNT', 'one bullet sets it off'], 19: ['Glass', 'shatters'], 20: ['Loose dirt', 'slides'],
@@ -183,7 +183,10 @@ function draw(dt, fps) {
   label(Math.round(rest * 100) + '%', rx - 198 * S, 47 * S, 16, hot ? RED : WHITE, 'right', 700);
   if (G.coreHit > 0) label('REACTOR UNDER ATTACK', rx, 66 * S, 14, RED, 'right', 700);
   if (Render.trouble) label(Render.trouble, 28 * S, H - 14 * S, 11, 'rgba(255,255,255,.55)');
-  if (G.debug) label(`${Math.round(fps)} fps  game ${(G.ms || 0).toFixed(1)} ms  frame ${(G.ms2 || 0).toFixed(1)} ms  sim ${(G.cost || 0).toFixed(1)} ms  ${Math.round(G.rate || 0)} ticks/s  flying ${G.flying || 0}  foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.7)');
+  if (G.debug) {
+    label(`${Math.round(fps)} frames/s   picture ${Math.round((G.scale || 1) * (G.res || 1) * 100)}%   game ${(G.ms || 0).toFixed(1)} ms   frame ${(G.ms2 || 0).toFixed(1)} ms   map ${(G.cost || 0).toFixed(1)} ms x ${Math.round(G.rate || 0)}/s   sent ${Math.round(Render.sent / 1024)} KB   fire ${G.count ? G.count[13] : 0}   smoke ${G.count ? G.count[14] : 0}   flying ${G.flying || 0}   foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.8)');
+    label(card ||= Render.card, 28 * S, 92 * S, 11, 'rgba(255,255,255,.6)');
+  }
 
   // A card on the left the first time a kind of enemy turns up.
   if (G.tips.length) {
