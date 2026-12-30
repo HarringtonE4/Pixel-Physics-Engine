@@ -33,12 +33,29 @@ const LEAKS3 = [
 ];
 // The barracks terrace along the north wall of the Lantern Hall: x from, to, the last z of it, and the first cube of air over it.
 const TERRACE3 = { x0: 300, x1: 379, z1: 63, top: 70 };
-// The stairs between the decks, at the west end of the hall against the north wall: they go down eastwards from x0.
-const STAIRS3 = { x0: 150, z0: 44, z1: 59 };
+// The lift in the shaft: a platform against the east wall, between the doors of the two decks. It hangs against a hopper of sand
+// on the far side of the shaft: with the hopper full the platform is up, and as the sand runs out of the hopper it sinks.
+// low, high: the first cube of air over the platform at the bottom and at the top.
+const LIFT3 = { x0: 104, x1: 135, z0: 112, z1: 143, low: BASE3.low, high: BASE3.up };
+// The hopper: the first and last cube of the inside. hatch: the hole in its floor (x from, to, z from, to). chute: the hole in
+// the roof over it that fills it again (x, z of the middle, half its width). full: how much sand counts as full.
+const BIN3 = { x0: 87, x1: 98, z0: 121, z1: 134, y0: 36, y1: 61, hatch: [91, 94, 126, 129], chute: [92.5, 127.5, 3] };
+BIN3.full = Math.round((BIN3.x1 - BIN3.x0 + 1) * (BIN3.z1 - BIN3.z0 + 1) * (BIN3.y1 - BIN3.y0 + 1) * .72);
+// The freight stairs: from a landing by the upper door they climb west along the north wall of the shaft, on into the rock and
+// up through the sand inside a bunker, and come out on the dunes by the ship's bow. One step up for each cube west of x0.
+// door: the bunker's door, in its south side (x from, to, and its z).
+const FREIGHT3 = { x0: 135, z0: 102, z1: 109, steps: BASE3.dune - BASE3.up, door: [61, 68, 111] };
+// The mining laser in the Cistern and the tube it melts through the sand plug: the first and last cube of the bore along x and
+// across z, its floor, and how high it is. The glass round it is two cubes thick. per: ticks of the map for each cube of length.
+const TUBE3 = { x0: 484, x1: 597, z0: 123, z1: 132, y0: BASE3.low, high: 13, per: 34, gun: [452, BASE3.low, 128] };
+// The heart of the snare, at the foot of the silo: the first cube of its plinth (x, y, z of its low corner).
+const HEART3 = [757, BASE3.low, 125];
+// Where the lift is worked from: by its door on each deck (x, y, z).
+const LIFTPOSTS3 = [[143, BASE3.up, 108], [143, BASE3.low, 108], [121, BASE3.up, 110]];      // the last is on the landing at the foot of the freight stairs
 // The stairs up to the gallery in the Engine Deep, beside its north side: they go up eastwards from x0.
 const STAIRS3B = { x0: 600, z0: 60, z1: 71 };
 // Sun shelters on the dunes: a metal roof on four posts, where the raiders' sentries stand out of the sun. x, z of the middle.
-const SHADE3 = [[160, 128], [250, 116], [340, 138], [420, 120], [560, 128], [655, 118]];
+const SHADE3 = [[160, 128], [250, 116], [340, 138], [420, 120], [560, 128], [655, 118], [73, 128]];      // the last one stands at the Meridian's bow
 const SHADE3_HALF = 9, SHADE3_Y = 123;                              // half its width, and the first cube of its roof
 // Lanterns: a post with a lit head. x, z, and the first cube of air where it stands.
 const LANTERNS3 = [];
@@ -54,6 +71,12 @@ const LEVEL3 = {
   skylight: [(SKY3.x0 + SKY3.x1 + 1) / 2, SKY3.top, (SKY3.z0 + SKY3.z1 + 1) / 2],
   siloLever: [SILO3.x1 - 2, BASE3.low, 128],
   tower: [(SILO3.x0 + SILO3.x1 + 1) / 2, 124, (SILO3.z0 + SILO3.z1 + 1) / 2],
+  laser: [444, BASE3.low, 120],                            // the lever that starts the mining laser
+  lens: [464, BASE3.low + 6.5, 128.5],                     // where its beam leaves it
+  control: [990, BASE3.up, 128],                           // the lever in the control room that drops the silo's shield
+  heart: [HEART3[0] + 3, BASE3.low + 9, HEART3[2] + 3],    // the middle of the snare's heart
+  ramp: [64, 108, 128],                                    // by the Meridian's bow: where she is started from
+  coil: [36, BASE3.low, 128],                              // the drive coil, in the salvage vault
   // Names level one's code still looks for. Nothing of theirs is here, so they sit where nothing can reach them.
   cell: [-99, -99, -99], generator: [-99, -99, -99], console: [-99, -99, -99], winch: [-99, -99, -99], locker: [-99, -99, -99], alarm: [-99, -99, -99], nest: [],
   pylons: [[-99, -99, -99], [-99, -99, -99], [-99, -99, -99]]

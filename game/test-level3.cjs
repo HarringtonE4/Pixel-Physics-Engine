@@ -30,3 +30,44 @@ if (process.argv[2] === 'leak') {
   S.command({ k: 'act', what: 'silo' });
   for (let s = 1; s <= 40; s++) { const c = time(60); if (s % 5 === 0) console.log(`silo, ${s} s: ${c} | sand is ${top(mx, mz, B.sand + 30, B.low) - B.low} high in the middle, ${top(s3.x0, s3.z0, B.sand + 30, B.low) - B.low} in the corner (roof ${B.roof - B.low})`); }
 }
+if (process.argv[2] === 'lift') {
+  // The lift: let the sand out of the hopper and a body standing on the platform rides down; fill the hopper and it rides up.
+  const fs = require('fs'), World = new Function('MAPW', 'MAPH', 'MAPD', fs.readFileSync(__dirname + '/world.js', 'utf8') + '\nreturn World;')(S.W, S.H, S.D);
+  const l = L.LIFT3, body = { x: (l.x0 + l.x1) / 2, y: l.high, z: (l.z0 + l.z1) / 2, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0 };
+  const lift = () => S.marks().slice(-10, -5);
+  const run = (secs, label) => {
+    let worst = 0;
+    for (let s = 1; s <= secs; s++) {
+      for (let k = 0; k < 60; k++) { const t = performance.now(); S.step(); worst = Math.max(worst, performance.now() - t); L.markDirty(); S.refresh(); World.vox = S.vox; S.shove([body.x, body.y, body.z]); World.move(body, 1 / 60, 0, 0, 0, false); }
+      if (s % 4 === 0 || s === secs) { const m = lift(); console.log(`${label}, ${s} s: platform at ${m[0]}, hopper ${Math.round(m[1] * 100)}%, hatch ${m[2] ? 'open' : 'shut'}, chute ${m[3] ? 'open' : 'shut'} | rider at height ${body.y.toFixed(1)} | worst step ${worst.toFixed(1)} ms`); }
+    }
+  };
+  S.command({ k: 'act', what: 'lift', up: false }); run(24, 'down');
+  const down = lift()[0] === l.low && Math.abs(body.y - l.low) < 1.5;
+  S.command({ k: 'act', what: 'lift', up: true }); run(40, 'up');
+  const up = lift()[0] === l.high && Math.abs(body.y - l.high) < 1.5 && !lift()[3];
+  S.command({ k: 'act', what: 'lift', up: false }); run(24, 'down again');
+  S.command({ k: 'act', what: 'lift', up: true }); run(40, 'up again');
+  const again = lift()[0] === l.high && Math.abs(body.y - l.high) < 1.5;
+  console.log(down && up && again ? 'ok   the lift carried its rider down, up, down and up again' : `FAIL down ${down} up ${up} again ${again}`);
+}
+if (process.argv[2] === 'tube') {
+  // The mining laser: start it, let it run, and a body must be able to walk from the Cistern through the tube into the Engine Deep.
+  const fs = require('fs'), World = new Function('MAPW', 'MAPH', 'MAPD', fs.readFileSync(__dirname + '/world.js', 'utf8') + '\nreturn World;')(S.W, S.H, S.D);
+  const T = L.TUBE3, tube = () => S.marks().slice(-5, -2);
+  S.command({ k: 'act', what: 'laser', on: true });
+  let n = 0, sum = 0, worst = 0;
+  while (!tube()[2] && n < 60 * 120) { const t = performance.now(); S.step(); const d = performance.now() - t; sum += d; worst = Math.max(worst, d); n++; if (n % 600 === 0) console.log(`${n / 60} s: tube ${Math.round(tube()[1] * 100)}%`); }
+  for (let k = 0; k < 300; k++) S.step();
+  let left = 0;
+  for (let x = T.x0; x <= T.x1; x++) for (let y = T.y0; y < T.y0 + T.high; y++) for (let z = T.z0; z <= T.z1; z++) if (S.typeAt(S.at(x, y, z)) === 4) left++;
+  L.markDirty(); S.refresh(); World.vox = S.vox;
+  const P = { x: T.x0 - 14, y: T.y0, z: 128, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0 };
+  for (let t = 0; t < 60 * 20 && P.x < T.x1 + 10; t++) World.move(P, 1 / 60, 1, 0, 30, false);
+  const falling = S.chunkList().filter(c => c.id && !c.rest).length;
+  console.log(`through in ${(n / 60).toFixed(0)} s; step mean ${(sum / n).toFixed(1)} ms, worst ${worst.toFixed(0)} ms; sand left in the bore ${left}; falling pieces ${falling}, bodies ${S.bodyList().length}; walker reached x ${P.x.toFixed(0)} at height ${P.y.toFixed(1)}`);
+  console.log(tube()[2] && P.x >= T.x1 + 10 && !falling ? 'ok   the laser melted a tube through the plug and a walker went through it' : 'FAIL');
+  // The heart and the field: the field goes when told, and the heart's glass is all there.
+  const m0 = S.marks().slice(-2); S.command({ k: 'act', what: 'shield' }); S.step(); const m1 = S.marks().slice(-2);
+  console.log(m0[0] === 1 && m0[1] === 0 && m1[1] === 1 ? 'ok   the heart is whole and the field over the silo door came down' : `FAIL heart ${m0} ${m1}`);
+}

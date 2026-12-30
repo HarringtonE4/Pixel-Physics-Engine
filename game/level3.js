@@ -80,6 +80,7 @@ function duneTop3(x, z) {
 function desert3() {
   for (let z = 1; z < MAPD - 1; z++) for (let x = 1; x < MAPW - 1; x++) {
     if (x >= SKY3.x0 && x <= SKY3.x1 && z >= SKY3.z0 && z <= SKY3.z1) continue;      // nothing inside the skylight's glass
+    if (z >= FREIGHT3.z0 && z <= FREIGHT3.z1 && x >= FREIGHT3.x0 - FREIGHT3.steps - 12 && x <= R3.shaft.x0 + 30) continue;      // nor inside the bunker over the freight stairs
     const top = duneTop3(x, z);
     for (let y = B3.sand; y < top; y++) { const i = at(x, y, z); if ((cell[i] & 255) === EMPTY) put(i, SAND); }
   }
@@ -145,9 +146,7 @@ function base3() {
   // The barracks terrace along the north wall of the hall.
   rock3(TERRACE3.x0, B3.up, H3.z0, TERRACE3.x1, TERRACE3.top - 1, TERRACE3.z1);
 
-  // Stairs between the decks: an opening in the slab, and steps going down eastwards under it.
-  air3(STAIRS3.x0, B3.low, STAIRS3.z0, STAIRS3.x0 + 47, B3.up - 1, STAIRS3.z1);
-  stairs3(STAIRS3.x0, B3.up, STAIRS3.z0, STAIRS3.z1, 40, -1, B3.low);
+  buildLift3();
 
   // The Engine Deep: a gallery all round it at the height of the upper deck, and stairs up to it along the north side.
   const g = GALLERY3;
@@ -155,6 +154,7 @@ function base3() {
   rock3(D3.x0, B3.mid, D3.z0, D3.x0 + g - 1, B3.up - 1, D3.z1); rock3(D3.x1 - g + 1, B3.mid, D3.z0, D3.x1, B3.up - 1, D3.z1);
   for (let x = D3.x0 + 40; x < D3.x1; x += 80) for (const z of [D3.z0 + g - 4, D3.z1 - g + 1]) rock3(x, B3.low, z, x + 3, B3.mid - 1, z + 3);      // posts under its edge
   stairs3(STAIRS3B.x0, B3.low, STAIRS3B.z0, STAIRS3B.z1, 41, 1, B3.low);
+  rock3(STAIRS3B.x0 + 41, B3.mid, STAIRS3B.z0, STAIRS3B.x0 + 52, B3.up - 1, STAIRS3B.z1);      // a landing at their head, level with the gallery
 
   // The silo: a square tower from the floor to the roof, with a door at its foot. Its roof is a metal hatch with the dunes on it.
   const s = SILO3, w = s.wall, top = B3.sand - 1;
@@ -187,6 +187,21 @@ function base3() {
 
   for (const l of LEAKS3) leak3(l);
   for (const l of LANTERNS3) lantern3(...l);
+
+  // The mining laser: a block of machinery on the Cistern's floor with its barrel toward the plug, and the lever that starts it.
+  const [gx, gy, gz] = TUBE3.gun;
+  fill3(gx - 4, gy, gz - 4, gx + 3, gy + 3, gz + 3, (x, y, z) => (x + z) % 4 === 0 ? DARK : METAL);
+  fill3(gx - 2, gy + 4, gz - 2, gx + 1, gy + 8, gz + 1, () => DARK);
+  fill3(gx + 2, gy + 5, gz - 1, gx + 9, gy + 7, gz, (x, y, z) => x % 3 === 0 ? METAL : DARK);
+  fill3(gx + 10, gy + 5, gz - 1, gx + 11, gy + 7, gz, () => GLASS);
+  lever3(...LEVEL3.laser);
+  // The heart of the snare stands in the silo: a column of lit core in a glass case, on a plinth.
+  const [hx, hy, hz] = HEART3;
+  fill3(hx, hy, hz, hx + 5, hy + 3, hz + 5, (x, y, z) => y === hy + 3 ? DARK : METAL);
+  fill3(hx, hy + 4, hz, hx + 5, hy + 13, hz + 5, (x, y, z) => x > hx && x < hx + 5 && z > hz && z < hz + 5 && y < hy + 12 ? CORE : y === hy + 13 ? DARK : GLASS);
+  lever3(...LEVEL3.control);
+  // A field shuts the silo's door until the control room lets it go.
+  for (let y = B3.low; y <= s.door[2]; y++) for (let z = s.door[0]; z <= s.door[1]; z++) for (let x = s.x0 - 3; x <= s.x0 - 2; x++) { const i = at(x, y, z); put(i, FIELD); shield3.push(i); }
 }
 
 // ---- On the sand ----
@@ -217,6 +232,115 @@ function surface3() {
   }
 }
 
+// ---- The lift ----
+// The platform is bedrock, so it hangs where it is put. It is moved a cube at a time toward the height the sand in the hopper
+// calls for. Whatever lies on it going up is pushed up with it; whatever it comes down on is gone.
+const lift3 = { at: LIFT3.high, binOpen: false, chuteOpen: false, sand: 0 };
+const wallLive3 = i => { const t = cell[i] & 255; if (t === WALL) return; if (t !== EMPTY) put(i, EMPTY); cell[i] = WALL; count[WALL]++; count[EMPTY]--; piece[i] = 0; wake(i); };
+const emptyLive3 = i => { const t = cell[i] & 255; if (t === WALL) { cell[i] = EMPTY; count[WALL]--; count[EMPTY]++; piece[i] = 0; wake(i); } else if (t !== EMPTY) put(i, EMPTY); };
+function liftStep3(dir) {
+  const l = LIFT3, top = lift3.at;                             // top: the first cube of air over the platform now
+  for (let z = l.z0; z <= l.z1; z++) for (let x = l.x0; x <= l.x1; x++) {
+    if (dir > 0) {
+      const i = at(x, top, z);
+      if ((cell[i] & 255) !== EMPTY && (cell[i] & 255) !== WALL) {     // something lies on it: move the whole column up one
+        let y = top; while (y < B3.roof - 1 && (cell[at(x, y, z)] & 255) !== EMPTY && (cell[at(x, y, z)] & 255) !== WALL) y++;
+        if ((cell[at(x, y, z)] & 255) === EMPTY) for (; y > top; y--) swap(at(x, y, z), at(x, y - 1, z));
+      }
+      wallLive3(i);
+      if (top - 2 >= l.low) emptyLive3(at(x, top - 2, z));
+    } else {
+      emptyLive3(at(x, top - 1, z));
+      if (top - 3 >= l.low) wallLive3(at(x, top - 3, z));
+    }
+  }
+  lift3.at += dir;
+  solidsChanged = true;
+}
+function binSand3() {
+  const b = BIN3;
+  let n = 0;
+  for (let y = b.y0; y <= b.y1; y++) for (let z = b.z0; z <= b.z1; z++) for (let i = at(b.x0, y, z), e = at(b.x1, y, z); i <= e; i++) if ((cell[i] & 255) === SAND) n++;
+  return n;
+}
+function setHatch3(open) {
+  const [x0, x1, z0, z1] = BIN3.hatch;
+  for (let y = BIN3.y0 - 2; y < BIN3.y0; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) (open ? emptyLive3 : wallLive3)(at(x, y, z));
+  lift3.binOpen = open;
+}
+function setChute3(open) {
+  const [cx, cz, r] = BIN3.chute;
+  for (let y = B3.roof; y < B3.sand; y++) for (let z = Math.ceil(cz - r); z < cz + r; z++) for (let x = Math.ceil(cx - r); x < cx + r; x++) (open ? emptyLive3 : wallLive3)(at(x, y, z));
+  lift3.chuteOpen = open;
+}
+function liftTick3() {
+  if (tick % 4) return;
+  lift3.sand = binSand3();
+  // What lies on the hopper's floor round the hatch never runs out: a fifth of a load counts as empty.
+  const fill = Math.max(0, Math.min(1, (lift3.sand / BIN3.full - .2) / .8));
+  if (lift3.chuteOpen && fill >= 1) setChute3(false);            // full: the chute shuts by itself
+  const want = LIFT3.low + Math.round((LIFT3.high - LIFT3.low) * fill);
+  if (want > lift3.at) liftStep3(1); else if (want < lift3.at) liftStep3(-1);
+}
+function buildLift3() {
+  const l = LIFT3, b = BIN3, S3 = R3.shaft;
+  rock3(l.x0, l.high - 2, l.z0, l.x1, l.high - 1, l.z1);                                  // the platform, at the top
+  // The hopper: a bin of rock on four legs, full of sand.
+  rock3(b.x0 - 2, b.y0 - 2, b.z0 - 2, b.x1 + 2, b.y1, b.z1 + 2);
+  air3(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);
+  for (const [x, z] of [[b.x0 - 2, b.z0 - 2], [b.x1 + 1, b.z0 - 2], [b.x0 - 2, b.z1 + 1], [b.x1 + 1, b.z1 + 1]]) rock3(x, B3.low, z, x + 1, b.y0 - 3, z + 1);
+  for (let y = b.y0; y <= b.y1 - 2; y++) for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) put(at(x, y, z), SAND);
+  // A landing by the upper door, and the freight stairs from it: up the north wall of the shaft, on west into the rock, and
+  // through the sand inside a bunker of rock to a door on the dunes.
+  const f = FREIGHT3, top = B3.up + f.steps, xe = f.x0 - f.steps;      // top: the first cube of air at the head of the stairs, at xe
+  rock3(l.x0 + 16, l.high - 4, S3.z0, S3.x1, l.high - 1, l.z0 - 1);
+  rock3(xe - 12, B3.sand, f.z0 - 2, S3.x0 + 30, top + 14, f.z1 + 2);                         // the bunker, solid for now
+  for (let k = 0; k <= f.steps; k++) {
+    const x = f.x0 - k, y = B3.up + k;                           // y: the first cube of air over this step
+    if (x >= S3.x0) rock3(x, y - 3, f.z0, x, y - 1, f.z1); else rock3(x, y - 1, f.z0, x, y - 1, f.z1);
+    air3(x, y, f.z0, x, Math.min(y + 12, top + 12), f.z1);
+  }
+  air3(xe - 10, top, f.z0, xe - 1, top + 12, f.z1);                                          // the room behind the door
+  rock3(xe - 10, B3.sand, f.z0, xe - 1, top - 1, f.z1);
+  for (const p of LIFTPOSTS3) lever3(...p);
+  lift3.at = l.high; lift3.binOpen = false; lift3.chuteOpen = false;
+}
+// The bunker's door: a slab of its south wall.
+function openFreight3() { const [x0, x1, z] = FREIGHT3.door, y0 = B3.up + FREIGHT3.steps; for (let y = y0; y < y0 + 12; y++) for (let x = x0; x <= x1; x++) { emptyLive3(at(x, y, z)); emptyLive3(at(x, y, z - 1)); } }
+
+// ---- The mining laser ----
+// Its beam fuses the sand it meets into glass and burns out what is inside: a tube of glass through the plug. The glass is
+// fused all at once in sand that has not moved yet, which is what keeps it whole; the bore then follows the beam's tip.
+const tube3 = { on: false, t: 0, head: TUBE3.x0 - 1, glazed: false, done: false };
+function tubeGlaze3() {
+  const T = TUBE3;
+  for (let x = T.x0; x <= T.x1; x++) for (let y = T.y0; y < T.y0 + T.high + 2; y++) for (let z = T.z0 - 2; z <= T.z1 + 2; z++) {
+    const i = at(x, y, z);
+    if ((y >= T.y0 + T.high || z < T.z0 || z > T.z1) && typeAt(i) === SAND) put(i, GLASS);
+  }
+}
+function tubeClear3(x0, x1) {
+  const T = TUBE3;
+  for (let x = x0; x <= x1; x++) for (let y = T.y0; y < T.y0 + T.high; y++) for (let i = at(x, y, T.z0), e = at(x, y, T.z1); i <= e; i += MAPW) if ((cell[i] & 255) === SAND) put(i, EMPTY);
+}
+function tubeTick3() {
+  if (!tube3.on || tube3.done) return;
+  const T = TUBE3;
+  if (!tube3.glazed) { tube3.glazed = true; tubeGlaze3(); }
+  tube3.t++;
+  tube3.head = Math.min(T.x1, T.x0 + Math.floor(tube3.t / T.per));
+  if (tick % 4 === 0) tubeClear3(T.x0, tube3.head);
+  if (tube3.t > (T.x1 - T.x0) * T.per + 120) tube3.done = true;      // through, and what slid in behind the tip is burnt out too
+}
+// ---- The heart of the snare, and the field over the silo's door ----
+const shield3 = [];
+function heartLeft3() {
+  const [hx, hy, hz] = HEART3;
+  let n = 0;
+  for (let y = hy + 4; y <= hy + 13; y++) for (let z = hz; z <= hz + 5; z++) for (let i = at(hx, y, z), e = at(hx + 5, y, z); i <= e; i++) if ((cell[i] & 255) === GLASS) n++;
+  return n / 196;
+}
+
 // ---- The skylight ----
 // The glass box holds the desert back on all four sides. It is one sheet in a frame: once enough of it has been shot out, the
 // rest goes too, and the sand comes in from every side at once.
@@ -238,7 +362,7 @@ function shatterSky3() {
 }
 
 // ---- What the page asks for ----
-const opened3 = { leaks: [], silo: false };
+const opened3 = { leaks: [], silo: false, freight: false, shield: false };
 function act3(m) {
   if (m.what === 'leak' && LEAKS3[m.n] && !opened3.leaks[m.n]) { opened3.leaks[m.n] = true; openLeak3(LEAKS3[m.n]); }
   if (m.what === 'silo' && !opened3.silo) {
@@ -246,18 +370,30 @@ function act3(m) {
     const s = SILO3, top = B3.sand - 1;
     for (let y = top - 1; y <= top; y++) for (let z = s.z0 - 1; z <= s.z1 + 1; z++) for (let x = s.x0 - 1; x <= s.x1 + 1; x++) { const i = at(x, y, z), t = typeAt(i); if (t === METAL || t === DARK) put(i, EMPTY); }
   }
+  // The lift: down lets the sand out of the hopper, up shuts the hopper and opens the chute in the roof over it.
+  if (m.what === 'lift') { if (m.up) { setHatch3(false); setChute3(true); } else { setChute3(false); setHatch3(true); } }
+  if (m.what === 'freight' && !opened3.freight) { opened3.freight = true; openFreight3(); }
+  if (m.what === 'laser' && !tube3.done) tube3.on = !!m.on;
+  if (m.what === 'shield' && !opened3.shield) { opened3.shield = true; for (const i of shield3) if (typeAt(i) === FIELD) put(i, EMPTY); }
 }
 function levelTick() {
+  liftTick3();
+  tubeTick3();
   if (!sky3.gone && tick % 6 === 0 && skyGlass3() < sky3.glass - 50) shatterSky3();
 }
 // What the page is told with every picture: which weak points are open, then the silo's hatch, whether the skylight has gone,
-// and how much of each lantern's glass is left (0 to 1).
-function marks() { return [LEAKS3.length, ...LEAKS3.map((l, n) => opened3.leaks[n] ? 1 : 0), opened3.silo ? 1 : 0, sky3.gone ? 1 : 0, LANTERNS3.length, ...LANTERNS3.map(lanternLeft3)]; }
+// how much of each lantern's glass is left (0 to 1), then the lift: its height, how full the hopper is (0 to 1), whether the
+// hopper's hatch and the chute over it are open, and whether the bunker's door is. Then the mining laser: whether it runs, how
+// far its tube has got (0 to 1), whether it is through. Then how much of the heart's glass is left, and whether the silo's field is down.
+function marks() { return [LEAKS3.length, ...LEAKS3.map((l, n) => opened3.leaks[n] ? 1 : 0), opened3.silo ? 1 : 0, sky3.gone ? 1 : 0, LANTERNS3.length, ...LANTERNS3.map(lanternLeft3),
+  lift3.at, Math.max(0, Math.min(1, (lift3.sand / BIN3.full - .2) / .8)), lift3.binOpen ? 1 : 0, lift3.chuteOpen ? 1 : 0, opened3.freight ? 1 : 0,
+  tube3.on ? 1 : 0, Math.max(0, tube3.head - TUBE3.x0) / (TUBE3.x1 - TUBE3.x0), tube3.done ? 1 : 0, heartLeft3(), opened3.shield ? 1 : 0]; }
 
 function buildLevel() {
   clear();
   weakSpot = weakSpot3;
-  opened3.leaks.length = 0; opened3.silo = false;
+  opened3.leaks.length = 0; opened3.silo = false; opened3.freight = false; opened3.shield = false; shield3.length = 0;
+  Object.assign(tube3, { on: false, t: 0, head: TUBE3.x0 - 1, glazed: false, done: false });
   COMMANDS.act = act3;
   base3();
   surface3();
