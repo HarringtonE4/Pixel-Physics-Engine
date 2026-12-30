@@ -154,7 +154,7 @@ const MODELS = {
   bomb: build(.45, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 2.2, 1.6, C.steel); set(0, -3, 0, C.red, 1); set.box(-1, 2, 0, 1, 2, 0, C.steel2); } }]),
   rock: build(.5, [{ at: [0, 0, 0], fill: set => set.ball(0, 0, 0, 1.7, 1.5, 1.7, C.stone) }]),
   // A raider's gun lying on the ground, one for each kind.
-  ...Object.fromEntries([['burner', C.flame], ['freezer', C.ice], ['bomber', C.khaki], ['stoner', C.stone]].map(([name, c]) => [name, build(.5, [{ at: [0, 3, 0], fill: set => {
+  ...Object.fromEntries([['burner', C.flame], ['freezer', C.ice], ['bomber', C.khaki], ['stoner', C.stone], ['arc', C.yellow], ['melter', C.acid]].map(([name, c]) => [name, build(.5, [{ at: [0, 3, 0], fill: set => {
     set.box(-1, -1, -5, 0, 1, 4, C.steel); set.box(-1, -3, -4, 0, -2, -3, C.steel2); set.box(-1, 0, 5, 0, 0, 7, c, 1); set.box(-1, 2, -2, 0, 2, 2, c, 1); set.box(-1, -2, 0, 0, -2, 1, C.dark);
   } }])]))
 };
@@ -163,9 +163,12 @@ const MODELS = {
 // Each rule returns one entry per part: [turn about x, about y, about z, shift x, y, z]. a is the character: walk (how far its legs
 // have gone), swing (0 standing to 1 running), aim (looking up or down), act (0 to 1 through an attack), t (seconds).
 const stride = (a, k) => Math.sin(a.walk) * a.swing * k;
+// low: 0 standing to 1 crouched. Crouched, the body comes down on to one knee: one leg out in front, the other folded back.
 const personRig = a => {
-  const s = stride(a, .75), bob = Math.abs(Math.sin(a.walk)) * .5 * a.swing, lean = .12 * a.swing, kick = (a.kick || 0) * 1.2;
-  return [[lean, 0, 0, 0, bob, 0], [-a.aim * .6 - lean, 0, 0, 0, bob, 0], [-a.aim - lean * .5, .16, 0, 0, bob, -kick], [-a.aim - lean * .5, -.5, 0, 0, bob, -kick], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];
+  const low = a.low || 0, s = stride(a, .75) * (1 - .6 * low), bob = Math.abs(Math.sin(a.walk)) * .5 * a.swing, lean = .12 * a.swing + .3 * low, kick = (a.kick || 0) * 1.2;
+  const down = bob - 6.5 * low, fwd = 2.4 * low;
+  return [[lean, 0, 0, 0, down, 0], [-a.aim * .6 - lean * .5, 0, 0, 0, down - .5 * low, fwd], [-a.aim - lean * .3, .16, 0, 0, down - .4 * low, fwd - kick], [-a.aim - lean * .3, -.5, 0, 0, down - .4 * low, fwd - kick],
+    [s - 1.35 * low, 0, 0, 0, -6.5 * low, 0], [-s + 1.2 * low, 0, 0, 0, -6.5 * low, 0]];
 };
 const RIGS = {
   hero: personRig, pyro: personRig, cryo: personRig, grenadier: personRig, slinger: personRig,

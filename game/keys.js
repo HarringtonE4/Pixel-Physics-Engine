@@ -4,9 +4,9 @@
 const Keys = (() => {
 const ACTIONS = [
   ['forward', 'Move forward', 'KeyW'], ['back', 'Move back', 'KeyS'], ['left', 'Move left', 'KeyA'], ['right', 'Move right', 'KeyD'],
-  ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['sprint', 'Sprint', 'ShiftLeft'], ['jump', 'Jump, hold for jets', 'Space'],
-  ['dash', 'Dash', 'KeyC'], ['pulse', 'Kinetic pulse', 'KeyQ'], ['grenade', 'Grenade', 'KeyG'], ['oil', 'Oil grenade', 'KeyH'],
-  ['melee', 'Swing the gun (it digs)', 'KeyV'], ['vent', 'Vent the gun\'s heat', 'KeyR'],
+  ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['sprint', 'Sprint', 'ShiftLeft'], ['jump', 'Jump', 'Space'],
+  ['dash', 'Dash', 'KeyC'], ['crouch', 'Crouch (hold)', 'KeyX'], ['grenade', 'Grenade', 'KeyG'], ['oil', 'Oil grenade', 'KeyH'],
+  ['melee', 'Kinetic pulse (melee, it digs)', 'KeyV'], ['vent', 'Vent the gun\'s heat', 'KeyR'],
   ['swap', 'Swap to a picked-up gun', 'KeyF'], ['use', 'Use', 'KeyE'],
   ['pause', 'Pause', 'KeyP'], ['sound', 'Sound on or off', 'KeyM'], ['readout', 'Speed readout', 'KeyT']
 ];
@@ -31,14 +31,20 @@ const shortOf = code => SHORT[code] || nameOf(code).replace('Num ', 'N').toUpper
 function index() { of.clear(); for (const [a] of ACTIONS) of.set(bind[a], a); }
 function reset() { for (const [a, , code] of ACTIONS) bind[a] = code; index(); }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(bind)); } catch { /* no storage here: the choice lasts until the page closes */ } }
+const SPARE = ['KeyX', 'KeyZ', 'KeyB', 'KeyN', 'KeyQ', 'KeyL', 'KeyK', 'KeyJ', 'KeyU', 'KeyY', 'KeyI', 'KeyO', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
 function load() {
   reset();
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (!saved || typeof saved !== 'object') return;
-    const used = new Set();
-    for (const [a] of ACTIONS) { const code = saved[a]; if (typeof code !== 'string' || !code || NEVER.has(code) || used.has(code)) { reset(); return; } used.add(code); }
-    for (const [a] of ACTIONS) bind[a] = saved[a];
+    // Each saved choice is kept if it still makes sense. An action the save does not know (a new one) takes its usual key,
+    // or the first spare letter if that key has been given to something else.
+    const used = new Set(), left = [];
+    for (const [a] of ACTIONS) { const code = saved[a]; if (typeof code === 'string' && code && !NEVER.has(code) && !used.has(code)) { bind[a] = code; used.add(code); } else left.push(a); }
+    for (const a of left) {
+      const usual = ACTIONS.find(q => q[0] === a)[2], code = used.has(usual) ? SPARE.find(c => !used.has(c)) : usual;
+      bind[a] = code; used.add(code);
+    }
     index();
   } catch { reset(); }
 }

@@ -55,6 +55,27 @@ w.hitBox = (o, d, b, grow = .3) => {
   return t0 <= t1 ? t0 : -1;
 };
 // The height a body would stand at in this column, looking down from `from`. tall: the room it needs.
+// The pool of water or acid at a place: every column of it joined to that spot, out to `reach` cubes. null if there is none.
+// has(x, z): is that column part of it. top: the height of its surface. cells: the top cube of each column. sour: the acid ones.
+w.pool = (x, y, z, reach = 24) => {
+  const wetAt = (X, Y, Z) => { const m = mat(X, Y, Z); return m === 8 || m === 11; };
+  let X0 = Math.floor(x), Y0 = Math.floor(y), Z0 = Math.floor(z), found = false;
+  for (const [a, b, c] of [[0, 0, 0], [0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -2, 0]]) if (wetAt(X0 + a, Y0 + b, Z0 + c)) { X0 += a; Y0 += b; Z0 += c; found = true; break; }
+  if (!found) return null;
+  const surface = (X, Y, Z) => { while (wetAt(X, Y + 1, Z)) Y++; return Y; };
+  const seen = new Set([X0 + Z0 * W]), cells = [], sour = [], queue = [[X0, surface(X0, Y0, Z0), Z0]];
+  for (let h = 0; h < queue.length && cells.length < 2500; h++) {
+    const q = queue[h], [X, Y, Z] = q;
+    cells.push(q); if (mat(X, Y, Z) === 11) sour.push(q);
+    for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const NX = X + a, NZ = Z + c;
+      if (seen.has(NX + NZ * W) || Math.hypot(NX - X0, NZ - Z0) > reach) continue;
+      for (const b of [0, 1, -1, 2, -2]) if (wetAt(NX, Y + b, NZ)) { seen.add(NX + NZ * W); queue.push([NX, surface(NX, Y + b, NZ), NZ]); break; }
+    }
+  }
+  if (cells.length < 3) return null;
+  return { cells, sour, acid: sour.length, top: queue[0][1] + 1, has: (X, Z) => seen.has(X + Z * W) };
+};
 w.floorAt = (x, z, from = 56, tall = 8) => {
   x = Math.floor(x); z = Math.floor(z);
   for (let y = Math.min(H - 2, from), room = 0; y > 0; y--) { const f = feel(x, y, z); if (f === 1 || f === 2) { if (room >= tall) return y + 1; room = 0; } else room++; }
@@ -106,9 +127,9 @@ function along(b, axis, d) {
   return false;
 }
 // One short step. gx, gz: the way it wants to go (up to length 1). speed in cubes a second. jump: start a jump if it stands.
-// lift: seconds of jump jets left to use, or 0. Returns true if it was stopped by something.
+// Returns true if it was stopped by something.
 const GRAVITY = 162;
-w.move = (b, dt, gx, gz, speed, jump, jets) => {
+w.move = (b, dt, gx, gz, speed, jump) => {
   unstick(b, dt);
   let wet = 0, mud = 0;
   const n = Math.max(2, Math.min(8, Math.round(b.tall)));
@@ -118,12 +139,8 @@ w.move = (b, dt, gx, gz, speed, jump, jets) => {
   b.vx += (gx * top - b.vx) * grip; b.vz += (gz * top - b.vz) * grip;
   const a = along(b, 0, b.vx * dt), c = along(b, 1, b.vz * dt);
   if (jump && b.ground && b.jump) { b.vy = b.jump; b.ground = false; }
-  b.jetting = false;
   if (b.wet > .55) b.vy += ((jump ? 22 : (b.wet - .7) * 40) - b.vy) * Math.min(1, dt * 6);
-  else {
-    b.vy = Math.max(-110, b.vy - GRAVITY * dt);
-    if (jets && jump && !b.ground && b.vy < 26) { b.vy = Math.min(26, b.vy + (GRAVITY + 220) * dt); b.jetting = true; }
-  }
+  else b.vy = Math.max(-110, b.vy - GRAVITY * dt);
   const was = b.ground, y = b.y + b.vy * dt;
   b.ground = false;
   if (touches(b, b.x, b.y, b.z)) return !(a && c);

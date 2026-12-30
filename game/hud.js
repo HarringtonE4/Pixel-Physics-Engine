@@ -61,7 +61,7 @@ function draw(dt, fps) {
     const w = (e.T.big ? 90 : 52) * S, x = p[0] - w / 2, y = p[1] - 8 * S;
     bar(x, y, w, 5 * S, e.hp / e.top, e.T.armor < 1 && !(e.type === 'brute' && e.state === 'tired') ? AMBER : RED);
     if (e.topShield) bar(x, y - 6 * S, w, 4 * S, Math.max(0, e.shield) / e.topShield, BLUE);
-    if (e === target) label(e.name, p[0], y - (e.topShield ? 11 : 5) * S, 14, WHITE, 'center');
+    if (e === target) { const weak = Enemies.WEAK[e.type]; label(e.name + (weak ? '  \u00b7  weak to ' + (weak === 'shock' ? 'electricity' : weak === 'pulse' ? 'the pulse' : weak) : ''), p[0], y - (e.topShield ? 11 : 5) * S, 14, WHITE, 'center'); }
   }
   // Things to pick up.
   for (const k of G.pickups) {
@@ -124,13 +124,12 @@ function draw(dt, fps) {
     }
   }
 
-  // Bottom left: shields over health, and the jump jets.
+  // Bottom left: shields over health.
   const bx = 28 * S, by = H - 30 * S;
   bar(bx, by - 34 * S, 250 * S, 11 * S, P.shield / 100, BLUE);
   bar(bx - 5.5 * S, by - 20 * S, 250 * S, 15 * S, P.hp / 100, P.hp < 35 ? RED : '#e9eef2');
   c.fillStyle = 'rgba(8,12,18,.8)';                           // health mends only up to the next of these marks
   for (const k of [1 / 3, 2 / 3]) { const x = bx - 5.5 * S + 250 * S * k; c.beginPath(); c.moveTo(x + 7.5 * S, by - 20 * S); c.lineTo(x + 9.5 * S, by - 20 * S); c.lineTo(x + 2 * S, by - 5 * S); c.lineTo(x, by - 5 * S); c.fill(); }
-  bar(bx - 13 * S, by - 2 * S, 120 * S, 4 * S, P.fuel / 1.1, TEAL);
   label('SHIELD', bx + 262 * S, by - 25 * S, 12, BLUE); label(String(Math.ceil(P.hp)), bx + 256 * S, by - 6 * S, 20, WHITE, 'left', 700);
 
   // Bottom right: the gun's heat, grenades, the pulse.
@@ -149,10 +148,10 @@ function draw(dt, fps) {
   for (let k = 0; k < 4; k++) { c.fillStyle = k < P.oil ? '#b07a2a' : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 26 * S, 6.5 * S, 0, 7); c.fill(); }
   label(Keys.short('oil'), rx - 4 * S - 4 * 20 * S, by - 21 * S, 13, 'rgba(242,245,247,.6)', 'right', 700);
   label(Keys.short('grenade'), rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
-  const px = rx - 160 * S, py = by - 6 * S, ready = P.pulse <= 0;
+  const px = rx - 160 * S, py = by - 6 * S, ready = P.melee <= 0;
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();
-  c.strokeStyle = ready ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(px, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.pulse / 7)); c.stroke();
-  label(Keys.short('pulse').slice(0, 3), px, py + 5 * S, 13, ready ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
+  c.strokeStyle = ready ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(px, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - Math.min(1, P.melee / 1.1))); c.stroke();
+  label(Keys.short('melee').slice(0, 3), px, py + 5 * S, 13, ready ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
   const dx2 = px - 30 * S, dashOk = P.dashWait <= 0;
   c.strokeStyle = DIM; c.beginPath(); c.arc(dx2, py, 9 * S, 0, 7); c.stroke();
   c.strokeStyle = dashOk ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(dx2, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.dashWait / 1.3)); c.stroke();
@@ -214,7 +213,7 @@ function draw(dt, fps) {
     lines.forEach((l, k) => label(l, x + 14 * S, y + (42 + k * 19) * S, 15, 'rgba(242,245,247,.88)'));
     c.globalAlpha = 1;
   }
-  if (G.phase === 'intro' && !P.dead) label('W A S D move     Mouse look     Shift sprint     Space jump, hold for jets     C dash', cx, H - 26 * S, 15, 'rgba(242,245,247,.8)', 'center');
+  if (G.phase === 'intro' && !P.dead) label(Keys.short('sprint') + ' sprint     ' + Keys.short('jump') + ' jump     ' + Keys.short('dash') + ' dash     ' + Keys.short('crouch') + ' crouch     ' + Keys.short('melee') + ' kinetic pulse', cx, H - 26 * S, 15, 'rgba(242,245,247,.8)', 'center');
 
   // The words in the middle.
   if (G.msg) {

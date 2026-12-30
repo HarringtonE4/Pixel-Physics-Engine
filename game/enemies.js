@@ -52,7 +52,7 @@ function go(e, dt, tx, tz, speed, field = G.field, face = true) {
   const m = Math.hypot(gx, gz);
   if (m > 1) { gx /= m; gz /= m; }
   const bx = e.x, bz = e.z;
-  World.move(e, dt, gx, gz, speed, e.hop, 0);
+  World.move(e, dt, gx, gz, speed, e.hop);
   e.hop = false;
   const moved = Math.hypot(e.x - bx, e.z - bz);
   e.walk += moved * e.T.pace; e.swing = mix(e.swing, clamp(moved / dt / (e.T.speed || 1), 0, 1.3), Math.min(1, dt * 8));
@@ -63,7 +63,7 @@ function go(e, dt, tx, tz, speed, field = G.field, face = true) {
   if (!e.T.big && (e.jam > 2.2 || (e.jam > .9 && field && field.steps(e.x, e.z) === 65535))) { const a = rand(6.283); e.roam = rand(1, 2); e.rx = Math.cos(a); e.rz = Math.sin(a); e.jam = 1.2; }
   return e.T.big ? e.stuck : e.jam;
 }
-const stand = (e, dt) => { World.move(e, dt, 0, 0, 0, false, 0); e.swing = mix(e.swing, 0, Math.min(1, dt * 8)); };
+const stand = (e, dt) => { World.move(e, dt, 0, 0, 0, false); e.swing = mix(e.swing, 0, Math.min(1, dt * 8)); };
 const front = (e, ahead, up) => [e.x + Math.sin(e.yaw) * ahead, e.y + up, e.z + Math.cos(e.yaw) * ahead];
 // Breaks what is in front of it. only: the hardest thing it can break.
 function batter(e, r, only, chance, force = .5, push = 0) {
@@ -91,7 +91,7 @@ const BRAINS = {
     if (e.act > 0) { e.act += dt * 4; if (e.act >= 1) e.act = 0; }
     if (e.leap > 0) {
       e.leap -= dt;
-      World.move(e, dt, e.lx, e.lz, 60, false, 0);
+      World.move(e, dt, e.lx, e.lz, 60, false);
       e.swing = 1; e.walk += dt * 22;
       if ((e.ground && e.leap < .35) || (far < reach && !toCore)) e.leap = 0;        // a leap ends short of the player
     } else if (toCore) {
@@ -290,7 +290,7 @@ const BRAINS = {
       if ((e.clock -= dt) < 0) { e.state = 'ram'; e.clock = 2.3; e.tick = 0; G.marks.push({ line: [e.x, e.z, e.lx, e.lz, 75], y: Math.floor(e.y), c: [1, .15, .1], t: 1.1 }); }
     } else if (e.state === 'ram') {
       const bx = e.x, bz = e.z;
-      World.move(e, dt, e.lx, e.lz, 50, false, 0);
+      World.move(e, dt, e.lx, e.lz, 50, false);
       e.walk += Math.hypot(e.x - bx, e.z - bz) * e.T.pace; e.swing = 1.2; e.yaw = Math.atan2(e.lx, e.lz);
       if ((e.tick -= dt) < 0) { e.tick = .05; batter(e, 4.8, .96, 1, .9, 120); }
       if (Math.random() < dt * 30) Fx.burst([e.x, e.y + .5, e.z], 2, { c: [.45, .36, .25], speed: 12, up: 8, life: .6, size: .4, glow: 0 });
@@ -306,23 +306,34 @@ const BRAINS = {
 };
 
 // ---- Getting hurt ----
+// What each kind cannot stand. That kind of harm goes straight through its shield and does WEAK_BY times the damage.
+// how: 'pulse' the kinetic pulse, 'fire', 'acid', 'shock' electricity. Anything else (bullets, blasts, ice) has no name.
+const WEAK = { skitter: 'pulse', lancer: 'acid', raider: 'fire', drone: 'shock' }, WEAK_BY = 2.5;
+const WEAK_WORDS = { pulse: 'the kinetic pulse', acid: 'acid', fire: 'fire', shock: 'electricity' }, WEAK_COL = { pulse: [.4, 1, 1], acid: [.6, 1, .2], fire: [1, .6, .15], shock: [1, .95, .4] };
 // Takes health off an enemy. dir: the way the blow was going. at: where it landed, for weak spots. Returns 2 for a weak spot, 3 for a kill, else 1.
-function damage(e, amount, dir, at) {
+function damage(e, amount, dir, at, how) {
   if (e.dead) return 0;
   if (e.idle) wake(e, true);
   e.shown = 3.5; e.calm = 0; e.flash = 1;
+  const sore = !!how && WEAK[e.type] === how;
+  if (e.shield > 0 && (sore || how === 'shock')) {                 // electricity shorts any shield out; a weakness ignores it
+    e.shield = 0; e.calm = 0;
+    Fx.burst(chest(e), 16, { c: BLUE, speed: 22, life: .4, size: .25 }); Sound.hit('glass', toPlayer(e));
+    if (!sore) amount *= .5;
+  }
   if (e.shield > 0) {
     e.shield -= amount; e.flashC = BLUE;
     if (e.shield <= 0) { Fx.burst(chest(e), 16, { c: BLUE, speed: 22, life: .4, size: .25 }); Sound.hit('glass', toPlayer(e)); }
     return 1;
   }
   let k = e.T.armor, weak = false;
+  if (sore) { k *= WEAK_BY; weak = true; e.sore = 1.2; G.sawWeak(e.type, how); }
   if (at) {
     if (e.type === 'spitter' && at[1] > e.y + e.tall * .6) { k = 1.1; weak = true; }
     else if (e.T.head && at[1] > e.y + e.tall * .84) { k *= e.T.head; weak = true; }
   }
   if (e.type === 'brute' && e.state === 'tired') { k *= 1.7; weak = true; }
-  e.hp -= amount * k; e.flashC = weak ? [1, .85, .3] : WHITE;
+  e.hp -= amount * k; e.flashC = sore ? WEAK_COL[how] : weak ? [1, .85, .3] : WHITE;
   if (dir && !e.T.big && !e.T.fly) { const p = Math.min(14, amount * .8); e.vx += dir[0] * p; e.vz += dir[2] * p; }
   if (e.hp <= 0) { die(e, dir); return 3; }
   return weak ? 2 : 1;
@@ -340,6 +351,8 @@ function die(e, dir) {
   else if (e.type === 'skitter') Sound.screech(far);
   else if (e.type === 'lancer') { G.cmds.push({ k: 'gibs', x: c[0], y: c[1], z: c[2], n: 8, t: 12, v, wide: .25, size: 1 }); Sound.hit('flesh', far); }
   else Sound.hit('flesh', far);
+  if (e.type === 'drone' && Math.random() < .2) G.drop('arc', e.x, e.y + 1, e.z);
+  if (e.type === 'spitter') G.drop('melter', e.x + 6, e.y + 2, e.z);
   if (e.type === 'raider') { const r = Math.random(); if (r < .4) G.drop(G.dropOf[e.kind], e.x, e.y + 1, e.z); else if (r < .55) G.drop(r < .48 ? 'medkit' : 'ammo', e.x, e.y + 1, e.z); }
   G.kills++;
 }
@@ -355,7 +368,7 @@ function blast(b) {
   }
 }
 // The kinetic pulse and anything else that throws them without a blast.
-function shove(p, d, r, force, hurt) {
+function shove(p, d, r, force, hurt, how, then) {
   let n = 0;
   for (const e of G.enemies) {
     const c = chest(e), v = [c[0] - p[0], c[1] - p[1], c[2] - p[2]], far = Math.hypot(...v) || 1;
@@ -364,7 +377,8 @@ function shove(p, d, r, force, hurt) {
     n++;
     if (e.T.big) { e.stun = Math.max(e.stun, .5); if (e.state === 'ram' || e.state === 'windup') { e.state = 'tired'; e.clock = 2.4; } }
     else { e.vx += v[0] / far * 95 * k; e.vz += v[2] / far * 95 * k; e.vy = 30 + 30 * k; e.ground = false; e.stun = Math.max(e.stun, 1.3); e.leap = 0; if (e.state !== 'move') { e.state = 'move'; e.act = 0; e.wait = 1.5; } }
-    damage(e, hurt, unit(v), null);
+    damage(e, hurt * (e.T.big ? .6 : 1), unit(v), null, how);
+    if (then && !e.dead) then(e);
   }
   return n;
 }
@@ -375,7 +389,7 @@ function scorch(p, d, r, hurt) {
     const c = chest(e), v = [c[0] - p[0], c[1] - p[1], c[2] - p[2]], far = Math.hypot(...v) || 1;
     if (far > r + e.half || e.dead || (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / far < .93 - e.half / far * .5) continue;
     if (!World.sees(p, c)) continue;
-    e.burn = 3; damage(e, hurt, null, null);
+    e.burn = 3; damage(e, hurt, null, null, 'fire');
   }
 }
 // The player's freezer: small things near the burst are frozen where they stand.
@@ -388,15 +402,24 @@ function freeze(p, r, hurt) {
     damage(e, hurt, null, null);
   }
 }
+// Electricity: whoever is struck is hurt, loses its shield and is held for a moment.
+function shock(e, hurt, held = 1) {
+  if (e.dead) return;
+  if (!e.T.big) { e.stun = Math.max(e.stun, held); e.vx *= .3; e.vz *= .3; e.leap = 0; }
+  damage(e, hurt, null, null, 'shock');
+  if (!e.dead) { e.flash = 1; e.flashC = WEAK_COL.shock; }
+}
 // What it is standing in: fire, acid, lava.
 function hazards(e, dt) {
   if (e.T.fly) return;
-  let hurt = 0;
+  let hurt = 0, acid = 0;
   for (const up of [.5, e.tall * .5]) {
     const m = World.mat(Math.floor(e.x), Math.floor(e.y + up), Math.floor(e.z));
-    hurt += m === 13 ? 22 : m === 16 ? 34 : m === 10 ? 120 : m === 11 && e.type !== 'spitter' ? 26 : m === 12 ? 8 : 0;
+    hurt += m === 13 ? 22 : m === 16 ? 34 : m === 10 ? 120 : m === 12 ? 8 : 0;
+    if (m === 11 && e.type !== 'spitter') acid += 26;
   }
-  if (hurt) damage(e, hurt * dt, null, null);
+  if (hurt) damage(e, hurt * dt, null, null, 'fire');
+  if (acid) damage(e, acid * dt, null, null, 'acid');
 }
 
 // ---- Before it has noticed the player ----
@@ -410,7 +433,8 @@ function wake(e, shout) {
 }
 function idle(e, dt, P, far) {
   const T = e.T, post = e.post;
-  if ((e.sees && far < (T.fly ? 95 : 80) && !P.dead) || far < 13) { wake(e, true); return; }
+  const quiet = P.crouch ? .55 : 1;                      // a crouching player is seen from little more than half as far
+  if ((e.sees && far < (T.fly ? 95 : 80) * quiet && !P.dead) || far < 13 * quiet) { wake(e, true); return; }
   if (T.fly) {                                           // a wasp hangs over its post, drifting round it
     const a = e.t * .35 + e.seed, tx = (e.hear ? e.hear.x : post.x) + Math.cos(a) * 7, tz = (e.hear ? e.hear.z : post.z) + Math.sin(a) * 7, ty = World.floorAt(tx, tz, 60, 4) + 13 + Math.sin(e.t * 1.3) * 1.5;
     const k = Math.min(1, dt * (e.hear ? 1.2 : 2));
@@ -450,7 +474,8 @@ function update(dt) {
   for (const e of list) {
     if (e.dead) continue;
     e.t += dt; e.wait -= dt; e.shown -= dt; e.flash = Math.max(0, e.flash - dt * 6);
-    if (e.burn > 0) { e.burn -= dt; damage(e, 16 * dt, null, null); if (e.dead) continue; if (Math.random() < dt * 14) Fx.burst(chest(e), 1, { c: [1, .6, .15], speed: 6, up: 10, life: .5, size: .35, g: -20 }); }
+    e.sore = Math.max(0, (e.sore || 0) - dt);
+    if (e.burn > 0) { e.burn -= dt; damage(e, 16 * dt, null, null, 'fire'); if (e.dead) continue; if (Math.random() < dt * 14) Fx.burst(chest(e), 1, { c: [1, .6, .15], speed: 6, up: 10, life: .5, size: .35, g: -20 }); }
     if (e.frozen > 0) { e.frozen -= dt; e.flash = .75; e.flashC = [.65, .88, 1]; }
     if (e.topShield && e.shield < e.topShield && (e.calm += dt) > 5) e.shield = Math.min(e.topShield, Math.max(0, e.shield) + dt * 12);
     const dx = P.x - e.x, dz = P.z - e.z, far = e.far = Math.hypot(dx, dz) || .01;
@@ -465,7 +490,7 @@ function update(dt) {
     if (e.stun > 0) {
       e.stun -= dt;
       if (e.T.fly) { e.vy -= 60 * dt; const y = e.y + e.vy * dt; if (!World.touches(e, e.x + e.vx * dt, y, e.z + e.vz * dt)) { e.x += e.vx * dt; e.y = y; e.z += e.vz * dt; } else e.stun = 0; }
-      else World.move(e, dt, e.vx / 70, e.vz / 70, 60, false, 0);
+      else World.move(e, dt, e.vx / 70, e.vz / 70, 60, false);
       continue;
     }
     if (e.idle) {
@@ -483,5 +508,5 @@ function update(dt) {
   for (let k = list.length - 1; k >= 0; k--) if (list[k].dead) list.splice(k, 1);
 }
 
-return { TYPES, spawn, update, damage, die, blast, shove, scorch, freeze, chest, eye, noise, wake };
+return { TYPES, WEAK, WEAK_WORDS, spawn, update, damage, die, blast, shove, scorch, freeze, shock, chest, eye, noise, wake };
 })();
