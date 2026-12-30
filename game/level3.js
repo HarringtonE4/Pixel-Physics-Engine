@@ -195,6 +195,12 @@ function base3() {
   fill3(gx + 2, gy + 5, gz - 1, gx + 9, gy + 7, gz, (x, y, z) => x % 3 === 0 ? METAL : DARK);
   fill3(gx + 10, gy + 5, gz - 1, gx + 11, gy + 7, gz, () => GLASS);
   lever3(...LEVEL3.laser);
+  // The salvage vault: what the raiders have stripped from ships, in crates and heaps, and the Meridian's drive coil on a stand.
+  const V3 = R3.vault, [cx, cy, cz] = LEVEL3.coil;
+  for (const [x, z, w, d, h] of [[28, 100, 8, 6, 6], [40, 98, 6, 6, 4], [56, 102, 10, 5, 7], [70, 99, 5, 8, 5], [27, 148, 9, 7, 5], [44, 151, 6, 6, 8], [60, 147, 8, 8, 4], [72, 150, 5, 5, 6], [26, 118, 5, 5, 3], [26, 136, 5, 5, 4]])
+    fill3(x, V3.y0, z, x + w - 1, V3.y0 + h - 1, z + d - 1, (a, y, b) => a === x || a === x + w - 1 || b === z || b === z + d - 1 || y === V3.y0 + h - 1 ? ((a + b + y) % 4 === 0 ? DARK : METAL) : PLASTIC);
+  fill3(cx - 2, cy, cz - 2, cx + 1, cy + 1, cz + 1, (x, y, z) => y === cy + 1 ? DARK : METAL);
+  fill3(cx - 1, cy + 2, cz - 1, cx, cy + 6, cz, (x, y) => (y - cy) % 2 ? DARK : CORE);
   // The heart of the snare stands in the silo: a column of lit core in a glass case, on a plinth.
   const [hx, hy, hz] = HEART3;
   fill3(hx, hy, hz, hx + 5, hy + 3, hz + 5, (x, y, z) => y === hy + 3 ? DARK : METAL);

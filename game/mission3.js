@@ -45,18 +45,21 @@ const POSTS = [
 ];
 // What lies about: kind, x, z, the height to look down from.
 const CACHES = [
-  ['medkit', 78, 122, SUN], ['ammo', 340, 138, SUN], ['ammo', 452, 92, UP], ['medkit', 202, 162, UP], ['arc', 332, 50, UP], ['medkit', 160, 152, LOW], ['ammo', 432, 142, LOW], ['freezer', 420, 108, LOW],
+  ['medkit', 78, 122, SUN], ['ammo', 340, 138, SUN], ['ammo', 452, 92, UP], ['medkit', 202, 162, UP], ['arc', 332, 50, UP], ['medkit', 160, 152, LOW], ['ammo', 432, 142, LOW],
   ['medkit', 612, 150, LOW], ['ammo', 700, 62, LOW], ['medkit', 980, 110, 66], ['bomber', 986, 146, 66], ['ammo', 60, 128, 26], ['medkit', 30, 110, 26]
 ];
 // Checkpoints, kept here because the decks lie over one another: x, z, name, the height to look down from, and about how high the player stands there.
 const CHECKS3 = [[438, 128, 'the Lantern Hall', UP, 46], [152, 128, 'the lift', UP, 44], [152, 128, 'the Cistern', LOW, 4], [436, 112, 'the mining laser', LOW, 4], [618, 128, 'the Engine Deep', LOW, 4],
   [972, 128, 'the control room', 66, 44], [722, 128, 'the dunes over the silo', MAPH - 4, 106], [74, 128, 'the Meridian', SUN, 108], [52, 128, 'the vault', 26, 4]];
 
+// Secrets, with their height because the decks lie over one another: x, y, z, how near, its name, what is there.
+const SECRETS3 = [[306, 70, 48, 7, 'The quartermaster\'s shelf, up on the barracks terrace', ['bomber', 'medkit']], [147, 4, 47, 7, 'A cache in the dark corner of the Cistern', ['freezer', 'ammo']], [944, 4, 206, 8, 'A raider\'s stash under the gallery of the Deep', ['arc', 'medkit']]];
+
 // What the worker last said.
 const seen = { leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0 };
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, inside: false, atLift: false, below: false, pulled: LEAKS3.map(() => false), pulledAt: LEAKS3.map(() => 0), dredge: 0, silo: false, skyGone: false, heat: 0, sun: false, gasp: 0, out: LANTERNS3.map(() => false), sparks: [],
-  liftT: 0, started: false, laser: false, guard: 1, wave: 0, waves: 0, tube: false, shield: false, heart: false, up: false, tried: false, freight: false, coil: false, fitted: false, hold: 0, endIn: 0, checks: CHECKS3.map(() => false), carried: false, hum: 0 });
+  liftT: 0, started: false, laser: false, guard: 1, wave: 0, waves: 0, tube: false, shield: false, heart: false, up: false, tried: false, freight: false, coil: false, fitted: false, hold: 0, endIn: 0, checks: CHECKS3.map(() => false), secrets: SECRETS3.map(() => false), trips: 0, choked: false, carried: false, hum: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); look(); } return M; };
 const look = () => { Render.space = -1; Render.under = B.sand; };
 const onLift = P => P.x >= LIFT3.x0 && P.x <= LIFT3.x1 + 1 && P.z >= LIFT3.z0 && P.z <= LIFT3.z1 + 1 && Math.abs(P.y - seen.lift) < 4;
@@ -121,7 +124,7 @@ const mission = {
       if (!m.tried) return ['try', 'Start the Meridian'];
       if (!m.fitted) return m.coil ? ['fit', 'Fit the drive coil'] : ['', 'No drive coil. The raiders\' salvage vault is at the foot of the lift shaft.'];
     }
-    if (m.tried && !m.coil && at(L.coil, 8)) return ['coil', 'Take the drive coil'];
+    if (!m.coil && at(L.coil, 8)) return m.tried ? ['coil', 'Take the drive coil'] : ['', 'A drive coil, pulled out of some ship. The raiders strip whatever they bring down.'];
     return null;
   },
   use(id) {
@@ -156,7 +159,7 @@ const mission = {
       say('She will not start', 'The drive coil is gone: the raiders have had it out of her. Their salvage vault is at the foot of the lift shaft. The bunker by the bow leads down.', 8);
       for (const [what, x, z] of [['slinger', 62, 110], ['slinger', 62, 146], ['pyro', 44, 128]]) Enemies.spawn('raider', what, x, z, { x, z, group: 'vault', from: 26 }).born2 = true;
     } else if (id === 'coil') {
-      m.coil = true; Sound.pickup();
+      m.coil = true; Sound.pickup(); cmd({ k: 'fill', x: L.coil[0], y: L.coil[1] + 4, z: L.coil[2], r: 4, t: 0, only: 26 });
       say('Drive coil', 'Heavy, and warm. Fill the hopper to bring the lift up, and take the stairs back to the ship.', 6);
     } else if (id === 'fit') {
       m.fitted = true; m.hold = 40; m.wave = 3; Sound.pickup(); Sound.alarm();
@@ -219,6 +222,12 @@ const mission = {
     });
     if (G.enemies.some(e => e.type === 'burrower' && !e.idle && e.far < 60)) tipOnce('burrower', 'Burrower', 'It swims under loose sand, where bullets cannot reach it, and comes up under whoever walks there. After it bites it lies in the open for a few seconds: hit it then. A blast or the kinetic pulse throws it out of the sand. It cannot follow onto rock.');
     if (G.enemies.some(e => e.type === 'sunback' && !e.idle && e.far < 80)) tipOnce('sunback', 'Sunback', 'A lizard of the dunes, on nobody\'s side. It goes for the warmest thing it can see: a flame thrower first, then whoever has been longest in the sun. Keep your suit cool in the shade and it would sooner eat a raider.');
+    SECRETS3.forEach(([x, y, z, r, name, loot], k) => {
+      if (m.secrets[k] || Math.hypot(P.x - x, P.z - z) > r || Math.abs(P.y - y) > 8) return;
+      m.secrets[k] = true; Sound.ui();
+      say('Secret found', name + '. ' + m.secrets.filter(Boolean).length + ' of ' + SECRETS3.length + '.', 4);
+      loot.forEach((kind, n) => G.drop(kind, x + (n ? 3 : -3), y + 1, z));
+    });
     // ---- The Dredge ----
     // Sand falling on its back chokes it: under a hatch that is still pouring it stands and coughs, and can be hurt.
     const boss = G.enemies.find(e => e.type === 'dredge' && !e.dead && !e.idle);
@@ -228,7 +237,7 @@ const mission = {
       if (!(boss.choke > 0) && m.t > m.dredge) for (let n = 0; n < LEAKS3.length; n++) {
         const l = LEAKS3[n];
         if (!m.pulled[n] || m.t - m.pulledAt[n] > 40 || Math.abs(boss.y - l.lever[1]) > 20 || Math.hypot(boss.x - l.x, boss.z - l.z) > 11) continue;
-        boss.choke = 8; m.dredge = m.t + 14; Sound.growl(boss.far);
+        boss.choke = 8; m.choked = true; m.dredge = m.t + 14; Sound.growl(boss.far);
         say('The Dredge is choking', 'Sand is in its intakes. Hit it now.', 4);
         break;
       }
@@ -261,7 +270,7 @@ const mission = {
       for (const e of G.enemies) if (!e.dead && !e.idle && e.type === 'raider' && e.y < B.mid && Math.hypot(e.x - L.lens[0], e.z - L.lens[2]) < 75 && World.sees(Enemies.chest(e), L.lens)) n++;
       m.guard = Math.max(0, Math.min(1, m.guard + (n ? -dt * .025 * n : dt * .05)));
       if (m.guard <= 0) {
-        m.laser = false; cmd({ k: 'act', what: 'laser', on: false }); Sound.alarm();
+        m.laser = false; m.trips++; cmd({ k: 'act', what: 'laser', on: false }); Sound.alarm();
         say('The laser is out', 'They have knocked it out. Start it again at its lever.', 5);
       }
       // They come in from the west end of the Cistern, a few at a time.
@@ -273,7 +282,7 @@ const mission = {
       }
     }
     // ---- The vault and the coil ----
-    if (m.tried && !m.coil) Fx.glow([L.coil[0], L.coil[1] + 4, L.coil[2]], 40, [.5, 1.6, 2]);
+    if (!m.coil && P.x < 100 && P.y < B.mid) Fx.glow([L.coil[0], L.coil[1] + 5, L.coil[2]], 40, [.5, 1.6, 2]);
     // ---- Holding the ramp ----
     if (m.fitted && m.hold > 0) {
       m.hold -= dt;
@@ -314,7 +323,11 @@ const mission = {
   },
 
   ending(won, clock) {
-    return won ? ['Level three complete', `The snare is broken and the Meridian is off the sand, with her drive coil back where it belongs. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Times down: ${G.downs}.`]
+    const m = state();
+    // The rating: quick, unhurt, thorough, a point for keeping the laser running, and one for choking the Dredge. Nine to be had.
+    const found = m.secrets.filter(Boolean).length, mins = G.time / 60;
+    const points = (mins < 16 ? 2 : mins < 26 ? 1 : 0) + (G.downs === 0 ? 2 : G.downs <= 2 ? 1 : 0) + found + (m.tube && m.trips === 0 ? 1 : 0) + (m.choked ? 1 : 0), rating = points >= 8 ? 'S' : points >= 6 ? 'A' : points >= 4 ? 'B' : 'C';
+    return won ? ['Level three complete: rating ' + rating, `The snare is broken and the Meridian is off the sand, with her drive coil back where it belongs. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Times down: ${G.downs}. Secrets found: ${found} of ${SECRETS3.length}. The mining laser was knocked out ${m.trips === 0 ? 'not once' : m.trips === 1 ? 'once' : m.trips + ' times'}. The Dredge ${m.choked ? 'choked on the desert' : 'never tasted sand'}.`]
       : ['You are down', `You got as far as ${G.check ? G.check[2] : 'the dunes'}. Kills ${G.kills}. Time ${clock(G.time)}.`];
   },
   hud({ label, bar, S, H, cx, rx, ry, RED, AMBER, TEAL }) {
