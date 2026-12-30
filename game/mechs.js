@@ -50,6 +50,48 @@ BRAINS.scrapper = (e, dt, P, dx, dz, far) => {
   }
 };
 
+// The overseer: what the machines aboard answer to. It stands bolted to the deck of the bridge, between the door and the helm.
+// It is plated: acid, blasts and the pulse strip the plate, electricity does it double harm, bullets ring off until the plate is gone.
+// It lays a line across the room, then fires a cutting beam along it and swings the beam after its target at head height: under it,
+// crouched, is the safe place. The beam cuts whatever it crosses, the bridge's windows included. And it calls scrappers.
+TYPES.overseer = {
+  name: 'The overseer', hp: 900, shield: 0, armor: .9, speed: 0, half: 4.6, tall: 13, step: 0, jump: 0, pace: 0, blob: 6, gore: DARK, bits: 90, eye: 8, col: [1, .5, .1], big: true, fixed: true, boss: true, clamped: true, head: 1.4,
+  bare: 'Its plate is gone. Now the gun bites.',
+  onDie(e, c, far) {
+    G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 8, who: 2 }, { k: 'boom', x: c[0], y: e.y + 3, z: c[2], r: 5, who: 2 }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 50, t: DARK, wide: .7, size: 3 }, { k: 'gibs', x: c[0], y: c[1] + 3, z: c[2], n: 30, t: METAL, wide: .6, size: 2 });
+    Sound.growl(far); G.shake = Math.max(G.shake, 1);
+    if (G.overseerDown) G.overseerDown(e);
+  }
+};
+WEAK.overseer = 'shock';
+const BEAM_UP = 7.5;                                           // how high above its foot the beam leaves it
+BRAINS.overseer = (e, dt, P, dx, dz, far) => {
+  if (!e.set) { e.set = true; e.plate = e.topPlate = 320; e.state = 'rest'; e.clock = 2.5; e.call = 8; }
+  stand(e, dt);
+  e.spin = (e.spin || 0) + dt * (e.state === 'beam' ? 5 : 1);
+  e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * (e.state === 'beam' ? .5 : e.state === 'warn' ? .9 : 1.6));
+  e.clock -= dt;
+  const o = [e.x + Math.sin(e.yaw) * 5, e.y + BEAM_UP, e.z + Math.cos(e.yaw) * 5], d = [Math.sin(e.yaw), 0, Math.cos(e.yaw)];
+  if (e.state === 'warn' || e.state === 'beam') {
+    const h = World.ray(o, d, 110), t = h ? h.t : 110, end = [o[0] + d[0] * t, o[1], o[2] + d[2] * t];
+    if (e.state === 'warn') {
+      Fx.beam(o, end, [1, .3, .1], .06, 1);
+      if (e.clock < 0) { e.state = 'beam'; e.clock = 4; e.tick = 0; Sound.zap(far); }
+    } else {
+      Fx.beam(o, end, [1, .5, .15], .5, 2.6); Fx.beam(o, end, [1, .95, .75], .18, 3); Fx.glow(end, 26, [2.4, 1, .3]);
+      if ((e.tick -= dt) < 0) {                                // it cuts what it lands on
+        e.tick = .08;
+        if (h) G.cmds.push({ k: 'smash', x: end[0], y: end[1], z: end[2], r: 1.7, d, force: .5, chance: 1, only: .92 }, { k: 'burn', c: h.c, n: h.n });
+      }
+      // The player is hit when the line passes through them: it runs level, so a crouch under it is enough.
+      const along = (P.x - o[0]) * d[0] + (P.z - o[2]) * d[2], off = Math.abs((P.x - o[0]) * d[2] - (P.z - o[2]) * d[0]);
+      if (along > 0 && along < t + 1 && off < P.half + .8 && o[1] > P.y && o[1] < P.y + P.tall && !P.dead) G.hurt(40 * dt, e, 'fire');
+      if (e.clock < 0) { e.state = 'rest'; e.clock = e.hp < e.top * .5 ? 1.8 : 3; }
+    }
+  } else if (e.clock < 0 && e.sees && far < 120) { e.state = 'warn'; e.clock = 1.2; Sound.charge(far); }
+  if ((e.call -= dt) < 0) { e.call = e.hp < e.top * .5 ? 10 : 15; if (G.overseerCalls) G.overseerCalls(e); }
+};
+
 // The model: a low wedge of plate on four legs, one orange eye slit, and a saw as tall as itself out in front.
 const leg = (s, z) => ({ at: [3 * s, 3, z], fill: Models.side(s, set => { set.box(0, 0, -1, 2, 1, 0, C.steel2); set.box(2, -1, -1, 3, 1, 0, C.steel); set.box(3, -3, -1, 3, -2, 0, C.dark); }) });
 Models.MODELS.scrapper = Models.build(.5, [
@@ -66,6 +108,23 @@ Models.MODELS.scrapper = Models.build(.5, [
   } },
   leg(1, 2), leg(-1, 2), leg(1, -4), leg(-1, -4)
 ]);
+// The overseer: a drum of dark plate on a pedestal, a ring of plates that turns round it, one slit eye, three masts.
+Models.MODELS.overseer = Models.build(1, [
+  { at: [0, 0, 0], fill: set => {                                               // the pedestal, bolted down: it does not turn with the rest
+    set.box(-4, 0, -4, 4, 0, 4, C.dark); set.box(-3, 1, -3, 3, 1, 3, C.steel); set.box(-2, 2, -2, 2, 3, 2, C.steel2);
+    for (const [x, z] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) set(x, 1, z, C.orange, 1);
+  } },
+  { at: [0, 4, 0], fill: set => {                                               // the drum, and the eye in its face
+    set.ball(0, 4, 0, 4.4, 4.4, 4.4, (x, y, z) => (y + 20) % 3 === 0 ? C.steel : C.dark);
+    set.box(-2, 3, 4, 2, 4, 4, C.orange, 1); set.box(-1, 3, 5, 1, 4, 5, C.yellow, 1);
+    set.box(-1, 8, -1, 1, 9, 1, C.steel2);
+    for (const [x, z] of [[-2, -2], [2, -2], [0, 2]]) { set.box(x, 9, z, x, 11, z, C.dark); set(x, 12, z, C.red, 1); }
+  } },
+  { at: [0, 8, 0], fill: set => {                                               // the ring of plates
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, x = Math.round(Math.cos(a) * 6), z = Math.round(Math.sin(a) * 6); set.box(x, -2, z, x, 2, z, C.plate); set(x, 0, z, C.orange, 1); }
+  } }
+]);
+Models.RIGS.overseer = a => [[0, -a.yaw, 0, 0, 0, 0], [0, 0, 0, 0, Math.sin(a.t * 1.7) * .25, 0], [0, (a.spin || 0) - a.yaw, 0, 0, Math.sin(a.t * 1.7) * .25, 0]];
 Models.RIGS.scrapper = a => {
   const s = Math.sin(a.walk) * a.swing * .8, bob = Math.abs(Math.sin(a.walk * 2)) * .3 * a.swing, down = a.state === 'wind' ? -.5 : 0;
   return [[down * .15, 0, 0, 0, bob + down, 0], [a.spin || 0, 0, 0, 0, bob + down, 0], [s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [s, 0, 0, 0, bob, 0]];

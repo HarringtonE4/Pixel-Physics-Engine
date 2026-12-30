@@ -445,7 +445,7 @@ function bridge() {
   watch(h[0] + 3, FL + 7, h[2] - 4, h[0] + 5, FL + 7, h[2] + 4, CORE);
   // Rows of stations facing the bow, and the captain's chair.
   for (const [name, x, z, more] of [['desk', 896, 100], ['desk', 896, 150], ['desk', 916, 104], ['desk', 916, 146], ['desk', 936, 110], ['desk', 936, 142], ['barrier', 900, 122, 1], ['barrier', 900, 134, 1],
-    ['barrier', 926, 118, 1], ['barrier', 926, 136, 1], ['crate', 886, 90], ['crate', 886, 160], ['barrier', 946, 124, 1]])
+    ['barrier', 926, 118, 1], ['barrier', 926, 136, 1], ['crate', 886, 90], ['crate', 886, 160]])
     THINGS[name](x, z, more);
   fillBox(966, FL + 3, 126, 969, FL + 8, 130, (X, Y, Z) => Y < FL + 5 ? DARK : X === 966 ? PLASTIC : 0);
   for (const [x, z] of [[884, 108], [884, 146], [920, 126], [950, 104], [950, 150]]) lightPost(x, z);

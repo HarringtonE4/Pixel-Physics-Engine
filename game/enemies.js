@@ -473,7 +473,7 @@ function damage(e, amount, dir, at, how) {
   if (sore) { amount *= WEAK_BY; e.sore = 1.2; G.sawWeak(e.type, how); }     // a weakness doubles the harm, to a shield as to the body
   if (e.plate > 0) {                                               // the mech's armour: acid, a blast or the pulse strips it; bullets mostly ring off it
     e.plate -= how === 'acid' || how === 'pulse' || how === 'blast' ? amount : how === 'shock' ? amount * .6 : amount * .2;
-    if (e.plate <= 0) { e.plate = 0; Fx.burst(chest(e), 40, { c: [.82, .78, .67], speed: 30, up: 12, life: .9, size: .5, glow: 0 }); Sound.hit('metal', toPlayer(e)); G.say('Its armour is off', 'Now the gun bites. Aim for the cockpit.', 4); }
+    if (e.plate <= 0) { e.plate = 0; Fx.burst(chest(e), 40, { c: [.82, .78, .67], speed: 30, up: 12, life: .9, size: .5, glow: 0 }); Sound.hit('metal', toPlayer(e)); G.say('Its armour is off', e.T.bare || 'Now the gun bites. Aim for the cockpit.', 4); }
     amount *= .2;
   }
   if (e.shield > 0 && how === 'shock') {                           // electricity shorts any shield out, and spends half of itself doing it

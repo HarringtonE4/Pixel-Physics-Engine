@@ -18,8 +18,8 @@ const STAGES = [
   { id: 'cut', title: 'Cross the Cut', hint: 'The machines have sawn the ship in two. Run the gantry out from the console in the lock. There is no air out there, and your suit holds about forty seconds of it.' },
   { id: 'relays', title: 'Break the three relays', hint: 'A field bars the way to the bow. Three relays in engineering feed it: in the coolant pool, on the catwalk over the reactor, and in the crawlway under the deck.' },
   { id: 'fabs', title: 'Destroy the fabricators', hint: 'The crew deck is a foundry now. Three fabricators build scrappers out of the molten metal in their crucibles. Crack the crucibles, burst them, or quench them.' },
-  { id: 'helm', title: 'Take the helm', hint: 'The bridge is in the bow. Whoever holds the helm holds the ship.' },
-  { id: 'hold', title: 'Hold the bridge', hint: 'The engines need a minute to come up. Everything aboard is coming for you.' }
+  { id: 'helm', title: 'Take the helm', hint: 'The bridge is in the bow, and what the machines answer to stands before the helm. Its beam runs level, at head height: crouch under it. Acid, blasts and the pulse strip its plate.' },
+  { id: 'hold', title: 'Hold the bridge', hint: 'The jump drive needs a minute to spin up. Everything aboard is coming for you.' }
 ];
 // Who lives where: kind, x, z, group, { from: the height to look down from, hold: stays on its spot }.
 const P1 = (what, x, z, group, more) => [what, x, z, group, { from: IN, top: 26, ...more }];        // top: as high as a wasp may hang under this roof
@@ -43,8 +43,8 @@ const POSTS = [
   // The foundry: lancers among the cabins, turrets down the middle, and the acid walker the machines keep to melt the ship down.
   P1('lancer', 760, 128, 'cabins'), P1('lancer', 800, 120, 'cabins'), P1('drone', 780, 140, 'cabins'), P1('drone', 830, 120, 'cabins'),
   P1('turret', 816, 128, 'melt', { hold: true }), P1('spitter', 852, 130, 'melt'), P1('lancer', 840, 144, 'melt'),
-  // The bridge.
-  P1('lancer', 910, 118, 'bridge'), P1('lancer', 910, 138, 'bridge'), P1('turret', 950, 120, 'bridge', { hold: true }), P1('turret', 950, 136, 'bridge', { hold: true }), P1('drone', 930, 128, 'bridge')
+  // The bridge: the overseer, bolted to the deck before the helm, and two lancers to keep it company.
+  P1('overseer', 944, 128, 'bridge', { hold: true }), P1('lancer', 906, 112, 'bridge'), P1('lancer', 906, 144, 'bridge')
 ];
 // What lies about: kind, x, z, the height to look down from.
 const CACHES = [
@@ -61,8 +61,8 @@ const SECRETS = [[232.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', 
 const seen = { left: [], vents: [], gantry: -1 };
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, ran: false, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
-  relays: 3, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, helm: false, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false });
-const state = () => { if (!M || M.journey !== G.posts) M = fresh(); return M; };
+  relays: 3, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false });
+const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Render.space = 1; } return M; };
 
 // Somebody arrives and hunts at once: put down inside the ship, not on its roof.
 function arrive(what, x, z) {
@@ -85,6 +85,8 @@ const mission = {
   traits: { 1: ['Frame', 'the ship\'s bones: nothing breaks them'], 19: ['Glass', 'a hole through the hull lets the air out'], 25: ['Hull plate', 'a hole through the hull lets the air out'], 33: ['Field', 'holds air in, and you out'], 26: ['Core', 'lit, and hard: blasts and electricity break it'], 36: ['Ceramic', 'cracks under fire, and holds molten metal'], 10: ['Molten metal', 'burns whatever stands in it; water turns it to stone'] },
 
   enter() {                                                    // the lancers aboard are machines through and through
+    G.overseerCalls = e => { if (G.enemies.filter(o => o.type === 'scrapper' && !o.dead).length < 5) { say('', 'The overseer is calling scrappers', 3); for (const z of [110, 146]) arrive('scrapper', 886, z); } };
+    G.overseerDown = () => { state().bossDown = true; say('The overseer is down', 'Nothing answers the machines now. The helm is yours.', 6); };
     const T = Enemies.TYPES.lancer;
     mission.was = { gore: T.gore, col: T.col };
     T.gore = 30; T.col = [.6, .7, .8];
@@ -110,7 +112,7 @@ const mission = {
     if (!m.ran && near(L.gantry, 9)) return ['gantry', 'Run the gantry out'];
     const n = [2, 3, 4, 5].filter(d => !m.doors[d] && near(doorAt(d), 12)).sort((a, b) => Math.abs(doorAt(a)[0] - P.x) - Math.abs(doorAt(b)[0] - P.x))[0];
     if (n) return ['lock' + n, m.lockA || n !== 2 ? 'Cycle the airlock' : 'Open the airlock'];
-    if (m.fabsDown && !m.helm && near(L.helm, 10)) return ['helm', 'Take the helm'];
+    if (m.fabsDown && !m.helm && near(L.helm, 10)) return m.bossDown ? ['helm', 'Take the helm'] : ['', 'The helm answers to the overseer while it stands.'];
     if (!G.has.heavy && near([467, 0, 86], 6)) return ['heavy', 'Take the heavy rounds'];
     return null;
   },
@@ -140,7 +142,7 @@ const mission = {
       say('Heavy rounds', 'The machine gun now hits half again as hard, on plate and on cubes.', 5);
     } else if (id === 'helm') {
       m.helm = true; m.hold = 60; m.wave = 2; Sound.pickup(); Sound.alarm();
-      say('You have the helm', 'The engines are coming up. One minute. Everything aboard knows where you are.', 6);
+      say('You have the helm', 'The jump drive is spinning up. One minute. Everything aboard knows where you are.', 6);
     }
     return true;
   },
@@ -164,7 +166,7 @@ const mission = {
     if (id === 'cut') return !m.ran ? { p: [L.gantry[0], 17, L.gantry[2]], label: 'Gantry console' } : !m.doors[3] && P.x < 478 ? { p: doorAt(3), label: 'Outer door' } : { p: doorAt(5), label: 'Far airlock' };
     if (id === 'relays') { const left = L.relays.filter((r, n) => G.pylon[n].hp > 0); if (!left.length) return null; const r = near(left); return { p: [r[0], r[1] + 6, r[2]], label: 'Relay', find: true }; }
     if (id === 'fabs') { const left = L.fabs.filter((f, n) => m.fabs[n]).map(f => [f[0], FL + 14, f[1]]); return left.length ? { p: near(left), label: 'Fabricator' } : null; }
-    if (id === 'helm') return { p: [L.helm[0], L.helm[1] + 4, L.helm[2]], label: 'Helm' };
+    if (id === 'helm') { const boss = G.enemies.find(e => e.type === 'overseer' && !e.dead); return boss ? { p: [boss.x, boss.y + 15, boss.z], label: 'The overseer' } : { p: [L.helm[0], L.helm[1] + 4, L.helm[2]], label: 'Helm' }; }
     return null;
   },
   note() {
@@ -290,9 +292,17 @@ const mission = {
         Sound.wave();
         list.forEach((what, i) => { if (G.enemies.length < 30) arrive(what, 884 + (i % 2) * 5, 122 + i * 3); });
       }
-      if (m.hold <= 0) { m.hold = 0; m.endIn = 3; say('Engines lit', 'Hold on to something.', 4); Sound.door(); G.shake = Math.max(G.shake, .8); }
+      if (m.hold <= 0) {                                         // the jump: whoever is still aboard is left behind in the light
+        m.hold = 0; m.endIn = 5; say('Jump', 'Hold on to something.', 5); Sound.door(); Sound.charge(0); G.shake = Math.max(G.shake, .8);
+        for (const e of G.enemies) if (!e.dead && e.far > 30) Enemies.die(e, null);
+      }
     }
-    if (m.endIn > 0 && (m.endIn -= dt) <= 0) GAME.finish(true);
+    if (m.endIn > 0) {
+      m.endIn -= dt; m.jump = clamp(1 - m.endIn / 5, 0, 1);
+      Render.space = 2 + m.jump; G.shake = Math.max(G.shake, .25 + m.jump * .4);
+      if (m.endIn <= 0) { m.endIn = 0; GAME.finish(true); }
+    }
+    if (!m.bossDown && m.fabsDown && P.x > 880 && !G.enemies.some(e => e.type === 'overseer') && G.posts.every(o => o.p[0] !== 'overseer' || o.done)) m.bossDown = true;      // it is gone, however that happened
 
     // ---- Secrets, and how tense the music is ----
     SECRETS.forEach(([x, z, r, name, loot], k) => {
@@ -308,7 +318,10 @@ const mission = {
 
   ending(won, clock) {
     const m = state();
-    return won ? ['Level two complete', `The Meridian is yours, and away. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Times down: ${G.downs}. Lost to space through hull breaches: ${m.out}. Secrets found: ${G.secrets.filter(Boolean).length} of ${SECRETS.length}.`]
+    // The rating: quick, unhurt, thorough, and a point for letting the vacuum do the work. Nine points to be had.
+    const found = G.secrets.filter(Boolean).length, mins = G.time / 60;
+    const points = (mins < 14 ? 2 : mins < 24 ? 1 : 0) + (G.downs === 0 ? 2 : G.downs <= 2 ? 1 : 0) + found + (m.out >= 4 ? 1 : 0), rating = points >= 8 ? 'S' : points >= 6 ? 'A' : points >= 4 ? 'B' : 'C';
+    return won ? ['Level two complete: rating ' + rating, `The Meridian is yours, and she has jumped. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Times down: ${G.downs}. Lost to space through hull breaches: ${m.out}. Secrets found: ${found} of ${SECRETS.length}. Somewhere in the jump, something has taken hold of the ship and begun to pull.`]
       : ['You are down', `You got as far as ${G.check ? G.check[2] : 'the hangar'}. Kills ${G.kills}. Time ${clock(G.time)}.`];
   },
   hud({ label, bar, S, H, cx, rx, ry, TEAL, RED, AMBER }) {
@@ -319,7 +332,7 @@ const mission = {
       bar(cx - 80 * S, H * .74 + 6 * S, 160 * S, 7 * S, m.air, col);
     }
     if (m.vent) label('HULL BREACH' + (G.player.crouch && G.player.ground ? '  BOOTS LOCKED' : '  CROUCH TO HOLD ON'), cx, H * .74 - 16 * S, 14, Math.sin(G.time * 12) > 0 ? RED : AMBER, 'center', 700);
-    if (m.hold > 0) { label('ENGINES  0:' + String(Math.ceil(m.hold)).padStart(2, '0'), rx, ry + 2 * S, 18, AMBER, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.hold / 60, AMBER); }
+    if (m.hold > 0) { label('JUMP DRIVE  0:' + String(Math.ceil(m.hold)).padStart(2, '0'), rx, ry + 2 * S, 18, AMBER, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.hold / 60, AMBER); }
   }
 };
 mission.state = state;

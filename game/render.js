@@ -18,7 +18,7 @@ float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return vnoise(p)*.5+vnoise(p*2.1+7.)*.27+vnoise(p*4.3+19.)*.15+vnoise(p*8.9+3.)*.08;}
 vec3 spaceSky(vec3 rd){
-  float burn=max(space-1.,0.),limb=-.13+.07*min(burn,1.);          // how far under level the planet's edge lies
+  float jump=clamp(space-2.,0.,1.),burn=space<2.?max(space-1.,0.):0.,limb=-.13+.07*min(burn,1.);          // limb: how far under level the planet's edge lies
   vec3 col=vec3(.004,.006,.012);
   // Stars: one small square in a few of the cells the sky is cut into, as everything here is made of squares.
   vec3 g=rd*170.,c=floor(g);float h=h31(c);
@@ -39,6 +39,14 @@ vec3 spaceSky(vec3 rd){
     float air=exp(-(rd.y-limb)*26.);col+=vec3(.2,.45,1.)*air*.55;   // the thin blue line of the air
     col+=vec3(1.,.4,.1)*burn*exp(-(rd.y-limb)*5.)*.8;
   }
+  if(jump>0.){
+    // The jump: everything streams out of the point the bow is aimed at (east), in dashes, and at the end the sky goes white.
+    float a=atan(rd.z,rd.y),r=length(rd.yz)+.02,h=h21(vec2(floor(a*38.),3.));
+    float run=fract(log(r)*1.3-ptime*(1.5+h*2.)+h*7.);
+    float line=step(.5,h)*smoothstep(.5,.1,abs(fract(a*38.)-.5))*smoothstep(0.,.25,run)*smoothstep(1.,.6,run);
+    vec3 tunnel=vec3(.02,.04,.10)+vec3(.55,.75,1.)*line*(.5+r)+vec3(.6,.8,1.)*exp(-r*6.)*.9;
+    col=mix(col,tunnel,smoothstep(0.,.5,jump))+vec3(.8,.9,1.)*smoothstep(.8,1.,jump);
+  }
   return col;
 }
 vec3 fogOf(vec3 rd);
@@ -57,10 +65,10 @@ vec3 sky(vec3 rd){
   if(h<0.)col=mix(col,vec3(.12,.17,.13),smoothstep(0.,-.12,h));
   return col;
 }
-vec3 fogOf(vec3 rd){return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*max(space-1.,0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
+vec3 fogOf(vec3 rd){return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*(space<2.?max(space-1.,0.):0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
 vec3 haze(vec3 col,vec3 rd,float far){float k=1.-exp(-far*fogk());return mix(col,fogOf(rd),k);}
 // The light that comes from everywhere, and the colour that glowing cubes throw. Aboard the ship both are cooler and the first is dimmer.
-vec3 skyLight(vec3 n){return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+max(space-1.,0.)*vec3(.16,.05,.0):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
+vec3 skyLight(vec3 n){return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+(space<2.?max(space-1.,0.)*vec3(.16,.05,.0):clamp(space-2.,0.,1.)*vec3(.10,.15,.28)):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
 vec3 glowLight(){return space>.5?vec3(2.3,2.4,2.7):vec3(3.4,1.9,.9);}
 vec3 lampLight(vec3 p,vec3 n){
   vec3 sum=vec3(0);
