@@ -1,4 +1,5 @@
 // Level two's own machine: the scrapper. The fabricators aboard the Meridian build them to take the ship apart, and they hunt in packs.
+// Nothing on a deck stops one: it drives up and over crates, barriers, containers and ledges.
 // A scrapper runs at its prey, stops short, winds its saw up, and then charges in a dead straight line, cutting through whatever
 // is in the way: crates, barriers, thin walls. After a charge it has to let the saw run down, and that is the time to hit it.
 // Its feet are magnets: when a room loses its air, a scrapper stays where it is. Electricity does it double harm.
@@ -15,6 +16,32 @@ TYPES.scrapper = {
   }
 };
 WEAK.scrapper = 'shock';
+
+// A scrapper drives up and over what is in its way: anything up to ten cubes high that has room on top for it. Called after it
+// has tried to move. fx, fz: the way it is trying to go.
+const CLIMB = 10;
+function climb(e, dt, fx, fz) {
+  if (e.upTo) {
+    e.vy = 0; e.y = Math.min(e.upTo, e.y + 34 * dt);
+    if (e.y < e.upTo && !World.touches(e, e.x, e.y, e.z)) return true;
+    const x = e.x + e.ux * .8, z = e.z + e.uz * .8;                         // over the edge and on
+    if (e.y >= e.upTo && !World.touches(e, x, e.y, z)) { e.x = x; e.z = z; }
+    e.upTo = 0; e.stuck = e.jam = 0;
+    return false;
+  }
+  if (e.stuck < .12 || !e.ground) return false;
+  const l = Math.hypot(fx, fz);
+  if (l < .1) return false;
+  const ux = fx / l, uz = fz / l, Y = Math.floor(e.y);
+  for (let k = 1; k <= CLIMB; k++) {
+    if (World.touches(e, e.x, Y + k, e.z)) return false;                     // something overhead
+    if (World.touches(e, e.x + ux * 1.2, Y + k, e.z + uz * 1.2)) continue;
+    if (k <= e.step) return false;                                          // a step it takes anyway
+    e.upTo = Y + k + .05; e.ux = ux; e.uz = uz; e.stuck = 0;
+    return true;
+  }
+  return false;
+}
 
 BRAINS.scrapper = (e, dt, P, dx, dz, far) => {
   const T = e.T, dy = P.y - e.y, reach = e.half + P.half + 2.2;
@@ -43,8 +70,10 @@ BRAINS.scrapper = (e, dt, P, dx, dz, far) => {
     if ((e.clock -= dt) <= 0) { e.state = 'move'; e.wait = rand(.8, 2); }
   } else {
     // Closing in: each of a pack comes from its own side.
-    const out = clamp((far - 16) / 30, 0, 1) * 14 * e.side;
-    if (go(e, dt, P.x - dz / far * out, P.z + dx / far * out, T.speed) > 1.2 && (e.tick -= dt) < 0) { e.tick = .4; const p = front(e, e.half + 1, 2); G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r: 2, d: [Math.sin(e.yaw), .1, Math.cos(e.yaw)], force: .4, chance: .9, only: 2.5 }); }
+    const out = clamp((far - 16) / 30, 0, 1) * 14 * e.side, bx = e.x, bz = e.z;
+    const held = go(e, dt, P.x - dz / far * out, P.z + dx / far * out, T.speed);
+    if (climb(e, dt, Math.sin(e.yaw), Math.cos(e.yaw))) { e.walk += dt * 20; e.swing = 1; return; }
+    if (held > 1.2 && (e.tick -= dt) < 0) { e.tick = .4; const p = front(e, e.half + 1, 2); G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r: 2, d: [Math.sin(e.yaw), .1, Math.cos(e.yaw)], force: .4, chance: .9, only: 2.5 }); }
     if (far < 38 && far > 7 && e.sees && e.wait < 0 && Math.abs(dy) < 8 && e.ground) { e.state = 'wind'; e.clock = .55; Sound.charge(far); }
     else if (far < reach && Math.abs(dy) < 6 && e.bite <= 0 && !P.dead) { e.bite = .8; G.hurt(14, e, 'saw'); }
   }
@@ -81,7 +110,7 @@ BRAINS.overseer = (e, dt, P, dx, dz, far) => {
       Fx.beam(o, end, [1, .5, .15], .5, 2.6); Fx.beam(o, end, [1, .95, .75], .18, 3); Fx.glow(end, 26, [2.4, 1, .3]);
       if ((e.tick -= dt) < 0) {                                // it cuts what it lands on
         e.tick = .08;
-        if (h) G.cmds.push({ k: 'smash', x: end[0], y: end[1], z: end[2], r: 1.7, d, force: .5, chance: 1, only: .92 }, { k: 'burn', c: h.c, n: h.n });
+        if (h) G.cmds.push({ k: 'smash', x: end[0], y: end[1], z: end[2], r: 1.7, d, force: .5, chance: 1, only: .92 }, { k: 'burn', c: h.c, n: h.n }, { k: 'act', what: 'cut', c: h.c, d, r: 1.7 });      // metal too: there is nothing aboard to hide behind
       }
       // The player is hit when the line passes through them: it runs level, so a crouch under it is enough.
       const along = (P.x - o[0]) * d[0] + (P.z - o[2]) * d[2], off = Math.abs((P.x - o[0]) * d[2] - (P.z - o[2]) * d[0]);

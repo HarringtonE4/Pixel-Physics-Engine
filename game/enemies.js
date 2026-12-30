@@ -184,7 +184,10 @@ const BRAINS = {
   lancer(e, dt, P, dx, dz, far) {
     if (e.state === 'move') {
       skirmish(e, dt, P, dx, dz, far, 58);
-      if (e.sees && far < 100 && e.wait < 0 && !P.dead && G.time > (G.beamAt || 0)) { e.state = 'charge'; e.clock = .9; e.act = 1; Sound.charge(far); G.beamAt = G.time + 1.6; }   // two never open up in the same breath
+      // Where its beam cuts (level two), it also opens up on somebody who has just stepped behind something: it knows where they went.
+      if (e.sees) e.sawAt = G.time;
+      const knows = e.sees || (G.mission && G.mission.cut && G.time - (e.sawAt || -99) < 6);
+      if (knows && far < 100 && e.wait < 0 && !P.dead && G.time > (G.beamAt || 0)) { e.state = 'charge'; e.clock = .9; e.act = 1; Sound.charge(far); G.beamAt = G.time + 1.6; }   // two never open up in the same breath
       return;
     }
     stand(e, dt);
@@ -199,7 +202,7 @@ const BRAINS = {
       const hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .15);
       let t = hit ? hit.t : 230;
       if (tp >= 0 && tp < t) { t = tp; G.hurt(48 * dt, e, 'beam'); }
-      else if (hit && (e.tick -= dt) < 0) { e.tick = .07; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); }
+      else if (hit && (e.tick -= dt) < 0) { e.tick = .07; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); if (G.mission && G.mission.cut) G.mission.cut(hit.c, d); }
       const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
       Fx.beam(m, end, PINK, .3, 2.5); Fx.beam(m, end, WHITE, .1, 3);
       Fx.glow(end, 16, [2.2, .3, 1.4]);
