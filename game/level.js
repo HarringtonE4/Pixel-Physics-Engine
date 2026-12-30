@@ -11,6 +11,9 @@ const PASS = { x: 290, z: 50, half: -20, wide: 25 }, GATE = { x: 702, z: 84, hal
 // The second runs from the boneyard to the beacon's hill, and has fallen in at two places.
 const BORE = [[250, 8, 50], [262, 6, 51], [274, 3, 56], [285, 3, 68], [295, 3, 66], [304, 4, 54], [314, 6, 48], [326, 8, 47]], DEN = [290, 3, 68];
 const BORE2 = [[832, 8, 200], [845, 6, 201], [858, 4, 204], [870, 4, 202], [882, 4, 199], [894, 6, 197], [906, 8, 196]], PLUGS = [[858, 204], [882, 199]];
+// The stronghold on the last hill: the dome's middle and its half sizes (east-west, up, north-south), the ground it stands on,
+// the west wall's x, the first and last z of that wall, and how high the walls reach.
+const FORT = { x: 964, z: 90, a: 32, b: 42, c: 60, y: 10, wall: 944, north: 43, south: 137, top: 20 };
 const streamX = z => 540 + 9 * Math.sin(z / 28);            // the river runs north to south
 // The gorge: the river has cut deep into a long rise of rock that crosses the valley. The far (east) rim stands higher than the near
 // one, too high to jump to. bed: the river's floor. water: the first cube of air over the river. narrows: where it is thinnest (z).
@@ -38,6 +41,11 @@ const LEVEL = {
   gate: [GATE.x, GATE.z],
   bore2: [836, 200], out2: [908, 196],                      // the second bore: its mouth and its far end
   beacon: [968, 90], console: [963.5, 0, 90.5],
+  // The stronghold: three pylons feed the shield dome over it (x, height found while building, z): one on a tower in the boneyard,
+  // one in an acid pond there, one in a cave off the second bore.
+  pylons: [[783.5, 0, 64.5], [752.5, 0, 192.5], [870.5, 0, 221.5]],
+  fort: [FORT.x, FORT.z], fortGate: [FORT.wall, FORT.z],
+  alarm: [930.5, 0, 150.5],                                 // the mast on the way up to the stronghold
   landing: [960, 64],                                       // the pad the rescue ship comes down on
   pond: POND
 };
@@ -187,6 +195,7 @@ function ship() {
 function lowerRamp() { if (rampStage < 0) rampStage = 0; }
 function levelTick() {
   giantsTick();
+  domeTick();
   if (spanStage >= 0 && spanStage < spanCols.length * 5) {                                           // the deck runs out, a row from each end at a time
     if (spanStage % 5 === 0) for (const [i, t] of spanCols[spanStage / 5]) if (typeAt(i) !== WALL && !SOLID[typeAt(i)]) put(i, t);
     spanStage++;
@@ -327,6 +336,14 @@ const PROPS = {
     if (y < 13) return WOOD;
     return rim && (y === 15 || (a + b) % 4 === 0) ? WOOD : 0;
   }),
+  // The tower a shield pylon stands on: taller than the watchtower, with the pylon on its deck.
+  pylonTower: (x, z) => prop(x, z, 9, 24, 9, (a, y, b) => {
+    const side = a < 2 || a > 6, end = b < 2 || b > 6, mid = a >= 3 && a <= 5 && b >= 3 && b <= 5;
+    if (y < 15) return (side && end) || (y % 7 === 5 && (side || end)) ? WOOD : 0;
+    if (y < 17) return y === 16 && mid ? DARK : WOOD;
+    if (y < 24) return mid ? (y === 23 || y === 17 || ((a - 4) && (b - 4)) ? DARK : CORE) : 0;
+    return 0;
+  }),
   // A sheet of glass tilted at the sun on a metal post.
   solar: (x, z) => prop(x, z, 12, 10, 8, (a, y, b) => {
     const h = 5 + Math.floor(b / 2);
@@ -363,8 +380,8 @@ const LAYOUT = [
   // The boneyard.
   ['wall', 760, 100, 1], ['crate', 740, 130], ['barrel', 780, 160], ['container', 800, 110], ['log', 770, 60], ['tent', 812, 170], ['tower', 790, 140],
   // The beacon and its hill.
-  ['crate', 948, 84], ['wall', 942, 60, 1], ['wall', 976, 58, 1], ['crate', 974, 78], ['barrel', 946, 50], ['crate', 978, 84], ['wall', 950, 98, 1], ['barrel', 976, 102],
-  ['log', 930, 170], ['crate', 950, 150]
+  ['crate', 948, 84], ['wall', 976, 58, 1], ['crate', 974, 78], ['barrel', 946, 50], ['crate', 978, 84], ['wall', 950, 98, 1], ['barrel', 976, 102],
+  ['log', 930, 170], ['crate', 950, 160]
 ];
 
 // ---- The places on the way ----
@@ -479,7 +496,7 @@ function landing(x, z, r) {
 function lightBeacon() { const [x, z] = LEVEL.beacon; for (let y = topAt(x, z) + 30; y < topAt(x, z) + 34; y++) for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) put(at(x + a, y, z + b), CORE); }
 
 // ---- More pieces to build with ----
-// A bore: a round tunnel through anything, bedrock included, along a line of points [x, floor, z]. Stone ribs ring it every few steps,
+// A bore: a round tunnel through anything, bedrock included, along a line of points [x, floor, z]. Ribs of bone ring it every few steps,
 // the way the worm left them, and glowing crystal grows on the walls to see by.
 function bore(points, r) {
   const mid = [];
@@ -504,7 +521,7 @@ function bore(points, r) {
       if (Math.abs(along) >= .8 || far <= r - 1.6 || far >= r + 1 || !inside(X0 + X, y, Z0 + Z) || typeAt(i) !== EMPTY || Math.hypot(X0 + X - DEN[0], Z0 + Z - DEN[2]) < 16) continue;
       let clear = true;                                    // a rib never sticks out into the next stretch of the bore, where it bends
       for (let j = Math.max(0, k - 8); j <= Math.min(mid.length - 1, k + 8) && clear; j++) clear = Math.hypot(X0 + X - mid[j][0], y - (Math.round(mid[j][1]) + r * .62), Z0 + Z - mid[j][2]) > r - 1.9;
-      if (clear) put(i, STONE);
+      if (clear) put(i, BONE);
     }
     if (k % 13 === 7) crystals(Math.round(cx - dz * (r - 1.5) * (k % 2 ? 1 : -1)), Math.round(cz + dx * (r - 1.5) * (k % 2 ? 1 : -1)), floor, 3 + k % 3);
   });
@@ -530,15 +547,15 @@ function crystals(x, z, y, n) {
     for (let j = 0; j < tall; j++) { const i = at(X, Y + j, Z); if (typeAt(i) === EMPTY) put(i, j === tall - 1 ? GLASS : CORE); }
   }
 }
-// The worm's ribs: stone arches in a row, left lying where it died. They mark the mouth of the bore.
+// The worm's ribs: arches of bone in a row, left lying where it died. They mark the mouth of the bore.
 function ribs(x, z, dx, dz, n, r) {
   for (let k = 0; k < n; k++) {
     const cx = Math.round(x + dx * k * 8), cz = Math.round(z + dz * k * 8), y0 = Math.min(topAt(cx, cz), topAt(Math.round(cx - dz * r), Math.round(cz + dx * r)), topAt(Math.round(cx + dz * r), Math.round(cz - dx * r))), R = r - k % 2;
     for (let a = -R - 1; a <= R + 1; a++) for (let t = 0; t < 2; t++) {
       const X = Math.round(cx - dz * a + dx * t), Z = Math.round(cz + dx * a + dz * t), foot = Math.abs(a) >= R - 1 && Math.abs(a) <= R;
       if (!inside(X, 2, Z)) continue;
-      if (foot) { firm(X, Z); for (let Y = Math.max(1, topAt(X, Z) - 2); Y < y0; Y++) hollow(at(X, Y, Z), STONE); }      // each end is set in the bedrock
-      for (let y = 0; y <= R + 1; y++) { const far = Math.hypot(a, y), i = at(X, y0 + y, Z); if (far >= R - 1 && far <= R + .7 && typeAt(i) === EMPTY) put(i, STONE); }
+      if (foot) { firm(X, Z); for (let Y = Math.max(1, topAt(X, Z) - 2); Y < y0; Y++) hollow(at(X, Y, Z), BONE); }      // each end is set in the bedrock
+      for (let y = 0; y <= R + 1; y++) { const far = Math.hypot(a, y), i = at(X, y0 + y, Z); if (far >= R - 1 && far <= R + .7 && typeAt(i) === EMPTY) put(i, BONE); }
       used[X + Z * MAPW] = 1;
     }
   }
@@ -718,6 +735,106 @@ function wreck(x, z) {
 const SAP = new Set(), LOADS = [], HANG = [[362, 76, [1, 0], 14, 1], [386, 120, [0, 1], 13, 0], [452, 108, [-1, 0], 15, 1], [400, 170, [0, -1], 13, 0], [476, 150, [1, 0], 14, 1], [350, 150, [1, 0], 14, 0], [236, 76, [0, 1], 13, 0]];
 const BLAST = [[340, 100], [380, 60], [424, 96], [446, 170], [404, 206], [490, 128], [366, 190], [510, 180], [586, 130], [620, 170], [232, 62], [760, 150], [800, 80], [940, 120]];
 const BULBS = [[350, 120], [396, 150], [452, 190], [380, 90], [472, 84], [508, 124], [236, 40]];
+// ---- The stronghold ----
+// A shield pylon: a glowing core in a dark frame, three cubes square and seven high. The game watches the core.
+function pylonAt(n, x, y0, z) {
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let y = 0; y < 7; y++) hollow(at(x + a, y0 + y, z + b), y === 0 || y === 6 || (a && b) ? DARK : CORE);
+  LEVEL.pylons[n][1] = y0 + 3;
+  watch(x - 1, y0 + 1, z - 1, x + 1, y0 + 5, z + 1, CORE);
+}
+// The first pylon stands on a wooden tower: four legs, a deck, the pylon on the deck. Cut the legs and it comes down.
+function pylonTower(x, z) {
+  claim(x + 4, z + 4, 12);
+  PROPS.pylonTower(x, z);
+  let y = H - 2; while (y > 2 && typeAt(at(x + 4, y, z + 4)) === EMPTY) y--;        // the top of what was built
+  LEVEL.pylons[0][1] = y - 3;
+  watch(x + 3, y - 5, z + 3, x + 5, y - 1, z + 5, CORE);
+}
+// The second stands in a pond of acid, in a basin of bedrock that the acid cannot eat.
+function pylonPond(x, z) {
+  const R = 12, y0 = Math.max(4, topAt(x, z) - 1);              // the acid's surface is one cube under the ground round it
+  claim(x, z, R + 4);
+  for (let a = -R - 3; a <= R + 3; a++) for (let b = -R - 3; b <= R + 3; b++) {
+    const far = Math.hypot(a, b) + 1.5 * (hash2(x + a, z + b, 71) - .5), X = x + a, Z = z + b;
+    if (far > R + 3) continue;
+    const deep = far < R ? Math.min(3, 1 + Math.floor((R - far) * .8)) : 0;        // how far the basin goes down here
+    for (let y = 1; y < H - 2; y++) {
+      const i = at(X, y, Z);
+      if (y < y0 - deep || (far >= R && y < y0 + 1)) { if (typeAt(i) !== WALL) { put(i, EMPTY); cell[i] = WALL; count[WALL]++; count[EMPTY]--; } }
+      else if (y < y0) hollow(i, ACID);
+      else if (far < R + 1.5 && typeAt(i) !== EMPTY) hollow(i, EMPTY);
+    }
+    tops[X + Z * MAPW] = far < R ? y0 - deep : y0 + 1; beds[X + Z * MAPW] = tops[X + Z * MAPW];
+  }
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {                // the plinth: bedrock in the acid, a red cap a cube over it
+    for (let y = y0 - 3; y < y0; y++) { const i = at(x + a, y, z + b); if (typeAt(i) !== WALL) { put(i, EMPTY); cell[i] = WALL; count[WALL]++; count[EMPTY]--; } }
+    hollow(at(x + a, y0, z + b), REDP);
+  }
+  pylonAt(1, x, y0 + 1, z);
+}
+// The third is in a chamber off the second bore, between its two falls of earth.
+function pylonCave(x, fy, z0, z1) {
+  for (let z = z0; z <= z1 - 6; z++) for (let a = -3; a <= 3; a++) for (let y = fy; y <= fy + 9; y++) {
+    const i = at(x + a, y, z);
+    if (Math.hypot(a, (y - fy - 4) * .8) < 4.2 + .8 * (hash3(x + a, y, z, 72) - .5) && typeAt(i) !== EMPTY) hollow(i, EMPTY);
+  }
+  den(x, fy, z1, 10);
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) hollow(at(x + a, fy - 1, z1 + b), DARK);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let y = fy; y < fy + 8; y++) hollow(at(x + a, y, z1 + b), EMPTY);
+  pylonAt(2, x, fy, z1);
+  for (let z = z0; z < z1 - 2; z++) { const i = at(x - 2, fy - 1, z); if (typeAt(i) !== EMPTY && typeAt(i) !== WATER) hollow(i, REDP); }   // the cable shows the way in
+}
+// The alarm mast on the way up to the stronghold: a pole with a red lamp. While the lamp is whole it can call the fort.
+function alarmMast(x, z) {
+  claim(x, z, 4);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) firm(x + a, z + b);       // bedrock all round its foot, or it tips
+  const y0 = topAt(x, z);
+  for (let y = y0 - 2; y < y0 + 15; y++) hollow(at(x, y, z), y % 5 === 0 ? REDP : DARK);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let y = y0 + 15; y < y0 + 18; y++) hollow(at(x + a, y, z + b), REDP);
+  LEVEL.alarm[1] = y0 + 16;
+  watch(x - 1, y0 + 15, z - 1, x + 1, y0 + 17, z + 1, REDP);
+}
+// The fort: stone walls on three sides of the beacon's ground (the cliff is the fourth), a wooden gate between two gate towers in
+// the west wall, and a stretch of the south wall that was patched with earth.
+function fort() {
+  const F = FORT, wallAt = (X, Z, top, what) => { firm(X, Z); for (let y = Math.max(1, topAt(X, Z) - 2); y <= top; y++) { const i = at(X, y, Z); if (typeAt(i) === EMPTY || typeAt(i) === WALL || typeAt(i) === TURF || typeAt(i) === EARTH) hollow(i, what(y)); } };
+  const stone = (X, Z) => y => y === F.top ? DARK : (X * 3 + y * 5 + Z * 7) % 11 === 0 ? DARK : STONE;
+  for (let z = F.north; z <= F.south + 1; z++) for (let a = 0; a < 2; a++) {
+    const X = F.wall + a, gateway = Math.abs(z - F.z) <= 3;
+    if (gateway) { for (let y = F.y + 9; y <= F.top; y++) hollow(at(X, y, z), y === F.top ? DARK : STONE); if (!a) for (let y = topAt(X, z); y < F.y + 9; y++) hollow(at(X, y, z), WOOD); continue; }      // all wood: it can be shot, burned or broken through
+    wallAt(X, z, F.top + (a === 0 && z % 4 < 2 ? 2 : 0), stone(X, z));
+  }
+  for (const Z0 of [F.north, F.south]) for (let x = F.wall; x <= 1000; x++) for (let b = 0; b < 2; b++) {
+    const Z = Z0 + b, patch = Z0 === F.south && x >= 968 && x <= 973;
+    if (topAt(x, Z) > F.top) continue;
+    wallAt(x, Z, F.top + (b === (Z0 === F.north ? 0 : 1) && x % 4 < 2 ? 2 : 0), patch ? y => (y > F.y + 8 ? STONE : EARTH) : stone(x, Z));
+  }
+  // The gate towers: solid, with a flat top a turret stands on.
+  for (const s of [-1, 1]) for (let a = -2; a <= 3; a++) for (let b = 4; b <= 8; b++) wallAt(F.wall + a, F.z + s * b, F.top, y => y === F.top ? DARK : (y % 6 === 0 ? REDP : STONE));
+}
+// The shield dome: a shell of the same field as the gate, over the whole fort, on a footing of bedrock so that nobody digs under it.
+let domeCells = [], domeStage = -1;
+function dome() {
+  domeCells = []; domeStage = -1;
+  const F = FORT;
+  for (let x = F.x - F.a - 3; x <= Math.min(W - 2, F.x + F.a + 3); x++) for (let z = F.z - F.c - 3; z <= F.z + F.c + 3; z++) {
+    const flat = ((x - F.x) / F.a) ** 2 + ((z - F.z) / F.c) ** 2;
+    if (flat >= 1.1) continue;
+    if (flat >= 1) { for (let y = 1; y < topAt(x, z); y++) { const i = at(x, y, z); if (typeAt(i) !== WALL) { put(i, EMPTY); cell[i] = WALL; count[WALL]++; count[EMPTY]--; } } used[x + z * MAPW] = 1; }
+    for (let y = topAt(x, z); y < H - 2; y++) {
+      const f = flat + (Math.max(0, y - F.y) / F.b) ** 2, i = at(x, y, z);
+      if (f >= 1 && f < 1.1 && typeAt(i) === EMPTY) { put(i, FIELD); domeCells.push(i); }
+    }
+  }
+}
+function dropDome() { if (domeStage < 0) domeStage = 0; }
+function domeTick() {
+  if (domeStage < 0 || !domeCells.length) return;
+  let top = 0;                                                // it dies from the top down, a layer a tick
+  for (const i of domeCells) top = Math.max(top, i >> YS);
+  domeCells = domeCells.filter(i => { if (i >> YS < top) return true; if (typeAt(i) === FIELD) put(i, EMPTY); return false; });
+}
+
 // An earth fall across a bore: it has to be dug through.
 function plug(x, z) {
   for (let a = -3; a <= 3; a++) for (let b = -11; b <= 11; b++) for (let y = 1; y < 26; y++) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) put(i, EARTH); }
@@ -750,9 +867,14 @@ function buildLevel() {
   shed(674, 102);
   cable(687, 108, 700, 108); cable(700, 108, 700, 93);
   gate();
+  // The stronghold: the pylons with their cables, then the fort round the beacon and the dome over it.
+  pylonTower(779, 60); pylonPond(752, 192); pylonCave(870, 4, 206, 221);
+  cable(788, 69, 788, 196); cable(766, 196, 830, 196); cable(830, 196, 836, 200);
+  fort(); alarmMast(930, 150);
   beacon(LEVEL.beacon[0], LEVEL.beacon[1]);
   claim(LEVEL.landing[0], LEVEL.landing[1], 13); landing(LEVEL.landing[0], LEVEL.landing[1], 11);
   for (const [name, x, z, extra] of LAYOUT) PROPS[name](x, z, extra);
+  dome();
   // Trees: thin round the ship, thick in the Ironwood, none in the camp. The ones that will carry a load are planted first, where they are wanted.
   let k = 0;
   for (const [x, z, , high, heavy] of HANG) if (clearOf(x, z, 2) && !used[x + z * MAPW]) { tree(x, z, k++, false, high + (heavy ? 7 : 5) + 6); used[x + z * MAPW] = 2; }

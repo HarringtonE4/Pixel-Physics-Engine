@@ -5,7 +5,7 @@ const Keys = (() => {
 const ACTIONS = [
   ['forward', 'Move forward', 'KeyW'], ['back', 'Move back', 'KeyS'], ['left', 'Move left', 'KeyA'], ['right', 'Move right', 'KeyD'],
   ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['sprint', 'Sprint', 'ShiftLeft'], ['jump', 'Jump', 'Space'],
-  ['dash', 'Dash', 'KeyV'], ['crouch', 'Crouch (hold)', 'KeyC'], ['grenade', 'Grenade', 'KeyG'], ['oil', 'Oil grenade', 'KeyH'],
+  ['take', 'Swap for the gun on the ground', 'KeyV'], ['crouch', 'Crouch (hold)', 'KeyC'], ['grenade', 'Grenade', 'KeyG'], ['oil', 'Oil grenade', 'KeyH'],
   ['melee', 'Kinetic pulse (melee, it digs)', 'KeyQ'], ['vent', 'Vent the gun\'s heat', 'KeyR'],
   ['gun1', 'Machine gun in hand', 'Digit1'], ['gun2', 'Picked-up gun in hand', 'Digit2'], ['use', 'Use', 'KeyE'],
   ['pause', 'Pause', 'KeyP'], ['sound', 'Sound on or off', 'KeyM'], ['readout', 'Speed readout', 'KeyT']

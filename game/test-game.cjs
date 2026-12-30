@@ -122,7 +122,25 @@ run(30);
   s.command({ k: 'shoot', c: [L.gate[0], 12, L.gate[1]], d: [1, 0, 0], n: [-1, 0, 0], power: 1.6 }); run(5);
   const held = s.count[id('field')] === field;
   s.command({ k: 'gate' }); run(120);
-  ok('bullets do nothing to the gate, and it opens when the power is cut', held && field > 500 && s.count[id('field')] === 0, `field ${field} -> ${s.count[id('field')]}`);
+  const open = s.count[id('field')];
+  ok('bullets do nothing to the gate, and it opens when the power is cut', held && field - open > 500 && open > 20000, `field ${field} -> ${open}, the rest being the dome`);
+  // The shield dome over the stronghold stands until its pylons are down.
+  s.command({ k: 'dome' }); run(200);
+  ok('the shield dome comes down when it is told to', s.count[id('field')] === 0, `field ${open} -> ${s.count[id('field')]}`);
+}
+// The pylon on the wooden tower dies when the tower is shot out from under it.
+{
+  const before = s.marks()[3];
+  for (let r = 0; r < 30; r++) { for (const [a, b] of [[0, 0], [7, 0], [0, 7], [7, 7]]) for (const [da, db] of [[0, 0], [1, 0], [0, 1], [1, 1]]) s.command({ k: 'shoot', c: [779 + a + da, 11 + r % 3, 60 + b + db], d: [1, 0, 0], n: [-1, 0, 0], power: 1.6 }); s.step(); }
+  run(200);
+  ok('the tower falls with its legs shot, and its pylon with it', before === 1 && s.marks()[3] < .85, `pylon ${before.toFixed(2)} -> ${s.marks()[3].toFixed(2)}`);
+}
+// Bone: the worm's ribs stand, and a bullet takes more out of them than out of stone.
+{
+  const find = m => { for (let x = 730; x < 830; x++) for (let z = 90; z < 210; z++) for (let y = 40; y > 4; y--) { const u = type(x, y, z); if (u === id(m) && type(x, y + 1, z) === 0) return [x, y, z]; if (u) break; } return null; };
+  const lost = m => { const c = find(m), n = s.count[id(m)]; if (!c) return -1; for (let k = 0; k < 6; k++) s.command({ k: 'shoot', c, d: [0, -1, 0], n: [0, 1, 0], power: 1.6 }); run(3); return n - s.count[id(m)]; };
+  const bone = lost('bone'), stone = lost('stone');
+  ok('a bullet breaks more bone than stone', s.count[id('bone')] > 2000 && bone > stone && stone >= 0, `six rounds took ${bone} of bone and ${stone} of stone`);
 }
 // Digging takes the earth out of the cargo pod's doorway.
 {

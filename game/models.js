@@ -112,6 +112,29 @@ const MODELS = {
     ]);
   })(),
 
+  // A gun turret: a tripod that does not move, and a head with two barrels that swings round and tips.
+  turret: build(.5, [
+    { at: [0, 0, 0], fill: set => { set.box(-1, 0, -1, 1, 5, 1, C.steel); set.box(-3, 0, -3, 3, 0, 3, C.steel2); for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) set.box(x, 0, z, x, 2, z, C.dark); set.box(-2, 5, -2, 2, 5, 2, C.maroon); } },
+    { at: [0, 7, 0], fill: set => { set.box(-3, -1, -3, 3, 2, 2, (x, y, z) => (x + z + 20) % 4 === 0 ? C.steel2 : C.steel); set.box(-2, 3, -2, 2, 3, 1, C.maroon); for (const x of [-2, 2]) { set.box(x, 0, 3, x, 0, 9, C.dark); set(x, 0, 10, C.red, 1); } set.box(-1, 1, 3, 1, 1, 3, C.red, 1); } }
+  ]),
+
+  // The siege mech: two legs, a hull, a cockpit, a gun on each arm, and three armour plates that come off.
+  mech: (() => {
+    const leg = s => ({ at: [6 * s, 14, 0], fill: side(s, set => { set.box(-1, -2, -2, 2, 1, 2, C.steel2); set.box(0, -7, -1, 2, -2, 3, C.maroon2); set.box(0, -12, -2, 2, -7, 1, C.maroon); set.box(-2, -14, -4, 4, -12, 5, C.steel); set.box(-1, -9, 2, 3, -8, 3, C.steel2); }) });
+    const arm = s => ({ at: [9 * s, 22, 1], fill: side(s, set => { set.box(-1, -2, -3, 2, 2, 3, C.steel2); set.box(0, -1, 3, 1, 1, 12, C.steel); set.box(-1, -2, 12, 2, 2, 14, C.dark); set.box(0, -1, 15, 1, 1, 15, C.flame, 1); }) });
+    const shoulder = s => ({ at: [9 * s, 25, 0], fill: side(s, set => { set.box(-2, 0, -5, 4, 1, 5, C.plate); set.box(3, -5, -5, 4, 0, 5, C.plate); set.box(-2, 2, -3, 2, 2, 3, C.rust); }) });
+    return build(.82, [
+      { at: [0, 14, 0], fill: set => {
+        set.box(-6, 0, -5, 6, 3, 5, C.steel); set.box(-7, 4, -6, 7, 11, 6, (x, y, z) => (x + y + z + 60) % 5 === 0 ? C.maroon2 : C.maroon); set.box(-5, 12, -5, 5, 12, 4, C.steel2);
+        set.box(-3, 5, -8, 3, 9, -7, C.dark); set.box(-2, 6, -9, 2, 8, -9, C.flame, 1); for (const x of [-5, 5]) set.box(x, 13, -4, x, 16, -3, C.steel);
+      } },
+      { at: [0, 26, 3], fill: set => { set.box(-3, 0, -3, 3, 4, 3, C.steel2); set.box(-2, 1, 4, 2, 3, 4, C.yellow, 1); set.box(-3, 5, -2, 3, 5, 2, C.maroon); set.box(-1, 6, -1, 1, 7, 0, C.dark); } },
+      leg(1), leg(-1), arm(1), arm(-1),
+      { at: [0, 18, 7], fill: set => { set.box(-7, 0, 0, 7, 8, 1, (x, y) => (x + y + 40) % 6 === 0 ? C.rust : C.plate); set.box(-5, -3, 0, 5, -1, 1, C.plate); set.box(-2, 2, 2, 2, 6, 2, C.rust); } },
+      shoulder(1), shoulder(-1)
+    ]);
+  })(),
+
   brute: (() => {
     const arm = s => ({ at: [5 * s, 13, 0], fill: side(s, set => { set.box(0, -1, -2, 2, 1, 2, C.plate); set.box(0, -8, -1, 2, -2, 1, C.rust); set.box(-1, -11, -2, 3, -8, 2, C.rust2); set.box(-1, -11, 3, 3, -9, 3, C.plate); }) });
     const leg = s => ({ at: [2 * s, 7, 0], fill: set => { set.box(-1, -5, -2, 1, -1, 2, C.rust2); set.box(-2, -7, -2, 2, -6, 3, C.rust); set.box(-1, -3, 3, 1, -2, 3, C.plate); } });
@@ -189,6 +212,13 @@ const RIGS = {
   // lean: tipping forward as it comes in. sway: hanging in the air. ramp: 0 shut (upright against the doorway) to 1 down.
   shuttle: a => { const sway = Math.sin(a.t * 1.7) * .03 * (a.air || 0), bob = Math.sin(a.t * 2.3) * .25 * (a.air || 0), lean = a.lean || 0;
     return [[lean, 0, sway, 0, bob, 0], [lean - (a.air || 0) * .12, 0, sway, 0, bob, 0], [lean - (a.air || 0) * .12, 0, sway, 0, bob, 0], [lean + 1.45 - 2.09 * (a.ramp || 0), 0, sway, 0, bob, 0]]; },
+  turret: a => [[0, -a.yaw, 0, 0, 0, 0], [-a.aim, 0, 0, 0, -(a.kick || 0) * .6, 0]],
+  // off: 0 while the armour is on, then the plates drop away. beam: the cockpit glares while the beam is charging.
+  mech: a => {
+    const s = stride(a, .4), bob = Math.abs(Math.sin(a.walk)) * .8 * a.swing, slam = Math.sin((a.state === 'stomp' ? a.act : 0) * Math.PI), fire = a.state === 'mortar' ? Math.sin(a.act * Math.PI) : 0, off = (a.off || 0) * 60;
+    return [[slam * .25, 0, Math.sin(a.walk) * .03 * a.swing, 0, bob - slam * 2, 0], [-(a.aim || 0) * .5 + slam * .25, 0, 0, 0, bob - slam * 2, 0], [s + slam * .3, 0, 0, 0, 0, 0], [-s + slam * .3, 0, 0, 0, 0, 0],
+      [-.2 - fire * .9, 0, 0, 0, bob - slam * 2, 0], [-.2 - fire * .9, 0, 0, 0, bob - slam * 2, 0], [slam * .25, 0, 0, 0, bob - slam * 2 - off, off * .3], [slam * .25, 0, 0, off * .2, bob - slam * 2 - off, 0], [slam * .25, 0, 0, -off * .2, bob - slam * 2 - off, 0]];
+  },
   brute: a => {
     const s = stride(a, .55), bob = Math.abs(Math.sin(a.walk)) * .7 * a.swing, ram = a.ram || 0, slam = Math.sin(a.act * Math.PI);
     return [[.15 + ram * .5 + slam * .3, 0, 0, 0, bob, 0], [-ram * .3, 0, 0, 0, bob, ram * 2], [-s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];

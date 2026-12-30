@@ -6,20 +6,21 @@ const W = MAPW, H = MAPH, D = MAPD, N = W * H * D, UP = W * D;
 const XB = Math.log2(W), YS = XB + Math.log2(D), XM = W - 1, ZM = D - 1;          // x = i & XM, z = i >> XB & ZM, y = i >> YS
 const NAMES = ['empty', 'wall', 'stone', 'wood', 'sand', 'gunpowder', 'ice', 'plant', 'water', 'oil',
   'lava', 'acid', 'ember', 'fire', 'smoke', 'steam', 'burning oil', 'TNT', 'lit TNT', 'glass', 'dirt', 'mud', 'wet sand',
-  'metal', 'plastic', 'hull', 'core', 'turf', 'gore', 'red plastic', 'dark metal', 'earth', 'leaf', 'field', 'brood', 'husk'];
-const [EMPTY, WALL, STONE, WOOD, SAND, GUN, ICE, PLANT, WATER, OIL, LAVA, ACID, EMBER, FIRE, SMOKE, STEAM, BURNOIL, TNT, LIT, GLASS, DIRT, MUD, WETSAND, METAL, PLASTIC, HULL, CORE, TURF, GORE, REDP, DARK, EARTH, LEAF, FIELD, COMB, HUSK] = NAMES.keys();
+  'metal', 'plastic', 'hull', 'core', 'turf', 'gore', 'red plastic', 'dark metal', 'earth', 'leaf', 'field', 'brood', 'husk', 'bone'];
+const [EMPTY, WALL, STONE, WOOD, SAND, GUN, ICE, PLANT, WATER, OIL, LAVA, ACID, EMBER, FIRE, SMOKE, STEAM, BURNOIL, TNT, LIT, GLASS, DIRT, MUD, WETSAND, METAL, PLASTIC, HULL, CORE, TURF, GORE, REDP, DARK, EARTH, LEAF, FIELD, COMB, HUSK, BONE] = NAMES.keys();
 // Field is the energy gate: nothing marks it. Brood is the inside of a nest mound: it burns. Husk is the dry skin of one: it burns faster still.
+// Bone is what the worm left: it stands like stone, but breaks, chips and dissolves more easily.
 // Turf and earth are the ground: they stay where they are, like the wall, but can be dug, blasted and dissolved. Leaves are a plant that does not grow.
 
 // One entry per material, in the order above.
 const FIXED = 100;
-const DENSITY = Int8Array.of(0, FIXED, FIXED, FIXED, 6, 5, FIXED, FIXED, 3, 2, 4, 3, FIXED, -1, -2, -2, 2, FIXED, FIXED, FIXED, 6, 5, 6, FIXED, FIXED, FIXED, FIXED, FIXED, 5, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED);
+const DENSITY = Int8Array.of(0, FIXED, FIXED, FIXED, 6, 5, FIXED, FIXED, 3, 2, 4, 3, FIXED, -1, -2, -2, 2, FIXED, FIXED, FIXED, 6, 5, 6, FIXED, FIXED, FIXED, FIXED, FIXED, 5, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED);
 const STILL = 0, POWDER = 1, LIQUID = 2, TIMED = 3, GROWS = 4;
-const KIND = Uint8Array.of(0, 0, 0, 0, 1, 1, 0, 4, 2, 2, 2, 2, 3, 3, 3, 3, 3, 0, 3, 0, 1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0);
-const BURN = Uint8Array.of(0, 0, 0, 2, 0, 60, 0, 5, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 5, 0, 25, 30);     // % per tick beside heat
-const MELT = Uint8Array.of(0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-const DISSOLVE = Uint8Array.of(0, 0, 3, 8, 4, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 4, 4, 4, 1, 0, 1, 2, 4, 12, 0, 1, 4, 15, 0, 12, 12);
-const GLOW = Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 1, 6, 12, 0, 0, 10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 9, 3, 0);
+const KIND = Uint8Array.of(0, 0, 0, 0, 1, 1, 0, 4, 2, 2, 2, 2, 3, 3, 3, 3, 3, 0, 3, 0, 1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
+const BURN = Uint8Array.of(0, 0, 0, 2, 0, 60, 0, 5, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 5, 0, 25, 30, 0);     // % per tick beside heat
+const MELT = Uint8Array.of(0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+const DISSOLVE = Uint8Array.of(0, 0, 3, 8, 4, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 4, 4, 4, 1, 0, 1, 2, 4, 12, 0, 1, 4, 15, 0, 12, 12, 7);
+const GLOW = Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 1, 6, 12, 0, 0, 10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 9, 3, 0, 0);
 
 const REACH = 8;      // how far a liquid looks sideways for a drop
 const BUDGET = 20;    // sideways wandering moves a liquid gets after each fall
@@ -40,6 +41,7 @@ const cell = new Uint32Array(N);
 const count = new Int32Array(NAMES.length);
 let awake = new Uint8Array(CHUNKS), next = new Uint8Array(CHUNKS);
 let tick = 0, now = 0, skipResting = true;
+let epoch = 0;                                             // which building of the level this is, as the page counts them
 const stamped = new Int32Array(BW * BD * CH * 3);
 
 const at = (x, y, z) => x + z * W + y * UP;
@@ -116,8 +118,8 @@ function retireStamps() {
 // Solid cubes that share a face are one piece. A piece with no cube standing on the floor is a chunk:
 // it drops one cube a tick until something solid or a powder stops it, and floats if it is light enough.
 
-const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0);
-const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, 0, 0);   // compare with DENSITY of the liquids
+const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1);
+const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, 0, 0, 4);   // compare with DENSITY of the liquids
 const WELD = 30;                       // ticks a landed chunk rests before it joins what it touches
 const piece = new Uint16Array(N);      // 0 = at rest; a moving chunk has its own number, so it slides past walls instead of sticking
 const seen = new Uint32Array(N), queue = new Int32Array(N);
@@ -316,7 +318,7 @@ function shift(c, old, dir) {
 const SMALLEST = 8, LARGEST = 9000;    // cubes in a body; anything else drops straight down
 const MOST_BODIES = 80;
 const GRAVITY = .045;                  // cubes per tick, per tick
-const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, 0, 0);   // landing speed that shatters it
+const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, 0, 0, .8);   // landing speed that shatters it
 const D26 = []; for (const y of [-UP, 0, UP]) for (const z of [-W, 0, W]) for (const x of [-1, 0, 1]) if (x || y || z) D26.push(x + y + z);
 let bodies = [];
 const bodyById = new Map(), calm = new Map(), kicks = new Map();   // calm: pieces that tumbled and came to rest
@@ -850,7 +852,7 @@ function pressBody(from) {
 const FUSE = 45;                      // ticks from lighting TNT to the bang
 const MAX_DEBRIS = 5000;
 // How much of a blast's strength each cube it passes through uses up.
-const TOUGH = Float32Array.of(0, 1e9, 1.5, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 3.5, .4, 2.6, 3, 1, .3, .4, 3.5, 1, .3, 1e9, .5, .4);
+const TOUGH = Float32Array.of(0, 1e9, 1.5, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 3.5, .4, 2.6, 3, 1, .3, .4, 3.5, 1, .3, 1e9, .5, .4, .75);
 let booms = [], debris = [], bangs = 0;
 
 // Gunpowder in the open burns like a fuse. Packed on nearly all sides, it goes off.
@@ -935,6 +937,7 @@ function blast({ x: X, y: Y, z: Z, r: R, gun, who = 0 }) {
       case LIT: setLife(i, Math.min(lifeOf(i), 2 + r % 8)); continue;
       case GUN: put(i, FIRE); continue;
       case STONE: if (chance < 40) thrown = STONE; break;
+      case BONE: if (chance < 55) thrown = BONE; break;              // splinters
       case WOOD: thrown = chance < 35 ? WOOD : chance < (gun ? 37 : 55) ? EMBER : 0; break;
       case ICE: case GLASS: if (chance < 40) thrown = t; break;
       case METAL: case DARK: case HULL: if (chance < 50) thrown = t; break;
@@ -1418,7 +1421,7 @@ function shove([X, Y, Z, half = 1.9, tall = 8]) {
 
 let events = [];                       // blasts since the page last heard, so it can hurt, shake and sound
 // How well a material stands up to a hit: 1 never breaks, 0 always does.
-const HARD = Float32Array.of(0, 1, .62, .3, 0, 0, .35, 0, 0, 0, 0, 0, .2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .95, 0, .9, .93, .25, 0, 0, .95, .25, 0, 1, .2, .2);
+const HARD = Float32Array.of(0, 1, .62, .3, 0, 0, .35, 0, 0, 0, 0, 0, .2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .95, 0, .9, .93, .25, 0, 0, .95, .25, 0, 1, .2, .2, .4);
 const inside = (x, y, z) => x >= 1 && y >= 1 && z >= 1 && x < W - 1 && y < H - 1 && z < D - 1;
 
 // A cube leaves the grid and flies.
@@ -1464,7 +1467,7 @@ function smash({ x, y, z, r = 1.3, d = [0, 1, 0], force = .4, chance = 1, only =
     if (q % 1000 >= chance * (1 - far / (r + .5)) * (1 - HARD[t]) * 1000) continue;
     broke++;
     const wild = b => ((q >>> b & 63) - 31.5) / 110;
-    if ((q >>> 26 & 3) === 0 && KIND[t] !== LIQUID) put(i, t === STONE ? SMOKE : EMPTY);       // some just crumble to dust
+    if ((q >>> 26 & 3) === 0 && KIND[t] !== LIQUID) put(i, t === STONE || t === BONE ? SMOKE : EMPTY);       // some just crumble to dust
     else fling(i, t === EARTH || t === TURF ? DIRT : t, d[0] * force + wild(8), Math.abs(d[1] * force) * .5 + .12 + Math.abs(wild(14)), d[2] * force + wild(20));
   }
   return broke;
@@ -1492,7 +1495,7 @@ function shoot({ c: [x, y, z], d, n, power = 1 }) {
   const f = at(x + n[0], y + n[1], z + n[2]);
   if (inside(x + n[0], y + n[1], z + n[2]) && typeAt(f) === EMPTY) {
     if (HARD[t] > .8 && !broke) put(f, FIRE, 2);                // a spark
-    else if ((t === STONE || t === WALL) && rnd(i, 87 + tick) % 3 === 0) put(f, SMOKE, 20);     // dust
+    else if ((t === STONE || t === WALL || t === BONE) && rnd(i, 87 + tick) % 3 === 0) put(f, SMOKE, 20);     // dust
   }
 }
 
@@ -1591,7 +1594,7 @@ function pulse({ x, y, z, r, d, force = 1 }) {
   }
 }
 
-const COMMANDS = { shoot, smash, burn, fill, dig, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, beacon: () => { lightBeacon(); }, shove };
+const COMMANDS = { shoot, smash, burn, fill, dig, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, beacon: () => { lightBeacon(); }, shove };
 function command(m) { const f = COMMANDS[m.k]; if (f) f(m); }
 
 // ---- Handing the picture to the page ----
@@ -1667,7 +1670,7 @@ if (typeof WorkerGlobalScope !== 'undefined') {
       const reach = Math.max(Math.abs(lo), Math.abs(hi)), speed = Math.hypot(m.v[0], m.v[1], m.v[2]) + Math.hypot(m.w[0], m.w[1], m.w[2]) * reach * .6;
       moving.set([m.p[0] + R[j] * lo, m.p[1] + R[3 + j] * lo, m.p[2] + R[6 + j] * lo, m.p[0] + R[j] * hi, m.p[1] + R[3 + j] * hi, m.p[2] + R[6 + j] * hi, thick, speed], k * 8);
     }
-    postMessage({ blocks, f, changed: list, count: Array.from(count), cost, rate, tick, events, moving, flying: debris.length, marks: marks(), spots: [LEVEL.cell[1], LEVEL.generator[1], LEVEL.console[1], LEVEL.winch[1]] }, [blocks.buffer, f.buffer]);
+    postMessage({ blocks, f, changed: list, count: Array.from(count), cost, rate, tick, events, moving, flying: debris.length, epoch, marks: marks(), spots: [LEVEL.cell[1], LEVEL.generator[1], LEVEL.console[1], LEVEL.winch[1], LEVEL.pylons[0][1], LEVEL.pylons[1][1], LEVEL.pylons[2][1], LEVEL.alarm[1]] }, [blocks.buffer, f.buffer]);
     events = [];
   };
   const loop = () => {
@@ -1687,7 +1690,7 @@ if (typeof WorkerGlobalScope !== 'undefined') {
     if ('paused' in m) paused = m.paused;
     if ('speed' in m) speed = m.speed;
     if (m.walkers) walkers = m.walkers;
-    if (m.level) { buildLevel(); dirty.fill(1); stale = true; }
+    if (m.level) { buildLevel(); epoch = m.level; dirty.fill(1); stale = true; }
     if (m.cmds) { for (const c of m.cmds) command(c); markDirty(); stale = true; }
     if (m.once) once();
   };

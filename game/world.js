@@ -3,7 +3,7 @@
 const World = (() => {
 const W = MAPW, H = MAPH, D = MAPD, UP = W * D;
 // What a cube is to a body: 0 = it passes through, 1 = loose grains, 2 = solid, 3 = liquid. One entry per material of sim.js.
-const FEEL = Uint8Array.of(0, 2, 2, 2, 1, 1, 2, 0, 3, 3, 3, 3, 2, 0, 0, 0, 3, 2, 2, 2, 1, 3, 1, 2, 2, 2, 2, 2, 0, 2, 2, 2, 0, 2, 2, 2);
+const FEEL = Uint8Array.of(0, 2, 2, 2, 1, 1, 2, 0, 3, 3, 3, 3, 2, 0, 0, 0, 3, 2, 2, 2, 1, 3, 1, 2, 2, 2, 2, 2, 0, 2, 2, 2, 0, 2, 2, 2, 2);
 const FLYING = 255;                                   // the shade of a cube in flight: it holds nobody up
 let vox = null;
 const w = { W, H, D, FEEL, get vox() { return vox; }, set vox(v) { vox = v; } };

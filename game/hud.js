@@ -9,7 +9,8 @@ const TRAITS = { 1: ['Bedrock', 'nothing breaks it'], 2: ['Stone', 'chips slowly
   9: ['Oil', 'burns'], 10: ['Lava', 'burns everything'], 11: ['Acid', 'eats almost anything'], 16: ['Burning oil', 'keep out'], 17: ['TNT', 'one bullet sets it off'], 19: ['Glass', 'shatters'], 20: ['Loose dirt', 'slides'],
   23: ['Metal', 'bullets spark off it'], 24: ['Plastic', 'bullets go through, fire melts it'], 25: ['Hull plate', 'holds against bullets'], 26: ['Reactor', 'keep this whole'], 27: ['Turf', 'blasts dig it out'],
   29: ['Fuel barrel', 'shoot it and stand back'], 30: ['Metal', 'bullets spark off it'], 31: ['Earth', 'blasts dig it out'], 32: ['Leaves', 'burn fast, hide nothing from a beam'],
-  33: ['Energy gate', 'nothing gets through while it has power'], 34: ['Brood', 'the inside of a nest: it burns'], 35: ['Husk', 'the dry skin of a nest: it catches fire easily'] };
+  33: ['Energy field', 'nothing gets through while it has power'], 34: ['Brood', 'the inside of a nest: it burns'], 35: ['Husk', 'the dry skin of a nest: it catches fire easily'],
+  36: ['Bone', 'breaks more easily than stone, and acid eats it'] };
 const font = (px, bold = 600) => { c.font = `${bold} ${Math.round(px * S)}px Rajdhani, "Segoe UI", system-ui, sans-serif`; };
 const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 
@@ -69,6 +70,7 @@ function draw(dt, fps) {
     if (p[2] < 1 || p[2] > 160) continue;
     c.fillStyle = k.kind === 'medkit' ? '#44e06a' : AMBER;
     c.beginPath(); c.moveTo(p[0], p[1] + 6 * S); c.lineTo(p[0] - 5 * S, p[1] - 3 * S); c.lineTo(p[0] + 5 * S, p[1] - 3 * S); c.fill();
+    if (G.ALTS[k.kind] && p[2] < 60) label(G.ALTS[k.kind].name.toUpperCase(), p[0], p[1] - 9 * S, 12, k === G.offer ? WHITE : 'rgba(242,245,247,.7)', 'center', 700);
   }
   // Where to go.
   if (G.goal && !G.goal.vague) {
@@ -152,10 +154,6 @@ function draw(dt, fps) {
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();
   c.strokeStyle = ready ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(px, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - Math.min(1, P.melee / 1.1))); c.stroke();
   label(Keys.short('melee').slice(0, 3), px, py + 5 * S, 13, ready ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
-  const dx2 = px - 30 * S, dashOk = P.dashWait <= 0;
-  c.strokeStyle = DIM; c.beginPath(); c.arc(dx2, py, 9 * S, 0, 7); c.stroke();
-  c.strokeStyle = dashOk ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(dx2, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.dashWait / 1.3)); c.stroke();
-  label(Keys.short('dash').slice(0, 3), dx2, py + 5 * S, 13, dashOk ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
 
   // Top middle: the compass, with a mark for every enemy.
   const cw2 = Math.min(460 * S, W * .5), top = 26 * S, span = Math.PI * .75;
@@ -186,7 +184,7 @@ function draw(dt, fps) {
   if (G.has.heavy) { label('HEAVY ROUNDS', rx, ry, 14, AMBER, 'right', 700); ry += 18 * S; }
   if (G.rescue && !G.rescue.aboard) {
     const left = Math.max(0, G.RESCUE.eta - G.rescue.t), down = G.rescue.landed;
-    label(down ? 'RESCUE SHIP ON THE PAD' : 'RESCUE SHIP  ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), rx, ry + 2 * S, 18, down ? TEAL : AMBER, 'right', 700);
+    label(down ? 'RESCUE SHIP ON THE PAD' : G.rescue.held ? 'RESCUE SHIP HOLDING OFF' : 'RESCUE SHIP  ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), rx, ry + 2 * S, 18, down ? TEAL : G.rescue.held ? RED : AMBER, 'right', 700);
     if (!down) bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - left / G.RESCUE.eta, AMBER);
     ry += (down ? 22 : 34) * S;
   }
@@ -194,6 +192,22 @@ function draw(dt, fps) {
     label('GENERATOR', rx, ry, 14, G.gen.hit > 0 ? RED : 'rgba(242,245,247,.8)', 'right');
     bar(rx - 190 * S, ry + 7 * S, 184 * S, 10 * S, G.gen.hp / G.gen.top, '#40d8ff');
   }
+  // The boss: its name and two bars across the top, armour over health.
+  const boss = G.enemies.find(e => e.T.boss && !e.dead);
+  if (boss) {
+    const w = Math.min(W * .5, 520 * S), x = cx - w / 2, y = 64 * S;
+    label(boss.name.toUpperCase(), cx, y - 6 * S, 16, WHITE, 'center', 700);
+    if (boss.plate > 0) { bar(x, y, w, 7 * S, boss.plate / boss.topPlate, '#d2c7ab'); label('ARMOUR', x - 8 * S, y + 7 * S, 11, 'rgba(242,245,247,.8)', 'right'); }
+    bar(x, y + 10 * S, w, 10 * S, boss.hp / boss.top, RED);
+  }
+  if (G.alarm && G.alarm.state === 'ringing') { label('ALARM  0:' + String(Math.ceil(G.alarm.t)).padStart(2, '0') + '  SHOOT THE LAMP', rx, ry + 2 * S, 16, RED, 'right', 700); ry += 24 * S; }
+  if (G.pylon) G.pylon.forEach((p, n) => {
+    const q = LEVEL.pylons[n];
+    if (p.hp <= 0 || !(p.hit > 0 || (p.hp < p.top && Math.hypot(P.x - q[0], P.z - q[2]) < 50))) return;
+    label('SHIELD PYLON', rx, ry, 14, p.hit > 0 ? RED : 'rgba(242,245,247,.8)', 'right');
+    bar(rx - 190 * S, ry + 7 * S, 184 * S, 10 * S, p.hp / p.top, '#40d8ff');
+    ry += 30 * S;
+  });
   if (Render.trouble) label(Render.trouble, 28 * S, H - 14 * S, 11, 'rgba(255,255,255,.55)');
   if (G.debug) {
     label(`${Math.round(fps)} frames/s   picture ${Math.round((G.scale || 1) * (G.res || 1) * 100)}%   game ${(G.ms || 0).toFixed(1)} ms   frame ${(G.ms2 || 0).toFixed(1)} ms   map ${(G.cost || 0).toFixed(1)} ms x ${Math.round(G.rate || 0)}/s   sent ${Math.round(Render.sent / 1024)} KB   fire ${G.count ? G.count[13] : 0}   smoke ${G.count ? G.count[14] : 0}   flying ${G.flying || 0}   foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.8)');
@@ -213,7 +227,7 @@ function draw(dt, fps) {
     lines.forEach((l, k) => label(l, x + 14 * S, y + (42 + k * 19) * S, 15, 'rgba(242,245,247,.88)'));
     c.globalAlpha = 1;
   }
-  if (G.phase === 'intro' && !P.dead) label(Keys.short('sprint') + ' sprint     ' + Keys.short('jump') + ' jump     ' + Keys.short('dash') + ' dash     ' + Keys.short('crouch') + ' crouch     ' + Keys.short('melee') + ' kinetic pulse', cx, H - 26 * S, 15, 'rgba(242,245,247,.8)', 'center');
+  if (G.phase === 'intro' && !P.dead) label(Keys.short('sprint') + ' sprint     ' + Keys.short('jump') + ' jump     ' + Keys.short('crouch') + ' crouch     ' + Keys.short('melee') + ' kinetic pulse', cx, H - 26 * S, 15, 'rgba(242,245,247,.8)', 'center');
 
   // The words in the middle.
   if (G.msg) {
