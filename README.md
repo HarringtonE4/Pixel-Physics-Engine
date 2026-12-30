@@ -11,7 +11,7 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 
 ## Ironwood, a game on the engine
 
-`game/` holds a third-person shooter built on the same rules. Level one is a journey: out of a crashed ship, through a tunnel an ancient worm bored under a ridge, across a forest with nest mounds and a buried cargo pod, over a stream and through a raider camp to a rescue beacon. The map is 512 x 64 x 256 cubes and all of it can be shot, burned, frozen, dug, dissolved or blown apart. Stone, metal, glass, wood and plastic each break their own way, and trees fall when their trunks are cut. Run it like the test map, from inside `game/`.
+`game/` holds a third-person shooter built on the same rules. Level one is a journey: out of a crashed ship, through a tunnel an ancient worm bored under a ridge, across a forest with nest mounds and a buried cargo pod, over a stream and through a raider camp to a rescue beacon. Lighting the beacon calls a rescue ship, and waves of enemies until it lands and the player gets aboard. Every key can be changed on the start screen. The map is 512 x 64 x 256 cubes and all of it can be shot, burned, frozen, dug, dissolved or blown apart. Stone, metal, glass, wood and plastic each break their own way, and trees fall when their trunks are cut. Run it like the test map, from inside `game/`.
 
 | File | What it does |
 |---|---|
@@ -20,6 +20,7 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 | `level.js` | The map's size and level one: the ground, the route, and the pieces it is built from (worm bore, ribs, bridge, bunker, mounds, pod, shed, gate, beacon, hanging loads, props, trees) |
 | `game.js` | The player, the gun, the objectives, checkpoints and the main loop |
 | `enemies.js` | The six kinds of enemy and how each behaves |
+| `keys.js` | Which key or mouse button does what, the list where the player changes it, and remembering the choice |
 | `world.js` | What bodies ask of the cubes: collisions, lines of sight, the way to the player |
 | `render.js` | Drawing: the cubes by ray, then the characters and effects |
 | `models.js` | The characters, built from small cubes, and how they move |

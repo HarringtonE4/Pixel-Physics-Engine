@@ -125,6 +125,28 @@ const MODELS = {
     ]);
   })(),
 
+  // The rescue ship: a blunt drop ship with two lift engines on stub wings and a ramp at the back. One model cube is 1.2 map cubes.
+  shuttle: (() => {
+    const engine = s => ({ at: [8 * s, 7, -1], fill: set => { set.box(-1, -2, -4, 1, 1, 3, (x, y, z) => z === 3 || z === -4 ? C.dark : C.steel2); set.box(-1, 2, -2, 1, 2, 1, C.steel); set.box(-1, -3, -3, 1, -3, 2, C.teal, 1); set.box(0, -4, -2, 0, -4, 1, C.white, 1); } });
+    return build(1.2, [
+      { at: [0, 3, 0], fill: set => {
+        const skin = (x, y, z) => y === 2 ? C.orange : (z + 40) % 6 === 0 ? C.under : C.armor;
+        set.box(-4, 0, -10, 4, 5, 8, skin); set.box(-3, 6, -9, 3, 6, 6, C.under);                                  // the hold and its roof
+        set.box(-3, 1, -9, 3, 4, 7, C.dark);                                                                         // hollow inside: seen through the open back
+        set.box(-4, 0, -10, 4, 5, -10, (x, y) => Math.abs(x) <= 2 && y >= 1 && y <= 4 ? C.dark : C.armor);            // the back wall with the doorway
+        set.box(-3, 0, 9, 3, 4, 11, skin); set.box(-2, 0, 12, 2, 3, 13, C.armor); set.box(-1, 0, 14, 1, 2, 14, C.under);      // the nose
+        set.box(-2, 4, 9, 2, 5, 11, C.teal, 1); set.box(-1, 4, 12, 1, 4, 12, C.teal, 1);                              // the canopy
+        set.box(-9, 4, -3, -5, 4, 2, C.under); set.box(5, 4, -3, 9, 4, 2, C.under);                                  // the stub wings
+        set.box(0, 7, -10, 0, 10, -6, C.armor); set.box(0, 11, -10, 0, 11, -8, C.orange);                             // the tail fin
+        for (const x of [-3, 3]) for (const z of [-7, 5]) { set.box(x, -2, z, x, -1, z, C.steel); set.box(x, -3, z - 1, x, -3, z + 1, C.dark); }      // four feet
+        set.box(-4, 3, -4, -4, 3, -3, C.red, 1); set.box(4, 3, -4, 4, 3, -3, C.green, 1);                             // running lights
+        set.box(-1, -1, 2, 1, -1, 4, C.white, 1);                                                                    // the landing lamp under the belly
+      } },
+      engine(1), engine(-1),
+      { at: [0, 3, -11], fill: set => { set.box(-2, 0, -5, 2, 0, 0, (x, y, z) => (z + 40) % 2 ? C.steel2 : C.steel); set.box(-2, 1, -5, -2, 1, 0, C.orange); set.box(2, 1, -5, 2, 1, 0, C.orange); } }
+    ]);
+  })(),
+
   // Things to pick up, a thrown charge, and a flying bolt.
   medkit: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.white); set.box(-1, 3, 0, 1, 3, 0, C.green, 1); set.box(0, 3, -1, 0, 3, 1, C.green, 1); set.box(-3, 0, 0, -3, 1, 0, C.green, 1); set.box(3, 0, 0, 3, 1, 0, C.green, 1); } }]),
   ammo: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.olive); set.box(-1, 3, -1, 1, 3, 1, C.orange, 1); set.box(-3, 0, -1, -3, 1, 1, C.orange, 1); set.box(3, 0, -1, 3, 1, 1, C.orange, 1); } }]),
@@ -161,6 +183,9 @@ const RIGS = {
     return [[-fire * .12, 0, Math.sin(a.walk) * .04 * a.swing, 0, bob, 0], [-fire * .12, 0, 0, 0, bob, 0], [-a.aim - .25 - fire * .2, 0, 0, 0, bob, -fire * 1.5], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];
   },
   drone: a => { const tilt = .25 * a.swing; return [[tilt, 0, Math.sin(a.t * 2.3) * .08, 0, Math.sin(a.t * 3) * .5, 0], [-a.aim, 0, 0, 0, Math.sin(a.t * 3) * .5, 0], [0, a.t * 30, 0, 0, Math.sin(a.t * 3) * .5, 0], [0, -a.t * 30, 0, 0, Math.sin(a.t * 3) * .5, 0]]; },
+  // lean: tipping forward as it comes in. sway: hanging in the air. ramp: 0 shut (upright against the doorway) to 1 down.
+  shuttle: a => { const sway = Math.sin(a.t * 1.7) * .03 * (a.air || 0), bob = Math.sin(a.t * 2.3) * .25 * (a.air || 0), lean = a.lean || 0;
+    return [[lean, 0, sway, 0, bob, 0], [lean - (a.air || 0) * .12, 0, sway, 0, bob, 0], [lean - (a.air || 0) * .12, 0, sway, 0, bob, 0], [lean + 1.45 - 2.09 * (a.ramp || 0), 0, sway, 0, bob, 0]]; },
   brute: a => {
     const s = stride(a, .55), bob = Math.abs(Math.sin(a.walk)) * .7 * a.swing, ram = a.ram || 0, slam = Math.sin(a.act * Math.PI);
     return [[.15 + ram * .5 + slam * .3, 0, 0, 0, bob, 0], [-ram * .3, 0, 0, 0, bob, ram * 2], [-s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];

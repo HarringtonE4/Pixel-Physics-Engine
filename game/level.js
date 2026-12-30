@@ -18,6 +18,7 @@ const LEVEL = {
   wreck: [176, 110],                                        // the engine that tore off
   bore: [216, 96], den: [DEN[0], DEN[2]], out: [290, 93],     // the worm bore: its mouth, the chamber in the middle, the far end
   pod: [318, 60], cell: [318.5, 0, 49.5],                   // the cargo pod under the landslide (its open side), and the power cell inside it
+  landing: [480, 102],                                      // the pad the rescue ship comes down on
   nest: [[291, 168], [311, 178], [298, 194]],               // the three mounds
   ford: [358, 120],
   camp: [396, 129], shed: [421, 152], generator: [430.5, 0, 152.5], locker: [438, 0, 106],
@@ -329,7 +330,7 @@ const LAYOUT = [
   ['barrel', 440, 122], ['barrel', 445, 124], ['barrel', 441, 128], ['drum', 446, 130], ['drum', 440, 134], ['tank', 414, 112, 11],
   ['wall', 442, 160], ['solar', 426, 168], ['pipe', 420, 128], ['pipe', 441, 138, 1],
   // The beacon.
-  ['crate', 474, 118], ['wall', 470, 136, 1], ['barrel', 496, 140]
+  ['crate', 468, 122], ['wall', 462, 98, 1], ['wall', 496, 96, 1], ['crate', 494, 116], ['barrel', 466, 88], ['crate', 498, 122], ['wall', 470, 136, 1], ['barrel', 496, 140]
 ];
 
 // ---- The places on the way ----
@@ -428,6 +429,15 @@ function beacon(x, z) {
   for (let a = -4; a <= 5; a++) for (let b = -4; b <= 5; b++) { const far = Math.hypot(a - .5, b - .5); if (far < 5) for (let t = 0; t < 2; t++) put(at(x + a, y0 + 24 + Math.round(far * .6) + t, z + b), far > 3.8 ? DARK : HULL); }
   for (let a = -5; a <= -4; a++) for (let b = -1; b <= 2; b++) for (let y = 1; y <= 4; y++) hollow(at(x + a, y0 + y, z + b), y === 4 ? PLASTIC : DARK);      // the console, on the side the player comes from
   LEVEL.console[1] = y0 + 3;
+}
+// A landing pad: a round plate set flush in the ground, with a red rim and a pale cross to come down on.
+function landing(x, z, r) {
+  for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+    const far = Math.hypot(a, b);
+    if (far > r + .3) continue;
+    firm(x + a, z + b);
+    put(at(x + a, topAt(x + a, z + b) - 1, z + b), far > r - 1.6 ? REDP : (Math.abs(a) <= 1 || Math.abs(b) <= 1) && far < r - 4 ? HULL : DARK);
+  }
 }
 // The beacon lit: a light at the top of the mast.
 function lightBeacon() { const [x, z] = LEVEL.beacon; for (let y = topAt(x, z) + 30; y < topAt(x, z) + 34; y++) for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) put(at(x + a, y, z + b), CORE); }
@@ -596,6 +606,7 @@ function buildLevel() {
   cable(437, 152, 450, 152); cable(450, 152, 450, 137);
   gate();
   beacon(488, 128);
+  claim(LEVEL.landing[0], LEVEL.landing[1], 13); landing(LEVEL.landing[0], LEVEL.landing[1], 11);
   for (const [name, x, z, extra] of LAYOUT) PROPS[name](x, z, extra);
   // Trees: thin round the ship, thick in the Ironwood, none in the camp. The ones that will carry a load are planted first, where they are wanted.
   let k = 0;

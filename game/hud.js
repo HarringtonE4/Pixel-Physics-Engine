@@ -114,11 +114,13 @@ function draw(dt, fps) {
       c.beginPath(); c.arc(cx, cy, 86 * S, a - .28, a + .28); c.stroke();
     }
     if (G.prompt) {
-      const y = cy + 74 * S;
-      c.fillStyle = DIM; c.fillRect(cx - 100 * S, y - 17 * S, 200 * S, 26 * S);
-      c.fillStyle = TEAL; c.fillRect(cx - 94 * S, y - 13 * S, 20 * S, 18 * S);
-      label(G.prompt[0], cx - 84 * S, y + 2 * S, 16, '#041018', 'center', 700);
-      label(G.prompt[1], cx - 66 * S, y + 2 * S, 16, WHITE, 'left');
+      // The key's box grows with the key's name, and the bar with the words.
+      const y = cy + 74 * S, key = G.prompt[0];
+      font(16, 700); const kw = key ? Math.max(20 * S, c.measureText(key).width + 10 * S) : 0;
+      font(16, 600); const tw = c.measureText(G.prompt[1]).width, w = Math.max(200 * S, kw + tw + (key ? 28 : 20) * S), x0 = cx - w / 2;
+      c.fillStyle = DIM; c.fillRect(x0, y - 17 * S, w, 26 * S);
+      if (key) { c.fillStyle = TEAL; c.fillRect(x0 + 6 * S, y - 13 * S, kw, 18 * S); label(key, x0 + 6 * S + kw / 2, y + 2 * S, 16, '#041018', 'center', 700); }
+      label(G.prompt[1], x0 + (key ? 14 * S + kw : 10 * S), y + 2 * S, 16, WHITE, 'left');
     }
   }
 
@@ -139,22 +141,22 @@ function draw(dt, fps) {
     c.fillStyle = on ? 'rgba(255,176,32,.9)' : DIM; c.fillRect(rx - 236 * S, y - 15 * S, 236 * S, 20 * S);
     label(A.name.toUpperCase(), rx - 8 * S, y, 15, on ? '#041018' : WHITE, 'right', 700);
     label(String(P.alt.ammo), rx - 228 * S, y, 15, on ? '#041018' : AMBER, 'left', 700);
-    label('F', rx - 244 * S, y, 13, WHITE, 'right', 700);
+    label(Keys.short('swap'), rx - 244 * S, y, 13, WHITE, 'right', 700);
   }
   bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
   label(P.venting ? 'VENTING' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting ? RED : TEAL, 'right');
   for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
   for (let k = 0; k < 4; k++) { c.fillStyle = k < P.oil ? '#b07a2a' : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 26 * S, 6.5 * S, 0, 7); c.fill(); }
-  label('H', rx - 12 * S - 4 * 20 * S, by - 21 * S, 13, 'rgba(242,245,247,.6)', 'center', 700);
-  label('G', rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
+  label(Keys.short('oil'), rx - 4 * S - 4 * 20 * S, by - 21 * S, 13, 'rgba(242,245,247,.6)', 'right', 700);
+  label(Keys.short('grenade'), rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
   const px = rx - 160 * S, py = by - 6 * S, ready = P.pulse <= 0;
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();
   c.strokeStyle = ready ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(px, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.pulse / 7)); c.stroke();
-  label('Q', px, py + 5 * S, 13, ready ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
+  label(Keys.short('pulse').slice(0, 3), px, py + 5 * S, 13, ready ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
   const dx2 = px - 30 * S, dashOk = P.dashWait <= 0;
   c.strokeStyle = DIM; c.beginPath(); c.arc(dx2, py, 9 * S, 0, 7); c.stroke();
   c.strokeStyle = dashOk ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(dx2, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.dashWait / 1.3)); c.stroke();
-  label('C', dx2, py + 5 * S, 13, dashOk ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
+  label(Keys.short('dash').slice(0, 3), dx2, py + 5 * S, 13, dashOk ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
 
   // Top middle: the compass, with a mark for every enemy.
   const cw2 = Math.min(460 * S, W * .5), top = 26 * S, span = Math.PI * .75;
@@ -183,6 +185,12 @@ function draw(dt, fps) {
   let ry = 30 * S;
   if (G.has.cell && !G.lit) { label('POWER CELL', rx, ry, 14, TEAL, 'right', 700); ry += 18 * S; }
   if (G.has.heavy) { label('HEAVY ROUNDS', rx, ry, 14, AMBER, 'right', 700); ry += 18 * S; }
+  if (G.rescue && !G.rescue.aboard) {
+    const left = Math.max(0, G.RESCUE.eta - G.rescue.t), down = G.rescue.landed;
+    label(down ? 'RESCUE SHIP ON THE PAD' : 'RESCUE SHIP  ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), rx, ry + 2 * S, 18, down ? TEAL : AMBER, 'right', 700);
+    if (!down) bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - left / G.RESCUE.eta, AMBER);
+    ry += (down ? 22 : 34) * S;
+  }
   if (G.gen.hp > 0 && G.gen.hp < G.gen.top && (G.gen.hit > 0 || Math.hypot(P.x - LEVEL.generator[0], P.z - LEVEL.generator[2]) < 60)) {
     label('GENERATOR', rx, ry, 14, G.gen.hit > 0 ? RED : 'rgba(242,245,247,.8)', 'right');
     bar(rx - 190 * S, ry + 7 * S, 184 * S, 10 * S, G.gen.hp / G.gen.top, '#40d8ff');

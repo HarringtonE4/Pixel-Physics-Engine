@@ -20,8 +20,15 @@ h1{margin:0;font-size:clamp(44px,8vw,76px);line-height:.95;font-weight:700;lette
 h2{margin:0 0 6px;font-size:34px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;text-wrap:balance}
 p{margin:10px 0 0;font-size:18px;line-height:1.35;color:var(--soft);text-wrap:pretty}
 .lead{color:var(--ink);font-size:20px}
-.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 22px;margin:18px 0 4px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:17px;color:var(--soft)}
-.keys div{display:flex;gap:10px;align-items:baseline}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 18px;margin:18px 0 0;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:17px;color:var(--soft)}
+.keys .bind,.keys .fixed{display:flex;gap:10px;align-items:baseline;padding:3px 6px;margin:0 -6px;border:1px solid transparent;border-radius:4px;background:none;color:var(--soft);font:500 17px Rajdhani,system-ui,sans-serif;letter-spacing:0;text-transform:none;text-align:left}
+.keys .bind{cursor:pointer}
+.keys .bind:hover{filter:none;border-color:var(--line);color:var(--ink)}
+.keys .bind:hover kbd{border-color:var(--teal)}
+.keys .bind.wait{border-color:var(--amber);color:var(--amber)}
+.keys .bind.wait kbd{border-color:var(--amber);color:var(--amber)}
+.keyrow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-top:8px;font-size:15px;color:var(--soft)}
+.keyrow button{padding:4px 12px;font-size:14px}
 kbd{flex:none;min-width:30px;padding:1px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;font:600 14px Rajdhani,system-ui,sans-serif;color:var(--ink);text-align:center;background:rgba(255,255,255,.06)}
 .row{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;align-items:center}
 button{padding:10px 26px;border:1px solid var(--teal);background:var(--teal);color:#041018;font:700 20px Rajdhani,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
@@ -46,18 +53,10 @@ input[type=range]{accent-color:var(--teal);width:130px}
 <div id="title" class="screen">
   <div class="card">
     <h1>Ironwood</h1>
-    <p class="lead">Your ship is down in the forest and nobody knows where. A rescue beacon stands on the far ridge. Get there: under the cliff by the old worm bore, through the Ironwood for a power cell, and past the raider camp and its gate.</p>
+    <p class="lead">Your ship is down in the forest and nobody knows where. A rescue beacon stands on the far ridge. Get there: under the cliff by the old worm bore, through the Ironwood for a power cell, and past the raider camp and its gate. Lighting the beacon calls a ship, and everything else in the valley: hold out until it lands.</p>
     <p>Everything is made of small cubes that obey the same rules. Wood splinters and burns, glass shatters, plastic melts, stone chips, metal holds. Your cover will not last, and neither will theirs.</p>
-    <div class="keys">
-      <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
-      <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
-      <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
-      <div><kbd>C</kbd> Dash</div><div><kbd>Q</kbd> Kinetic pulse</div>
-      <div><kbd>G</kbd> Grenade</div><div><kbd>H</kbd> Oil grenade</div>
-      <div><kbd>V</kbd> Swing the gun (hits harder hot, and digs)</div><div><kbd>R</kbd> Vent the gun's heat</div>
-      <div><kbd>F</kbd> Swap to a picked-up gun</div><div><kbd>E</kbd> Use</div>
-      <div><kbd>P</kbd> Pause</div><div><kbd>M</kbd> Sound on or off</div><div><kbd>T</kbd> Speed readout</div>
-    </div>
+    <div class="keys"></div>
+    <div class="keyrow"><span class="keyhelp"></span><button type="button" class="quiet resetkeys">Reset keys</button></div>
     <div class="row"><button id="go" disabled>Loading the forest</button>
       <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span></div>
   </div>
@@ -66,16 +65,9 @@ input[type=range]{accent-color:var(--teal);width:130px}
 <div id="pause" class="screen" hidden>
   <div class="card">
     <h2>Paused</h2>
-    <div class="keys">
-      <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
-      <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
-      <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
-      <div><kbd>C</kbd> Dash</div><div><kbd>Q</kbd> Kinetic pulse</div>
-      <div><kbd>G</kbd> Grenade</div><div><kbd>H</kbd> Oil grenade</div>
-      <div><kbd>V</kbd> Swing the gun</div><div><kbd>R</kbd> Vent heat</div>
-      <div><kbd>F</kbd> Swap guns</div><div><kbd>E</kbd> Use</div>
-    </div>
-    <p class="tips">The gun never runs dry, but it overheats: fire in bursts, or vent early with R. Shields come back after a few seconds out of the fight. Health mends by itself only up to the next third of the bar: supplies do the rest. Lancers and raiders have shields too. Shoot the spitter's glowing tank. The brute is weak right after a charge. If the picture stutters, lower the picture detail: the game also lowers it by itself when frames come slowly.</p>
+    <div class="keys"></div>
+    <div class="keyrow"><span class="keyhelp"></span><button type="button" class="quiet resetkeys">Reset keys</button></div>
+    <p class="tips">The gun never runs dry, but it overheats: fire in bursts, or vent early with <span data-key="vent">R</span>. Shields come back after a few seconds out of the fight. Health mends by itself only up to the next third of the bar: supplies do the rest. Lancers and raiders have shields too. Shoot the spitter's glowing tank. The brute is weak right after a charge. If the picture stutters, lower the picture detail: the game also lowers it by itself when frames come slowly.</p>
     <div class="row">
       <label>Sound <input id="vol" type="range" min="0" max="100" value="70"></label>
       <label>Mouse speed <input id="sens" type="range" min="30" max="250" value="100"></label>
@@ -101,6 +93,7 @@ input[type=range]{accent-color:var(--teal);width:130px}
 <script src="render.js"></script>
 <script src="audio.js"></script>
 <script src="fx.js"></script>
+<script src="keys.js"></script>
 <script src="enemies.js"></script>
 <script src="hud.js"></script>
 <script src="game.js"></script>
