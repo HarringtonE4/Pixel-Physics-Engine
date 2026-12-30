@@ -194,5 +194,5 @@ console.log(`200 ticks after all that: mean ${(sum / 200).toFixed(1)} ms, worst 
   const a1 = s.count[acid];
   s.command({ k: 'pool', x: 640, y: y + 22, z: 152, air: true }); run(2);
   const rain = s.count[acid] - a1; run(240);
-  ok('a flyer\'s acid falls and pools under it', rain >= 15 && s.count[acid] - a1 >= rain * .6, `acid ${rain} in the air, ${s.count[acid] - a1} on the ground after 4 s`);
+  ok('a flyer\'s acid pools on the ground under it', rain >= 20 && s.count[acid] - a1 >= 20, `acid ${rain} at once, ${s.count[acid] - a1} after 4 s`);
 }

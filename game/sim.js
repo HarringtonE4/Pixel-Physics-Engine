@@ -1550,7 +1550,7 @@ function fill({ x, y, z, r, t, only }) {
 
 // What a spitter or a flyer carried spills where it dies. It eats a shallow dish into the ground under the spot and bakes the dish
 // to a crust that acid cannot eat, so the pool stands in it. After a quarter of a minute or so the acid has boiled away; the
-// crust stays. air: it died on the wing, and its acid falls from there.
+// crust stays. air: it died on the wing, and the pool is on the ground under where it flew.
 const pools = [];
 function pool({ x, y, z, r = 4.2, air }) {
   const X0 = Math.floor(x), Y0 = Math.floor(y), Z0 = Math.floor(z), cols = [], baked = t => t === TURF || t === EARTH || t === DIRT || t === SAND || t === MUD || t === WETSAND || t === CRUST;
@@ -1572,10 +1572,10 @@ function pool({ x, y, z, r = 4.2, air }) {
     for (let Y = Math.max(1, floor); Y <= top; Y++) {
       const i = at(X, Y, Z), t = typeAt(i);
       if (!baked(t)) continue;
-      put(i, rim || Y === floor ? CRUST : Y === floor + 1 && !air ? ACID : EMPTY);
+      put(i, rim || Y === floor ? CRUST : Y === floor + 1 ? ACID : EMPTY);
     }
   }
-  if (air) fill({ x, y, z, r: 2.1, t: ACID });
+  if (air) fill({ x, y, z, r: 1.4, t: ACID });                                    // a little of it is seen to fall; leaves in the way eat that
   pools.push({ x: X0, y: floor, z: Z0, born: tick, until: tick + 780 + rnd(X0 + Z0 * 131, 61) % 420 });
 }
 function poolTick() {
