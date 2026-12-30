@@ -21,31 +21,51 @@ const SOUNDS = { 1: 'stone', 2: 'stone', 3: 'wood', 6: 'glass', 19: 'glass', 23:
 // What the player is asked to do, in order.
 const STAGES = [
   { id: 'door', title: 'Open the cargo door', hint: 'The switch is beside the door.' },
-  { id: 'pass', title: 'Find a way under the ridge', hint: 'The rescue beacon is far to the east, past this cliff. Something very large once bored a hole under it.' },
-  { id: 'cell', title: 'Find the power cell', hint: 'The beacon needs power. A cargo pod came down in the Ironwood, under a landslide: dig it out.' },
-  { id: 'gate', title: 'Cut the power to the gate', hint: 'Raiders hold the way east behind an energy gate. Follow the red cable to what feeds it.' },
-  { id: 'beacon', title: 'Light the beacon', hint: 'Fit the power cell into the console at its foot.' },
+  { id: 'pass', title: 'Find a way under the ridge', hint: 'The beacon is far to the east, past this cliff. Something huge once bored under it, in the north-east.' },
+  { id: 'cell', title: 'Find the power cell', hint: 'The beacon needs power. A cargo pod lies buried on the far side of the Ironwood, to the south-east.' },
+  { id: 'gate', title: 'Cut the power to the gate', hint: 'An energy gate bars the way, north-east past the raider camp. Follow the red cable to what feeds it.' },
+  { id: 'pass2', title: 'Find where the worm went under', hint: 'One more ridge. Follow the bones of the worm south-east to its last bore.' },
+  { id: 'beacon', title: 'Light the beacon', hint: 'It stands in the north-east of this hill. Fit the power cell into the console at its foot.' },
   { id: 'hold', title: 'Hold out for the rescue ship', hint: 'The whole valley saw that light. Stay alive until the ship is down on the pad.' },
   { id: 'board', title: 'Get aboard', hint: 'The ship is on the pad. It will not wait for the fight to end.' }
 ];
 // Who lives where: kind, x, z, group (a group wakes together). hold: stays on its spot. nest: which mound it belongs to.
 const POSTS = [
-  ['skitter', 172, 100, 'wreck'], ['skitter', 181, 106, 'wreck'], ['skitter', 176, 119, 'wreck'],
-  ['skitter', 246, 110, 'bore', { from: 12 }], ['skitter', 254, 118, 'bore', { from: 12 }], ['skitter', 258, 108, 'bore', { from: 12 }], ['skitter', 250, 116, 'bore', { from: 12 }], ['lancer', 296, 90, 'out'],
-  ['lancer', 306, 74, 'pod'], ['lancer', 332, 78, 'pod'], ['drone', 318, 84, 'pod'], ['drone', 326, 70, 'pod'],
-  ['skitter', 284, 160, 'nest', { nest: 0 }], ['skitter', 298, 172, 'nest', { nest: 0 }], ['skitter', 318, 186, 'nest', { nest: 1 }], ['skitter', 306, 170, 'nest', { nest: 1 }], ['skitter', 290, 200, 'nest', { nest: 2 }], ['skitter', 306, 198, 'nest', { nest: 2 }],
-  ['drone', 352, 110, 'ford'], ['drone', 362, 140, 'ford'], ['drone', 356, 126, 'ford'],
-  ['slinger', 379, 113, 'camp', { hold: true, from: 20 }], ['slinger', 396, 110, 'camp', { hold: true }], ['slinger', 396, 151, 'camp', { hold: true }],
-  ['pyro', 404, 128, 'camp'], ['cryo', 414, 152, 'camp'], ['grenadier', 428, 116, 'camp'], ['pyro', 420, 140, 'camp'], ['slinger', 412, 104, 'camp'],
-  ['spitter', 440, 130, 'gate'],
-  ['brute', 474, 128, 'beacon'], ['drone', 482, 112, 'beacon'], ['drone', 482, 144, 'beacon']
+  // The crash site: the wreck, the ruins on the way north-east, the mouth of the bore and the chamber inside it.
+  ['skitter', 142, 118, 'wreck'], ['skitter', 151, 124, 'wreck'], ['skitter', 146, 137, 'wreck'],
+  ['lancer', 188, 62, 'ruins'], ['skitter', 176, 70, 'ruins'], ['skitter', 196, 74, 'ruins'],
+  ['skitter', 228, 58, 'mouth'], ['skitter', 236, 44, 'mouth'],
+  ['skitter', 284, 64, 'bore', { from: 12 }], ['skitter', 292, 72, 'bore', { from: 12 }], ['skitter', 296, 62, 'bore', { from: 12 }], ['skitter', 288, 70, 'bore', { from: 12 }], ['lancer', 334, 44, 'out'],
+  // The Ironwood: drones by the way in, the nest in the middle, lancers past it, the pod's guards in the far corner, drones at the bridge.
+  ['drone', 360, 80, 'wood'], ['drone', 372, 96, 'wood'],
+  ['skitter', 404, 110, 'nest', { nest: 0 }], ['skitter', 418, 122, 'nest', { nest: 0 }], ['skitter', 438, 136, 'nest', { nest: 1 }], ['skitter', 426, 120, 'nest', { nest: 1 }], ['skitter', 410, 150, 'nest', { nest: 2 }], ['skitter', 426, 148, 'nest', { nest: 2 }],
+  ['lancer', 446, 96, 'deep'], ['lancer', 458, 112, 'deep'],
+  ['lancer', 458, 204, 'pod'], ['lancer', 484, 206, 'pod'], ['drone', 470, 210, 'pod'], ['drone', 478, 200, 'pod'],
+  ['drone', 530, 178, 'ford'], ['drone', 548, 196, 'ford'], ['drone', 538, 186, 'ford'],
+  // The open ground and the camp.
+  ['slinger', 609, 133, 'field', { hold: true, from: 20 }], ['pyro', 590, 160, 'field'], ['grenadier', 600, 176, 'field'], ['drone', 620, 150, 'field'],
+  ['slinger', 646, 66, 'camp', { hold: true }], ['slinger', 646, 107, 'camp', { hold: true }],
+  ['pyro', 654, 84, 'camp'], ['cryo', 664, 108, 'camp'], ['grenadier', 678, 72, 'camp'], ['pyro', 670, 96, 'camp'], ['slinger', 662, 60, 'camp'],
+  ['spitter', 690, 86, 'gate'],
+  // The boneyard, and the second bore.
+  ['lancer', 744, 108, 'bones'], ['lancer', 752, 96, 'bones'], ['drone', 770, 120, 'bones'], ['drone', 784, 110, 'bones'],
+  ['slinger', 794, 144, 'ribs', { hold: true }], ['skitter', 780, 150, 'ribs'], ['skitter', 790, 168, 'ribs'], ['skitter', 800, 160, 'ribs'], ['skitter', 772, 172, 'ribs'],
+  ['spitter', 816, 188, 'mouth2'], ['cryo', 806, 204, 'mouth2'],
+  ['skitter', 868, 203, 'bore2', { from: 12 }], ['skitter', 872, 200, 'bore2', { from: 12 }], ['skitter', 892, 198, 'bore2', { from: 12 }],
+  // The last hill and the beacon.
+  ['lancer', 926, 170, 'hill'], ['lancer', 938, 158, 'hill'], ['drone', 944, 140, 'hill'], ['grenadier', 950, 124, 'hill'],
+  ['brute', 954, 90, 'beacon'], ['drone', 962, 74, 'beacon'], ['drone', 962, 106, 'beacon']
 ];
 // Enemies that come out of the ground when the player walks into a place: x, z, how near, how many, what.
-const AMBUSHES = [[320, 100, 14, 4, 'skitter'], [382, 128, 16, 3, 'drone']];
+const AMBUSHES = [[400, 100, 14, 4, 'skitter'], [575, 160, 16, 3, 'drone'], [770, 140, 16, 5, 'skitter'], [920, 150, 14, 3, 'drone']];
 // Supplies lying about.
-const CACHES = [['medkit', 200, 100], ['ammo', 256, 120], ['ammo', 286, 72], ['medkit', 336, 68], ['medkit', 302, 122], ['ammo', 332, 152], ['medkit', 376, 104], ['ammo', 414, 134], ['medkit', 432, 104], ['medkit', 472, 124], ['ammo', 490, 92], ['ammo', 470, 108], ['medkit', 492, 112], ['ammo', 300, 180]];
-// Where the player comes back to after going down: x, z, name.
-const CHECKS = [[128, 122, 'the crash site'], [206, 96, 'the worm bore'], [292, 93, 'the Ironwood'], [344, 122, 'the stream'], [378, 128, 'the camp'], [462, 128, 'the gate']];
+const CACHES = [['medkit', 150, 110], ['ammo', 200, 70], ['ammo', 244, 62], ['ammo', 294, 74],
+  ['ammo', 340, 56], ['medkit', 380, 110], ['medkit', 430, 160], ['ammo', 470, 160], ['ammo', 500, 200], ['medkit', 520, 180],
+  ['medkit', 566, 180], ['ammo', 610, 140], ['ammo', 664, 90], ['medkit', 682, 60],
+  ['medkit', 724, 90], ['ammo', 770, 110], ['medkit', 806, 180], ['ammo', 826, 196],
+  ['medkit', 914, 190], ['ammo', 930, 150], ['medkit', 952, 86], ['ammo', 970, 54], ['ammo', 950, 70], ['medkit', 972, 74]];
+// Where the player comes back to after going down: x, z, name. One at the way into each area, and none between.
+const CHECKS = [[SHIP.x, 122, 'the crash site'], [334, 47, 'the Ironwood'], [556, 190, 'the stream'], [716, 84, 'the gate'], [912, 196, 'the last hill']];
 const RAIDERS = new Set(['pyro', 'cryo', 'grenadier', 'slinger']);
 // The guns raiders drop. ammo: shots in one. gap: seconds between shots.
 const ALTS = {
@@ -683,7 +703,7 @@ function crush(moving) {
 
 // ---- The journey ----
 function newJourney() {
-  G.stage = 0; G.opened = false; G.through = false; G.lit = false; G.endIn = 0; G.rescue = null; G.ship = null; G.downs = 0; G.check = null;
+  G.stage = 0; G.opened = false; G.through = false; G.through2 = false; G.lit = false; G.endIn = 0; G.rescue = null; G.ship = null; G.downs = 0; G.check = null;
   G.has = { cell: false, heavy: false };
   G.gen = { hp: 260, top: 260, hit: 0 };
   G.nest = LEVEL.nest.map(([x, z]) => ({ x, z, alive: true, left: 1, brood: 10, next: 4 }));
@@ -721,7 +741,7 @@ function callRescue() {
   Sound.alarm();
 }
 // One wave: skitters break out of the ground round the player, drones come over the ridges, and whatever walks on two legs or
-// more comes through the gate from the camp.
+// more comes up the hill from the bore.
 function sendWave(w) {
   const P = G.player, [lx, lz] = LEVEL.landing, [bx, bz] = LEVEL.beacon, many = G.hard < 1 ? .7 : G.hard > 1 ? 1.3 : 1;
   const said = new Set();
@@ -731,15 +751,15 @@ function sendWave(w) {
       const type = RAIDERS.has(what) ? 'raider' : what;
       let x, z, tries = 0;
       if (what === 'skitter') {
-        do { const a = rand(6.283), r = rand(26, 40); x = clamp(P.x + Math.cos(a) * r, 465, 503); z = clamp(P.z + Math.sin(a) * r, 88, 168); }
+        do { const a = rand(6.283), r = rand(26, 40); x = clamp(P.x + Math.cos(a) * r, 945, 985); z = clamp(P.z + Math.sin(a) * r, 50, 130); }
         while (++tries < 12 && (Math.hypot(x - lx, z - lz) < 14 || Math.hypot(x - bx, z - bz) < 9 || Math.hypot(x - P.x, z - P.z) < 18));
         said.add('Skitters, coming up through the ground');
       } else if (what === 'drone') {
         const a = rand(6.283); x = clamp(P.x + Math.cos(a) * 70, 8, MAPW - 8); z = clamp(P.z + Math.sin(a) * 70, 8, MAPD - 8);
         said.add('Drones overhead');
       } else {
-        x = rand(434, 442); z = rand(122, 134);
-        said.add(what === 'brute' ? 'A brute is through the gate' : what === 'spitter' ? 'A spitter is through the gate' : what === 'lancer' ? 'Lancers at the gate' : 'Raiders at the gate');
+        x = rand(908, 920); z = rand(150, 176);
+        said.add(what === 'brute' ? 'A brute is coming up the hill' : what === 'spitter' ? 'A spitter is coming up the hill' : what === 'lancer' ? 'Lancers coming up the hill' : 'Raiders coming up the hill');
       }
       const e = Enemies.spawn(type, RAIDERS.has(what) ? what : null, x, z);
       e.born2 = true; e.wait = rand(.2, 1.2);
@@ -833,16 +853,23 @@ function director(dt) {
   const u = usable();
   if (u) G.prompt = [u[0] ? Keys.short('use') : '', u[1]];
   // The stage: the first thing on the list that is not done yet.
-  if (P.x > 284) G.through = true;
-  const done = [G.opened, G.through, G.has.cell, G.gen.hp <= 0, G.lit, !!(G.rescue && G.rescue.landed)];
+  if (P.x > LEVEL.out[0] - 6) G.through = true;
+  if (P.x > LEVEL.out2[0] - 6) G.through2 = true;
+  const done = [G.opened, G.through, G.has.cell, G.gen.hp <= 0, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
   let st = 0;
   while (st < STAGES.length - 1 && done[st]) st++;
   if (st !== G.stage) { G.stage = st; say(STAGES[st].title, STAGES[st].hint, 7); Sound.ui(); }
   G.stageNow = STAGES[G.stage];
   const S = STAGES[G.stage], c = LEVEL.cell, g = LEVEL.generator, k = LEVEL.console;
-  G.goal = S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' } : S.id === 'pass' ? (P.x < 222 ? { p: [LEVEL.bore[0] + 8, 10, LEVEL.bore[1]], label: 'The worm bore' } : { p: [LEVEL.out[0], 12, LEVEL.out[1]], label: 'Way out' })
-    : S.id === 'cell' ? { p: [LEVEL.pod[0], c[1] + 8, LEVEL.pod[1]], label: 'Cargo pod' } : S.id === 'gate' ? { p: [g[0], g[1] + 10, g[2]], label: 'Generator' }
+  const b1 = LEVEL.bore, b2 = LEVEL.bore2;
+  G.goal = S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' }
+    : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10, b1[1]], label: 'The worm bore', find: true } : { p: [LEVEL.out[0], 12, LEVEL.out[1]], label: 'Way out' })
+    : S.id === 'cell' ? { p: [LEVEL.pod[0], c[1] + 8, LEVEL.pod[1]], label: 'Cargo pod', find: true }
+    : S.id === 'gate' ? { p: [g[0], g[1] + 10, g[2]], label: 'Generator', find: true }
+    : S.id === 'pass2' ? (P.x < b2[0] + 6 ? { p: [b2[0] + 4, 10, b2[1]], label: 'The last bore', find: true } : { p: [LEVEL.out2[0], 12, LEVEL.out2[1]], label: 'Way out' })
     : S.id === 'beacon' ? { p: [k[0], k[1] + 4, k[2]], label: 'Beacon' } : { p: [LEVEL.landing[0], k[1] + 2, LEVEL.landing[1] + (S.id === 'board' ? 16 : 0)], label: S.id === 'board' ? 'Rescue ship' : 'Landing pad' };
+  // A place that has to be found shows on the compass only, until the player is near enough to see it.
+  if (G.goal.find && Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z) > 110) G.goal.vague = true;
   if (G.rescue && G.rescue.aboard) G.goal = null;
   rescueStep(dt);
   G.gen.hit = Math.max(0, G.gen.hit - dt);
@@ -862,8 +889,9 @@ function director(dt) {
   // Checkpoints are taken in passing, when nothing is on the player's heels.
   for (const o of G.checks) {
     const [x, z, name] = o.c;
-    if (o.done || Math.hypot(x - P.x, z - P.z) > 16) continue;
-    if (G.enemies.some(e => !e.idle && e.far < 45)) continue;
+    if (o.done) continue;
+    if (Math.hypot(x - P.x, z - P.z) < 18) o.reached = true;
+    if (!o.reached || G.enemies.some(e => !e.idle && e.far < 45)) continue;
     o.done = true; G.check = o.c;
     if (G.time > 2) say('', 'Checkpoint: ' + name, 2.5);
   }
@@ -890,11 +918,13 @@ function director(dt) {
     if (far < 75) e.wakeIn = rand(.3, 1);
   });
   // Things worth knowing, said once when the player first comes near one.
-  if (P.x > 262 && P.x < 350) tipOnce('wood', 'The Ironwood', 'A tree with a collar of leaves low on its trunk is full of sap that burns. Red bulbs go off like a charge. The pale green ones are full of water.');
+  if (P.x > 322 && P.x < 530) tipOnce('wood', 'The Ironwood', 'A tree with a collar of leaves low on its trunk is full of sap that burns. Red bulbs go off like a charge. The pale green ones are full of water.');
   if (Math.hypot(P.x - LEVEL.bore[0], P.z - LEVEL.bore[1]) < 40) tipOnce('bore', 'The worm bore', 'Whatever made it is long dead: those stone hoops are its ribs. The crystals inside give light. Something smaller lives down there now.');
-  if (P.x > 286) tipOnce('loads', 'Hanging loads', 'Cargo from the crash is caught in some trees. Cut the red strap and it comes down on whatever is under it.');
+  if (P.x > 336) tipOnce('loads', 'Hanging loads', 'Cargo from the crash is caught in some trees. Cut the red strap and it comes down on whatever is under it.');
   if (Math.hypot(P.x - LEVEL.pod[0], P.z - LEVEL.pod[1]) < 34) tipOnce('pod', 'The landslide', 'Bullets dig earth slowly. A grenade, a blast pod or the butt of the gun (' + Keys.name('melee') + ') shifts it faster.');
-  if (P.x > 372) tipOnce('camp', 'The raider camp', 'The generator shed has metal walls and a wooden door. Wood can be shot through, or burned.');
+  if (P.x > 714 && P.x < 840) tipOnce('bones', 'The boneyard', 'The worm died here. Its ribs lie in a line that ends where it went under the last ridge.');
+  if (Math.hypot(P.x - LEVEL.bore2[0], P.z - LEVEL.bore2[1]) < 30) tipOnce('fall', 'The cave-in', 'Earth has come down across the bore. The butt of the gun (' + Keys.name('melee') + ') digs through it, and so does a grenade.');
+  if (P.x > 560) tipOnce('camp', 'The raider camp', 'The generator shed has metal walls and a wooden door. Wood can be shot through, or burned.');
   // How busy the music is.
   const awake = G.enemies.reduce((n, e) => n + (e.idle ? 0 : 1), 0), heat = clamp(awake ? .3 + awake / 12 : 0, 0, 1);
   G.level = mix(G.level || 0, heat, Math.min(1, dt * .8));

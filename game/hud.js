@@ -71,7 +71,7 @@ function draw(dt, fps) {
     c.beginPath(); c.moveTo(p[0], p[1] + 6 * S); c.lineTo(p[0] - 5 * S, p[1] - 3 * S); c.lineTo(p[0] + 5 * S, p[1] - 3 * S); c.fill();
   }
   // Where to go.
-  if (G.goal) {
+  if (G.goal && !G.goal.vague) {
     const p = project(G.goal.p), on = p[2] > 1 && p[0] > 30 && p[0] < W - 30 && p[1] > 30 && p[1] < H - 30;
     const far = Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z);
     let x = p[0], y = p[1];

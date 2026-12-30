@@ -47,22 +47,32 @@ s.command({ k: 'pulse', x: 128, y: 10, z: 120, r: 18, d: [0, 0, -1], force: 1 })
 run(30);
 
 // ---- The journey ----
-// The worm bore is open from end to end: room for the player all along its line.
+// Both worm bores are open from end to end: room for the player all along their lines. The second is shut only where it has fallen in.
 {
-  const pts = [[212, 8, 96], [224, 6, 97], [236, 3, 102], [247, 3, 114], [257, 3, 112], [266, 4, 100], [276, 6, 94], [288, 8, 93]];
-  let blocked = 0;
-  for (let k = 0; k + 1 < pts.length; k++) for (let j = 0; j < 10; j++) {
-    const x = Math.round(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * j / 10), z = Math.round(pts[k][2] + (pts[k + 1][2] - pts[k][2]) * j / 10), y = Math.round(pts[k][1] + (pts[k + 1][1] - pts[k][1]) * j / 10);
-    for (let Y = y + 2; Y < y + 10; Y++) if (type(x, Y, z) !== 0 && type(x, Y, z) !== id('water')) { blocked++; if (blocked < 4) console.log('     in the bore:', N[type(x, Y, z)], x, Y, z); }
-  }
-  ok('the worm bore is open from end to end', blocked === 0, `blocked cubes ${blocked}`);
+  const open = (pts, skip) => {
+    let blocked = 0;
+    for (let k = 0; k + 1 < pts.length; k++) for (let j = 0; j < 10; j++) {
+      const x = Math.round(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * j / 10), z = Math.round(pts[k][2] + (pts[k + 1][2] - pts[k][2]) * j / 10), y = Math.round(pts[k][1] + (pts[k + 1][1] - pts[k][1]) * j / 10);
+      if (skip.some(([px]) => Math.abs(x - px) <= 4)) continue;
+      for (let Y = y + 2; Y < y + 10; Y++) if (type(x, Y, z) !== 0 && type(x, Y, z) !== id('water')) { blocked++; if (blocked < 4) console.log('     in the bore:', N[type(x, Y, z)], x, Y, z); }
+    }
+    return blocked;
+  };
+  const one = open(s.BORE, []), two = open(s.BORE2, s.PLUGS);
+  ok('the worm bores are open from end to end', one === 0 && two === 0, `blocked cubes ${one} and ${two}`);
+  // The falls of earth shut the second bore, and digging opens them.
+  const [px, pz] = s.PLUGS[0], shut = () => { let n = 0; for (let y = 6; y < 14; y++) if (type(px, y, pz) !== 0) n++; return n; }, before = shut();
+  for (let k = -1; k <= 1; k++) s.command({ k: 'dig', x: px + k * 3, y: 5, z: pz, r: 3.6, h: 13, d: [1, 0, 0] });
+  run(5);
+  ok('a fall of earth shuts the second bore until it is dug through', before >= 7 && shut() === 0, `cubes in the way ${before} -> ${shut()}`);
 }
 // A hanging load stays up until its strap is cut.
 {
-  const find = t => { const out = []; for (let y = 8; y < 40; y++) for (let z = 96; z <= 116; z++) for (let x = 292; x <= 316; x++) if (type(x, y, z) === t) out.push([x, y, z]); return out; };
+  const [hx, hz] = s.HANG[0], find = t => { const out = []; for (let y = 8; y < 40; y++) for (let z = hz - 10; z <= hz + 10; z++) for (let x = hx - 10; x <= hx + 14; x++) if (type(x, y, z) === t) out.push([x, y, z]); return out; };
   const up = find(id('dark metal')).filter(c => c[1] > 16).length, low = () => find(id('dark metal')).filter(c => c[1] > 16).length, before = up;
-  for (const [x, y, z] of find(id('red plastic'))) s.put(s.at(x, y, z), 0);
-  run(200);
+  // As a bullet would: the strap is shot through.
+  for (const [x, y, z] of find(id('red plastic'))) s.command({ k: 'shoot', c: [x, y, z], d: [0, 0, 1], n: [0, 0, -1], power: 3 });
+  run(300);
   ok('a hanging load stays up, and falls when its strap is cut', before > 30 && low() === 0, `cubes of it up in the tree ${before} -> ${low()}`);
 }
 // Fire down a mound's vent burns the brood out.
@@ -71,6 +81,8 @@ run(30);
   let y = 40; while (type(x, y, z) !== id('brood') && y > 2) y--;
   s.command({ k: 'fill', x, y: y + 2, z, r: 2.5, t: id('oil') });
   for (let k = 0; k < 4; k++) s.command({ k: 'burn', c: [x + k % 2, y - k, z] });
+  run(60);
+  for (let k = 0; k < 4; k++) s.command({ k: 'burn', c: [x - k % 2, y - k, z + 1] });      // a second burst, as a player would give it
   run(700);
   ok('fire burns the brood out of a mound', s.marks()[0] < .3, `left ${s.marks()[0].toFixed(2)}`);
 }

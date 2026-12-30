@@ -11,7 +11,7 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 
 ## Ironwood, a game on the engine
 
-`game/` holds a third-person shooter built on the same rules. Level one is a journey: out of a crashed ship, through a tunnel an ancient worm bored under a ridge, across a forest with nest mounds and a buried cargo pod, over a stream and through a raider camp to a rescue beacon. Lighting the beacon calls a rescue ship, and waves of enemies until it lands and the player gets aboard. Every key can be changed on the start screen. The map is 512 x 64 x 256 cubes and all of it can be shot, burned, frozen, dug, dissolved or blown apart. Stone, metal, glass, wood and plastic each break their own way, and trees fall when their trunks are cut. Run it like the test map, from inside `game/`.
+`game/` holds a third-person shooter built on the same rules. Level one is a journey across five areas, each entered on one side and left on the far side: out of a crashed ship, through a tunnel an ancient worm bored under a ridge, across a forest with nest mounds and a buried cargo pod, over a stream and through a raider camp and its energy gate, across a boneyard to a second bore that has fallen in and must be dug open, and up a hill to a rescue beacon. The map is 1,024 x 64 x 256 cubes and all of it can be shot, burned, frozen, dug, dissolved or blown apart. Stone, metal, glass, wood and plastic each break their own way, and trees fall when their trunks are cut. Lighting the beacon calls a rescue ship, and waves of enemies until it lands and the player gets aboard. Every key can be changed on the start screen. Run it like the test map, from inside `game/`.
 
 | File | What it does |
 |---|---|

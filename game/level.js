@@ -2,27 +2,35 @@
 // builds the map out of cubes. The page loads it too, but only to read LEVEL: where things are.
 // Everything is placed by rule from fixed numbers, so the map is the same every time.
 
-const MAPW = 512, MAPH = 64, MAPD = 256;                    // the map's size in cubes: east-west, up, north-south
-const SHIP = { x: 128, z: 172, y: 8, long: 35 };            // its middle, the ground it sits on, and half its length. The ramp faces north (smaller z)
-const POND = [198, 130, 15];
-const PASS = { x: 252, z: 96, half: -20, wide: 25 }, GATE = { x: 452, z: 128, half: 8, wide: 9 };    // the two ridges that cross the valley. The first has no gap: the worm bore runs under it. The second has the gate
-// The bore of the ancient worm, from its mouth in the crash site to where it comes up in the Ironwood: x, height of the floor, z.
-const BORE = [[212, 8, 96], [224, 6, 97], [236, 3, 102], [247, 3, 114], [257, 3, 112], [266, 4, 100], [276, 6, 94], [288, 8, 93]], DEN = [252, 3, 114];
-const streamX = z => 358 + 9 * Math.sin(z / 28);            // the stream runs north to south
-// Where things are. The page reads this; heights are found from the cubes.
+const MAPW = 1024, MAPH = 64, MAPD = 256;                   // the map's size in cubes: east-west, up, north-south
+const SHIP = { x: 70, z: 172, y: 8, long: 35 };             // its middle, the ground it sits on, and half its length. The ramp faces north (smaller z)
+const POND = [176, 112, 15];
+// The three ridges that cross the valley, west to east. The first and the last have no gap: a worm bore runs under each. The second has the gate.
+const PASS = { x: 290, z: 50, half: -20, wide: 25 }, GATE = { x: 702, z: 84, half: 8, wide: 9 }, PASS2 = { x: 870, z: 200, half: -20, wide: 20 };
+// The bores of the ancient worm: x, height of the floor, z. The first runs from the crash site to the Ironwood, with a chamber in the middle.
+// The second runs from the boneyard to the beacon's hill, and has fallen in at two places.
+const BORE = [[250, 8, 50], [262, 6, 51], [274, 3, 56], [285, 3, 68], [295, 3, 66], [304, 4, 54], [314, 6, 48], [326, 8, 47]], DEN = [290, 3, 68];
+const BORE2 = [[832, 8, 200], [845, 6, 201], [858, 4, 204], [870, 4, 202], [882, 4, 199], [894, 6, 197], [906, 8, 196]], PLUGS = [[858, 204], [882, 199]];
+const streamX = z => 540 + 9 * Math.sin(z / 28);            // the stream runs north to south
+// Where things are. The page reads this; heights are found from the cubes. The road crosses each area from one side to the far side:
+// the ship is in the south-west of the crash site and the first bore in its north-east; the bore comes up in the north-west of the
+// Ironwood and the pod is in its south-east; the camp's gate is in the north-east of its ground; the second bore is in the south-east
+// of the boneyard; and the beacon is in the north-east of the last hill.
 const LEVEL = {
   ship: SHIP,
-  start: [128, 10, 150],                                    // the player, inside the cargo bay
-  panel: [138.5, 13, 140.5],                                // the switch that lowers the ramp
-  ramp: [128, 8, 132],                                      // the foot of the ramp
-  wreck: [176, 110],                                        // the engine that tore off
-  bore: [216, 96], den: [DEN[0], DEN[2]], out: [290, 93],     // the worm bore: its mouth, the chamber in the middle, the far end
-  pod: [318, 60], cell: [318.5, 0, 49.5],                   // the cargo pod under the landslide (its open side), and the power cell inside it
-  landing: [480, 102],                                      // the pad the rescue ship comes down on
-  nest: [[291, 168], [311, 178], [298, 194]],               // the three mounds
-  ford: [358, 120],
-  camp: [396, 129], shed: [421, 152], generator: [430.5, 0, 152.5], locker: [438, 0, 106],
-  gate: [GATE.x, GATE.z], beacon: [488, 128], console: [483.5, 0, 128.5],
+  start: [SHIP.x, 10, 150],                                 // the player, inside the cargo bay
+  panel: [SHIP.x + 10.5, 13, 140.5],                        // the switch that lowers the ramp
+  ramp: [SHIP.x, 8, 132],                                   // the foot of the ramp
+  wreck: [146, 128],                                        // the engine that tore off
+  bore: [254, 50], den: [DEN[0], DEN[2]], out: [328, 47],    // the first worm bore: its mouth, the chamber in the middle, the far end
+  pod: [470, 190], cell: [470.5, 0, 179.5],                 // the cargo pod under the landslide (its open side), and the power cell inside it
+  nest: [[411, 118], [431, 128], [418, 144]],               // the three mounds
+  ford: [540, 190],                                         // the plank bridge over the stream
+  camp: [646, 85], shed: [671, 108], generator: [680.5, 0, 108.5], locker: [688, 0, 62],
+  gate: [GATE.x, GATE.z],
+  bore2: [836, 200], out2: [908, 196],                      // the second bore: its mouth and its far end
+  beacon: [968, 90], console: [963.5, 0, 90.5],
+  landing: [960, 64],                                       // the pad the rescue ship comes down on
   pond: POND
 };
 
@@ -41,7 +49,7 @@ const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a
 
 // ---- The ground ----
 // top: the first cube of air in each column. bed: the first cube above bedrock. Between them is dirt with turf on top.
-const FLATS = [[416, 130, 36, 48, 8], [487, 128, 20, 44, 10]];      // level ground for the camp and the beacon: x, z, half sizes, height
+const FLATS = [[666, 86, 36, 48, 8], [967, 90, 20, 44, 10]];      // level ground for the camp and the beacon: x, z, half sizes, height
 function lay(x, z) {
   let h = 5.5 + 3.5 * hills(x, z, 26, 1) + 1.2 * hills(x, z, 9, 2);
   // Level ground for the ship, round the pond, for the camp and the beacon, and along the stream.
@@ -55,12 +63,12 @@ function lay(x, z) {
   const e = Math.min(x, z, W - 1 - x, D - 1 - z);
   let rim = Math.max(0, (36 - e) / 36);
   if (z > D - 40) rim *= .45 + .55 * smooth(9, 20, Math.abs(x - SHIP.x));        // the notch the ship cut on its way down
-  // The two ridges across the valley: cliffs, each with one way through.
-  for (const R of [PASS, GATE]) {
+  // The ridges across the valley: cliffs too high for the jump jets, each with one way through.
+  for (const R of [PASS, GATE, PASS2]) {
     const across = Math.abs(x - R.x - 7 * Math.sin(z / 21 + R.x)), open = smooth(R.half, R.half + 7, Math.abs(z - R.z));
     rim = Math.max(rim, (1 - smooth(R.wide, R.wide + 8, across)) * open);
   }
-  h += rim * rim * (30 + 14 * hills(x, z, 11, 3));
+  h += rim * rim * (40 + 10 * hills(x, z, 11, 3));
   let soil = rim > .5 ? 0 : rim > .22 ? 2 : 4;
   const pond = Math.hypot(x - px, z - pz);
   if (pond < pr) { h = SHIP.y - 1 - 4.5 * (1 - (pond / pr) ** 2); soil = 0; }
@@ -186,6 +194,7 @@ function clearOf(x, z, r) {                                  // is this spot fre
   if (Math.abs(x - streamX(z)) < 9 + r) return false;
   if (Math.abs(x - GATE.x) < 34 && Math.abs(z - GATE.z) < GATE.half + 3 + r) return false;
   for (const [bx, , bz] of BORE) if (Math.hypot(x - bx, z - bz) < 12 + r) return false;
+  for (const [bx, , bz] of BORE2) if (Math.hypot(x - bx, z - bz) < 12 + r) return false;
   for (const [fx, fz, hx, hz] of FLATS) if (Math.abs(x - fx) < hx + r && Math.abs(z - fz) < hz + r) return false;
   for (const [kx, kz, kr] of KEEP) if (Math.hypot(x - kx, z - kz) < kr + r) return false;
   return x > 8 && z > 8 && x < W - 9 && z < D - 9;
@@ -309,28 +318,29 @@ const PROPS = {
 };
 const LAYOUT = [
   // Inside the cargo bay.
-  ['crate', 120, 146], ['woodCrate', 130, 147], ['drum', 121, 164], ['crate', 131, 165],
+  ['crate', 62, 146], ['woodCrate', 72, 147], ['drum', 63, 164], ['crate', 73, 165],
   // The crash site.
-  ['barrier', 108, 124], ['barrier', 137, 124], ['barrier', 122, 112],
-  ['container', 144, 96], ['crate', 114, 128], ['woodCrate', 146, 136],
-  ['barrel', 150, 116], ['barrel', 128, 96], ['barrel', 60, 112], ['barrel', 186, 104],
-  ['drum', 92, 126], ['tank', 140, 112, 11], ['tank', 64, 84, 11],
-  ['log', 112, 84], ['log', 176, 90], ['pallet', 140, 92],
-  ['wall', 132, 106], ['wall', 84, 116, 1], ['wall', 196, 96, 1],
-  ['tower', 96, 84], ['solar', 156, 142], ['solar', 118, 58], ['tent', 60, 120], ['tent', 182, 56],
-  ['barrel', 128, 40], ['barrel', 30, 96],
+  ['barrier', 50, 124], ['barrier', 86, 120], ['container', 96, 96], ['crate', 56, 128],
+  ['barrel', 100, 112], ['barrel', 140, 150], ['tank', 120, 84, 11], ['log', 130, 110],
+  ['wall', 110, 132, 1], ['wall', 196, 86, 1], ['tower', 150, 80], ['solar', 112, 160], ['tent', 190, 150], ['pallet', 164, 96],
+  ['drum', 214, 120], ['barrel', 226, 76],
   // By the mouth of the bore.
-  ['crate', 214, 78], ['woodCrate', 214, 112], ['barrel', 186, 84],
+  ['crate', 252, 32], ['woodCrate', 250, 68], ['barrel', 226, 40],
   // The Ironwood.
-  ['crate', 284, 70], ['barrel', 330, 150], ['log', 300, 120], ['woodCrate', 338, 60],
+  ['crate', 336, 70], ['barrel', 450, 150], ['log', 390, 100], ['woodCrate', 500, 80], ['log', 440, 206], ['crate', 490, 204],
+  // The open ground between the stream and the camp.
+  ['wall', 590, 170, 1], ['crate', 580, 150], ['barrel', 610, 190], ['log', 570, 110], ['container', 600, 96],
   // The raider camp: a fuel dump, stores, tents, two watchtowers behind the palisade.
-  ['tower', 392, 106], ['tower', 392, 147],
-  ['tent', 404, 96], ['tent', 420, 92], ['tent', 406, 160],
-  ['container', 430, 100], ['container', 400, 118, 1], ['crate', 412, 132], ['crate', 418, 136], ['woodCrate', 410, 144], ['pallet', 424, 124],
-  ['barrel', 440, 122], ['barrel', 445, 124], ['barrel', 441, 128], ['drum', 446, 130], ['drum', 440, 134], ['tank', 414, 112, 11],
-  ['wall', 442, 160], ['solar', 426, 168], ['pipe', 420, 128], ['pipe', 441, 138, 1],
-  // The beacon.
-  ['crate', 468, 122], ['wall', 462, 98, 1], ['wall', 496, 96, 1], ['crate', 494, 116], ['barrel', 466, 88], ['crate', 498, 122], ['wall', 470, 136, 1], ['barrel', 496, 140]
+  ['tower', 642, 62], ['tower', 642, 103],
+  ['tent', 654, 52], ['tent', 670, 48], ['tent', 656, 116],
+  ['container', 680, 56], ['container', 650, 74, 1], ['crate', 662, 88], ['crate', 668, 92], ['woodCrate', 660, 100], ['pallet', 674, 80],
+  ['barrel', 690, 78], ['barrel', 695, 80], ['barrel', 691, 84], ['drum', 696, 86], ['drum', 690, 90], ['tank', 664, 68, 11],
+  ['wall', 692, 116], ['solar', 676, 124], ['pipe', 670, 84], ['pipe', 691, 94, 1],
+  // The boneyard.
+  ['wall', 760, 100, 1], ['crate', 740, 130], ['barrel', 780, 160], ['container', 800, 110], ['log', 770, 60], ['tent', 812, 170], ['tower', 790, 140],
+  // The beacon and its hill.
+  ['crate', 948, 84], ['wall', 942, 60, 1], ['wall', 976, 58, 1], ['crate', 974, 78], ['barrel', 946, 50], ['crate', 978, 84], ['wall', 950, 98, 1], ['barrel', 976, 102],
+  ['log', 930, 170], ['crate', 950, 150]
 ];
 
 // ---- The places on the way ----
@@ -582,43 +592,51 @@ function wreck(x, z) {
   for (let k = 0; k < 16; k++) { const px = x + 4 + Math.floor(hash2(k, 1, 32) * 22), pz = z - 4 + Math.floor(hash2(k, 2, 32) * 16), i = at(px, topAt(px, pz), pz); if (typeAt(i) === EMPTY) put(i, k % 3 ? OIL : EMBER); }
 }
 
-const SAP = new Set(), LOADS = [], HANG = [[302, 106, [1, 0], 14, 1], [306, 86, [0, 1], 13, 0], [322, 128, [-1, 0], 15, 1], [296, 150, [0, -1], 13, 0], [336, 104, [1, 0], 14, 1], [276, 186, [1, 0], 14, 0], [214, 84, [0, 1], 13, 0]];
-const BLAST = [[272, 112], [290, 132], [314, 104], [326, 170], [304, 206], [340, 138], [286, 60], [376, 150], [372, 96], [222, 110], [468, 110]];
-const BULBS = [[280, 140], [316, 150], [332, 190], [300, 76], [342, 84], [378, 124], [240, 76]];
+const SAP = new Set(), LOADS = [], HANG = [[362, 76, [1, 0], 14, 1], [386, 120, [0, 1], 13, 0], [452, 108, [-1, 0], 15, 1], [400, 170, [0, -1], 13, 0], [476, 150, [1, 0], 14, 1], [350, 150, [1, 0], 14, 0], [236, 76, [0, 1], 13, 0]];
+const BLAST = [[340, 100], [380, 60], [424, 96], [446, 170], [404, 206], [490, 128], [366, 190], [510, 180], [586, 130], [620, 170], [232, 62], [760, 150], [800, 80], [940, 120]];
+const BULBS = [[350, 120], [396, 150], [452, 190], [380, 90], [472, 84], [508, 124], [236, 40]];
+// An earth fall across a bore: it has to be dug through.
+function plug(x, z) {
+  for (let a = -3; a <= 3; a++) for (let b = -11; b <= 11; b++) for (let y = 1; y < 26; y++) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) put(i, EARTH); }
+}
 function buildLevel() {
   clear();
   used.fill(0); KEEP.length = 0; TARGETS.length = 0; LOADS.length = 0;
   ground();
   ship();
-  ruins(66, 86);
-  wreck(170, 112);
+  ruins(184, 58);
+  wreck(140, 130);
   // Everything built, before the forest grows round it.
   bore(BORE, 8); den(DEN[0], DEN[1], DEN[2], 14);
-  ribs(192, 96, 1, 0, 3, 13);
-  bridge(347, 369, 126, 7);
-  bunker(374, 108);
+  ribs(230, 50, 1, 0, 3, 13);
+  bridge(529, 551, 190, 7);
+  bunker(604, 128);
+  // The boneyard: what is left of the worm lies in a line from the gate to where it went under the last ridge.
+  bore(BORE2, 8); for (const [x, z] of PLUGS) plug(x, z);
+  ribs(736, 100, 1, 0, 3, 12); ribs(776, 128, 0, 1, 3, 11); ribs(796, 176, 1, 0, 3, 12); ribs(812, 200, 1, 0, 2, 13);
   for (const [x, z] of LEVEL.nest) claim(x, z, 12);
-  claim(318, 54, 20);
+  claim(LEVEL.pod[0], LEVEL.pod[1] - 6, 20);
   for (const [x, z] of LEVEL.nest) mound(x, z);
-  pod(318, 60);
-  palisade(386, 98, 121); palisade(386, 137, 160);
-  shed(424, 146);
-  cable(437, 152, 450, 152); cable(450, 152, 450, 137);
+  pod(LEVEL.pod[0], LEVEL.pod[1]);
+  palisade(636, 54, 77); palisade(636, 93, 116);
+  shed(674, 102);
+  cable(687, 108, 700, 108); cable(700, 108, 700, 93);
   gate();
-  beacon(488, 128);
+  beacon(LEVEL.beacon[0], LEVEL.beacon[1]);
   claim(LEVEL.landing[0], LEVEL.landing[1], 13); landing(LEVEL.landing[0], LEVEL.landing[1], 11);
   for (const [name, x, z, extra] of LAYOUT) PROPS[name](x, z, extra);
   // Trees: thin round the ship, thick in the Ironwood, none in the camp. The ones that will carry a load are planted first, where they are wanted.
   let k = 0;
   for (const [x, z, , high, heavy] of HANG) if (clearOf(x, z, 2) && !used[x + z * MAPW]) { tree(x, z, k++, false, high + (heavy ? 7 : 5) + 6); used[x + z * MAPW] = 2; }
-  for (let gz = 0; gz < 16; gz++) for (let gx = 0; gx < 32; gx++) {
-    const x = gx * 16 + 2 + Math.floor(hash2(gx, gz, 41) * 11), z = gz * 16 + 2 + Math.floor(hash2(gx, gz, 42) * 11), far = Math.hypot(x - 128, z - 112);
-    const wood = x > 262 && x < 346, much = far < 34 ? .2 : wood ? .92 : x > 346 ? .5 : .8;
+  // Half as many as the ground could carry: the forest is open enough to see a fight coming.
+  for (let gz = 0; gz < 16; gz++) for (let gx = 0; gx < MAPW >> 4; gx++) {
+    const x = gx * 16 + 2 + Math.floor(hash2(gx, gz, 41) * 11), z = gz * 16 + 2 + Math.floor(hash2(gx, gz, 42) * 11), far = Math.hypot(x - SHIP.x, z - 112);
+    const wood = x > 322 && x < 528, much = far < 34 ? .1 : wood ? .55 : x > 528 ? .22 : .35;
     if (!clearOf(x, z, 3) || used[x + z * MAPW] || topAt(x, z) > 24 || hash2(gx, gz, 43) > much) continue;
     let close = false;
     for (const [hx, hz] of HANG) if (Math.hypot(x - hx, z - hz) < 14) close = true;
     if (close) continue;
-    const sap = (wood || x > 346) && hash2(gx, gz, 46) < .22;
+    const sap = (wood || x > 528) && hash2(gx, gz, 46) < .22;
     tree(x, z, k++, sap);
     if (sap) SAP.add(x + z * MAPW);
   }
@@ -630,7 +648,7 @@ function buildLevel() {
   for (const [x, z] of BLAST) if (clearOf(x, z, 1)) blastPod(x, z);
   for (const [x, z] of BULBS) if (clearOf(x, z, 2)) waterBulb(x, z);
   // Fire in the notch behind the nose, where the ship came down.
-  for (let n = 0; n < 18; n++) { const x = 114 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
+  for (let n = 0; n < 18; n++) { const x = SHIP.x - 14 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
   for (const t of TARGETS) t[7] = Math.max(1, held(t));
   solidsChanged = true;
 }

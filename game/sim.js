@@ -1693,7 +1693,7 @@ if (typeof WorkerGlobalScope !== 'undefined') {
   buildLevel();
   loop();
 } else {
-  module.exports = { W, H, D, N, NAMES, cell, count, at, typeAt, step, put, box, clear, stroke, place, spray, shove, refresh, vox, info, command, buildLevel, LEVEL,
+  module.exports = { W, H, D, N, NAMES, cell, count, at, typeAt, step, put, box, clear, stroke, place, spray, shove, refresh, vox, info, command, buildLevel, LEVEL, BORE, BORE2, PLUGS, HANG,
     marks, awakeBlocks: () => next.reduce((a, b) => a + b, 0), setSkip: v => { skipResting = v; }, events: () => events, changed: () => changed,
     chunkList: () => chunks, piece, debrisList: () => debris, bodyList: () => bodies, bangs: () => bangs, tick: () => tick };
 }
