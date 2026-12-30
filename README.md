@@ -9,6 +9,25 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 - Building blocks such as walls, towers, arches, stairs and roofs, and a castle to explore
 - A wizard who runs, jumps, floats and pours materials from a wand
 
+## Ironwood, a game on the engine
+
+`game/` holds a third-person shooter built on the same rules: defend a crashed ship in a forest from seven waves of six kinds of enemy. The map is 256 x 64 x 256 cubes and all of it can be shot, burned, frozen, dissolved or blown apart. Stone, metal, glass, wood and plastic each break their own way. Run it like the test map, from inside `game/`.
+
+| File | What it does |
+|---|---|
+| `index.html` | The page, its screens and the list of controls |
+| `sim.js` | The game's copy of the simulation: a larger map, more materials, and the requests under "The shooter" |
+| `level.js` | Builds level one: the ground, the ship, the trees and the props |
+| `game.js` | The player, the gun, the waves and the main loop |
+| `enemies.js` | The six kinds of enemy and how each behaves |
+| `world.js` | What bodies ask of the cubes: collisions, lines of sight, the way to the player |
+| `render.js` | Drawing: the cubes by ray, then the characters and effects |
+| `models.js` | The characters, built from small cubes, and how they move |
+| `fx.js`, `hud.js`, `audio.js` | Sparks and beams, the interface, and the sound |
+| `test-level.cjs`, `test-game.cjs` | Tests, run with Node.js |
+
+`game/sim.js` started as a copy of `test-map/sim.js`. A fix to one does not reach the other by itself.
+
 ## Run it
 
 The page has to come from a web server, because browsers don't start its simulation from a file opened directly. With Python installed:
@@ -46,4 +65,4 @@ A few tests take the simulation file as an argument, for example `node test-burn
 
 ## How this repository is updated
 
-The test map is worked on in a Claude project, and Claude copies each change here with `sync-from-project.sh`.
+The test map and the game are worked on in a Claude project, and Claude copies each change here with `sync-from-project.sh`.

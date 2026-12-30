@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ironwood</title>
+<meta name="claude:search" content="Ironwood: a third-person sci-fi shooter made of small physics cubes. Defend a crashed spaceship in a forest from seven waves of six kinds of enemy: skitters, lancers with burning beams, an acid-spitting mech, raiders with fire, ice, bomb and stone guns, wasp drones and a brute. Everything can be shot apart, burned, frozen, dissolved or blown up: stone, metal, glass, wood and plastic each break their own way.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f2f5f7;--soft:#a9b6c2;--teal:#35e0e6;--amber:#ffb020;--panel:rgba(8,14,20,.78);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#0a1016;color:var(--ink);font-family:Rajdhani,"Segoe UI",system-ui,sans-serif;font-weight:500;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#view{image-rendering:auto;cursor:crosshair}
+#hud{pointer-events:none}
+.screen{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,rgba(6,10,16,.35),rgba(6,10,16,.8));overflow:auto}
+.screen[hidden]{display:none}
+.card{width:min(680px,100%);padding:28px 32px 26px;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--teal);backdrop-filter:blur(6px)}
+h1{margin:0;font-size:clamp(44px,8vw,76px);line-height:.95;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-wrap:balance}
+h2{margin:0 0 6px;font-size:34px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;text-wrap:balance}
+p{margin:10px 0 0;font-size:18px;line-height:1.35;color:var(--soft);text-wrap:pretty}
+.lead{color:var(--ink);font-size:20px}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 22px;margin:18px 0 4px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:17px;color:var(--soft)}
+.keys div{display:flex;gap:10px;align-items:baseline}
+kbd{flex:none;min-width:30px;padding:1px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;font:600 14px Rajdhani,system-ui,sans-serif;color:var(--ink);text-align:center;background:rgba(255,255,255,.06)}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;align-items:center}
+button{padding:10px 26px;border:1px solid var(--teal);background:var(--teal);color:#041018;font:700 20px Rajdhani,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+button.quiet{background:transparent;color:var(--ink);border-color:var(--line)}
+button:hover{filter:brightness(1.12)}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+label{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--soft)}
+input[type=range]{accent-color:var(--teal);width:130px}
+.tips{margin-top:14px;font-size:16px}
+#note{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:min(720px,92vw);padding:10px 16px;background:#3a0d0d;border:1px solid #ff4a3a;color:#ffd9d4;font-size:16px;z-index:5}
+#note[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="hud"></canvas>
+
+<div id="title" class="screen">
+  <div class="card">
+    <h1>Ironwood</h1>
+    <p class="lead">Your ship is down in the forest and the reactor is still warm. Everything out there wants it. Lower the cargo door, hold the ramp, and keep them off the reactor for seven waves.</p>
+    <p>Everything is made of small cubes that obey the same rules. Wood splinters and burns, glass shatters, plastic melts, stone chips, metal holds. Your cover will not last, and neither will theirs.</p>
+    <div class="keys">
+      <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
+      <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
+      <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
+      <div><kbd>R</kbd> Vent the gun's heat</div><div><kbd>G</kbd> Grenade</div>
+      <div><kbd>Q</kbd> Kinetic pulse</div><div><kbd>E</kbd> Use</div>
+      <div><kbd>P</kbd> Pause</div><div><kbd>M</kbd> Sound on or off</div>
+    </div>
+    <div class="row"><button id="go" disabled>Loading the forest</button></div>
+  </div>
+</div>
+
+<div id="pause" class="screen" hidden>
+  <div class="card">
+    <h2>Paused</h2>
+    <div class="keys">
+      <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
+      <div><kbd>Left click</kbd> Fire</div><div><kbd>Right click</kbd> Aim</div>
+      <div><kbd>Shift</kbd> Sprint</div><div><kbd>Space</kbd> Jump, hold for jets</div>
+      <div><kbd>R</kbd> Vent heat</div><div><kbd>G</kbd> Grenade</div>
+      <div><kbd>Q</kbd> Kinetic pulse</div><div><kbd>E</kbd> Use</div>
+    </div>
+    <p class="tips">The gun never runs dry, but it overheats: fire in bursts, or vent early with R. Shields come back after a few seconds out of the fight. Health only comes from supplies. Lancers and raiders have shields too. Shoot the spitter's glowing tank. The brute is weak right after a charge.</p>
+    <div class="row">
+      <label>Sound <input id="vol" type="range" min="0" max="100" value="70"></label>
+      <label>Mouse speed <input id="sens" type="range" min="30" max="250" value="100"></label>
+    </div>
+    <div class="row"><button id="resume">Resume</button><button id="restart" class="quiet">Start over</button></div>
+  </div>
+</div>
+
+<div id="end" class="screen" hidden>
+  <div class="card">
+    <h2 id="endTitle">The ship is safe</h2>
+    <p id="endText" class="lead"></p>
+    <div class="row"><button id="retry">Retry wave</button><button id="again" class="quiet">Start over</button></div>
+  </div>
+</div>
+<div id="note" hidden></div>
+
+<script src="level.js"></script>
+<script src="world.js"></script>
+<script src="models.js"></script>
+<script src="render.js"></script>
+<script src="audio.js"></script>
+<script src="fx.js"></script>
+<script src="enemies.js"></script>
+<script src="hud.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

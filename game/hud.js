@@ -1,0 +1,181 @@
+// Everything drawn over the picture: the crosshair, health and shields, the gun's heat, the compass,
+// the reactor's state, bars over enemies, where a hit came from, and the words in the middle of the screen.
+const Hud = (() => {
+const canvas = document.getElementById('hud'), c = canvas.getContext('2d');
+const TEAL = '#35e0e6', RED = '#ff4a3a', AMBER = '#ffb020', WHITE = '#f2f5f7', BLUE = '#4aa8ff', DIM = 'rgba(8,14,20,.55)';
+let W = 2, H = 2, S = 1, t = 0;
+const font = (px, bold = 600) => { c.font = `${bold} ${Math.round(px * S)}px Rajdhani, "Segoe UI", system-ui, sans-serif`; };
+const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
+
+// Where a place on the map is on the screen: [x, y, how far in front].
+function project(p) {
+  const m = G.cam, d = [p[0] - m.eye[0], p[1] - m.eye[1], p[2] - m.eye[2]];
+  const x = d[0] * m.r[0] + d[1] * m.r[1] + d[2] * m.r[2], y = d[0] * m.u[0] + d[1] * m.u[1] + d[2] * m.u[2], z = d[0] * m.f[0] + d[1] * m.f[1] + d[2] * m.f[2];
+  return [W / 2 + m.focal * x / Math.max(z, .01) * H / 2, H / 2 - m.focal * y / Math.max(z, .01) * H / 2, z];
+}
+// A bar with slanted ends. k: how full, 0 to 1.
+function bar(x, y, w, h, k, col, back = DIM) {
+  const s = h * .5;
+  const shape = (x0, x1) => { c.beginPath(); c.moveTo(x0 + s, y); c.lineTo(x1 + s, y); c.lineTo(x1, y + h); c.lineTo(x0, y + h); c.closePath(); };
+  shape(x, x + w); c.fillStyle = back; c.fill();
+  if (k > 0) { shape(x, x + w * Math.min(1, k)); c.fillStyle = col; c.fill(); }
+}
+function edges(col, a) {
+  if (a <= .01) return;
+  const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .28, W / 2, H / 2, Math.max(W, H) * .72);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, col);
+  c.globalAlpha = Math.min(1, a); c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+}
+function label(text, x, y, px, col = WHITE, align = 'left', bold = 600) {
+  font(px, bold); c.textAlign = align; c.fillStyle = 'rgba(0,0,0,.6)'; c.fillText(text, x + 1.5 * S, y + 1.5 * S); c.fillStyle = col; c.fillText(text, x, y);
+}
+
+function draw(dt, fps) {
+  const ratio = Math.min(devicePixelRatio || 1, 2), cw = Math.round(canvas.clientWidth * ratio), ch = Math.round(canvas.clientHeight * ratio);
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  c.setTransform(ratio, 0, 0, ratio, 0, 0);
+  W = canvas.clientWidth; H = canvas.clientHeight; S = clamp(H / 820, .62, 1.5); t += dt;
+  c.clearRect(0, 0, W, H);
+  if (G.state === 'title') return;
+  const P = G.player, cx = W / 2, cy = H / 2;
+
+  // What the screen's edges say: hurt, shield hit, standing in something.
+  edges('rgba(190,10,0,.85)', (G.flashHurt || 0) * .9 + (P.hp < 35 && !P.dead ? .28 + .14 * Math.sin(t * 6) : 0));
+  edges('rgba(60,150,255,.7)', (G.flashShield || 0) * .7);
+  if (G.hazard) edges(G.hazard === 'acid' ? 'rgba(130,255,30,.75)' : 'rgba(255,120,10,.75)', .55 + .2 * Math.sin(t * 14));
+  if (P.chill > 0) edges('rgba(160,225,255,.8)', Math.min(1, P.chill) * .6);
+  if (P.dead) { c.fillStyle = 'rgba(30,0,0,.45)'; c.fillRect(0, 0, W, H); }
+
+  // Bars over enemies that were just hit or are in the sights.
+  const target = G.aim && G.aim.who;
+  for (const e of G.enemies) {
+    if (e.shown <= 0 && e !== target) continue;
+    const p = project([e.x, e.y + e.tall + 1.5, e.z]);
+    if (p[2] < 1) continue;
+    const w = (e.T.big ? 90 : 52) * S, x = p[0] - w / 2, y = p[1] - 8 * S;
+    bar(x, y, w, 5 * S, e.hp / e.top, e.type === 'brute' && e.state === 'tired' ? AMBER : RED);
+    if (e.topShield) bar(x, y - 6 * S, w, 4 * S, Math.max(0, e.shield) / e.topShield, BLUE);
+    if (e === target) label(e.name, p[0], y - (e.topShield ? 11 : 5) * S, 14, WHITE, 'center');
+  }
+  // Things to pick up.
+  for (const k of G.pickups) {
+    const p = project([k.x, k.y + 4, k.z]);
+    if (p[2] < 1 || p[2] > 160) continue;
+    c.fillStyle = k.kind === 'medkit' ? '#44e06a' : AMBER;
+    c.beginPath(); c.moveTo(p[0], p[1] + 6 * S); c.lineTo(p[0] - 5 * S, p[1] - 3 * S); c.lineTo(p[0] + 5 * S, p[1] - 3 * S); c.fill();
+  }
+  // Where to go.
+  if (G.goal) {
+    const p = project(G.goal.p), on = p[2] > 1 && p[0] > 30 && p[0] < W - 30 && p[1] > 30 && p[1] < H - 30;
+    const far = Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z);
+    let x = p[0], y = p[1];
+    if (!on) { const a = -wrap(Math.atan2(G.goal.p[0] - P.x, G.goal.p[2] - P.z) - P.yaw); x = cx + Math.sin(a) * W * .4; y = cy - Math.cos(a) * H * .36; }
+    c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.strokeStyle = TEAL; c.lineWidth = 2 * S; const q = (7 + Math.sin(t * 4) * 1.5) * S; c.strokeRect(-q, -q, q * 2, q * 2); c.restore();
+    label(`${G.goal.label}  ${Math.round(far / 10)} m`, x, y - 18 * S, 15, TEAL, 'center');
+  }
+
+  if (!P.dead) {
+    // The crosshair. It opens up as the gun gets hot and while moving.
+    const open = (6 + P.heat * 9 + P.swing * 5 + (P.ground ? 0 : 6) - G.cam.aimK * 4 + P.kick * 3) * S, len = 7 * S, col = target ? RED : WHITE;
+    c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 4 * S; c.lineCap = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      c.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + dx * open, cy + dy * open); c.lineTo(cx + dx * (open + len), cy + dy * (open + len)); }
+      c.stroke(); c.strokeStyle = col; c.lineWidth = 2 * S;
+    }
+    c.fillStyle = col; c.fillRect(cx - S, cy - S, 2 * S, 2 * S);
+    // Heat, as an arc under it.
+    const r = 30 * S, a0 = Math.PI * .25, a1 = Math.PI * .75;
+    c.lineWidth = 4 * S; c.lineCap = 'butt';
+    c.strokeStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.arc(cx, cy, r, a0, a1); c.stroke();
+    if (P.heat > .01) {
+      c.strokeStyle = P.venting ? (Math.sin(t * 20) > 0 ? RED : AMBER) : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL;
+      c.beginPath(); c.arc(cx, cy, r, a1 - (a1 - a0) * P.heat, a1); c.stroke();
+    }
+    if (P.venting) label('VENTING', cx, cy + r + 20 * S, 14, AMBER, 'center');
+    // A hit: a cross. Wider and red for a kill, amber for a weak spot.
+    if (G.hitMark > 0) {
+      const k = G.hitKind === 3 ? 1.5 : 1, a = 5 * S * k, b = 11 * S * k;
+      c.strokeStyle = G.hitKind === 3 ? RED : G.hitKind === 2 ? AMBER : WHITE; c.lineWidth = 2.2 * S; c.globalAlpha = Math.min(1, G.hitMark * 8);
+      c.beginPath(); for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { c.moveTo(cx + dx * a, cy + dy * a); c.lineTo(cx + dx * b, cy + dy * b); } c.stroke(); c.globalAlpha = 1;
+    }
+    // Where the last hits came from.
+    for (const d of G.dirs) {
+      const a = -wrap(Math.atan2(d.x - P.x, d.z - P.z) - P.yaw) - Math.PI / 2;
+      c.strokeStyle = `rgba(255,60,40,${Math.min(1, d.t * 1.5)})`; c.lineWidth = 7 * S;
+      c.beginPath(); c.arc(cx, cy, 86 * S, a - .28, a + .28); c.stroke();
+    }
+    if (G.prompt) {
+      const y = cy + 74 * S;
+      c.fillStyle = DIM; c.fillRect(cx - 100 * S, y - 17 * S, 200 * S, 26 * S);
+      c.fillStyle = TEAL; c.fillRect(cx - 94 * S, y - 13 * S, 20 * S, 18 * S);
+      label(G.prompt[0], cx - 84 * S, y + 2 * S, 16, '#041018', 'center', 700);
+      label(G.prompt[1], cx - 66 * S, y + 2 * S, 16, WHITE, 'left');
+    }
+  }
+
+  // Bottom left: shields over health, and the jump jets.
+  const bx = 28 * S, by = H - 30 * S;
+  bar(bx, by - 34 * S, 250 * S, 11 * S, P.shield / 100, BLUE);
+  bar(bx - 5.5 * S, by - 20 * S, 250 * S, 15 * S, P.hp / 100, P.hp < 35 ? RED : '#e9eef2');
+  bar(bx - 13 * S, by - 2 * S, 120 * S, 4 * S, P.fuel / 1.1, TEAL);
+  label('SHIELD', bx + 262 * S, by - 25 * S, 12, BLUE); label(String(Math.ceil(P.hp)), bx + 256 * S, by - 6 * S, 20, WHITE, 'left', 700);
+
+  // Bottom right: the gun's heat, grenades, the pulse.
+  const rx = W - 28 * S;
+  label('MG-7 "HAMMER"', rx, by - 40 * S, 13, 'rgba(242,245,247,.75)', 'right');
+  bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
+  label(P.venting ? 'VENTING' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting ? RED : TEAL, 'right');
+  for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
+  label('G', rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
+  const px = rx - 160 * S, py = by - 6 * S, ready = P.pulse <= 0;
+  c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();
+  c.strokeStyle = ready ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(px, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - P.pulse / 7)); c.stroke();
+  label('Q', px, py + 5 * S, 13, ready ? WHITE : 'rgba(242,245,247,.5)', 'center', 700);
+
+  // Top middle: the compass, with a mark for every enemy.
+  const cw2 = Math.min(460 * S, W * .5), top = 26 * S, span = Math.PI * .75;
+  c.fillStyle = DIM; c.fillRect(cx - cw2 / 2, top - 13 * S, cw2, 22 * S);
+  c.save(); c.beginPath(); c.rect(cx - cw2 / 2, top - 16 * S, cw2, 30 * S); c.clip();
+  for (const [name, a] of [['N', Math.PI], ['NE', Math.PI * .75], ['E', Math.PI / 2], ['SE', Math.PI / 4], ['S', 0], ['SW', -Math.PI / 4], ['W', -Math.PI / 2], ['NW', -Math.PI * .75]]) {
+    const off = -wrap(a - P.yaw);
+    if (Math.abs(off) < span) label(name, cx + off / span * cw2 / 2, top + 4 * S, name.length > 1 ? 11 : 15, name.length > 1 ? 'rgba(242,245,247,.5)' : WHITE, 'center');
+  }
+  c.restore();
+  for (const e of G.enemies) {
+    const off = clamp(-wrap(Math.atan2(e.x - P.x, e.z - P.z) - P.yaw), -span, span), x = cx + off / span * cw2 / 2, big = e.T.big ? 1.6 : 1;
+    c.fillStyle = e.job === 'core' ? AMBER : RED; c.globalAlpha = clamp(1.3 - e.far / 220, .35, 1);
+    c.beginPath(); c.moveTo(x, top + 15 * S); c.lineTo(x - 4 * S * big, top + (15 + 7 * big) * S); c.lineTo(x + 4 * S * big, top + (15 + 7 * big) * S); c.fill();
+  }
+  c.globalAlpha = 1;
+  { const off = clamp(-wrap(Math.atan2(LEVEL.ramp[0] - P.x, LEVEL.ramp[2] + 20 - P.z) - P.yaw), -span, span), x = cx + off / span * cw2 / 2; c.fillStyle = TEAL; c.fillRect(x - 2 * S, top - 13 * S, 4 * S, 5 * S); }
+  c.fillStyle = WHITE; c.fillRect(cx - S, top - 15 * S, 2 * S, 6 * S);
+
+  // Top left: the wave. Top right: the reactor.
+  if (G.wave > 0 || G.phase !== 'intro') {
+    label(G.phase === 'opening' ? 'INCOMING' : `WAVE ${Math.max(1, G.wave)} / 7`, 28 * S, 34 * S, 22, WHITE, 'left', 700);
+    const n = G.enemies.length + (G.left || 0);
+    label(G.phase === 'rest' ? `Next wave in ${Math.ceil(G.clock)} s` : G.phase === 'wave' ? `${n} hostile${n === 1 ? '' : 's'} left` : '', 28 * S, 54 * S, 15, 'rgba(242,245,247,.8)');
+  }
+  const hot = G.coreHit > 0 && Math.sin(t * 16) > 0, core = clamp(G.core, 0, 1), rest = clamp((core - .4) / .6, 0, 1);
+  label('REACTOR', rx, 30 * S, 14, hot ? RED : 'rgba(242,245,247,.8)', 'right');
+  bar(rx - 190 * S, 37 * S, 184 * S, 10 * S, rest, hot ? RED : rest < .35 ? AMBER : '#40d8ff');
+  label(Math.round(rest * 100) + '%', rx - 198 * S, 47 * S, 16, hot ? RED : WHITE, 'right', 700);
+  if (G.coreHit > 0) label('REACTOR UNDER ATTACK', rx, 66 * S, 14, RED, 'right', 700);
+  if (G.debug) label(`${Math.round(fps)} fps  game ${(G.ms || 0).toFixed(1)} ms  frame ${(G.ms2 || 0).toFixed(1)} ms  sim ${(G.cost || 0).toFixed(1)} ms  ${Math.round(G.rate || 0)} ticks/s  flying ${G.flying || 0}  foes ${G.enemies.length}`, 28 * S, 76 * S, 12, 'rgba(255,255,255,.7)');
+
+  // The words in the middle.
+  if (G.msg) {
+    const m = G.msg, a = clamp(Math.min(m.t * 4, (m.dur - m.t) * 2), 0, 1), y = H * .24;
+    c.globalAlpha = a;
+    if (m.big) {
+      const wide = Math.min(W * .7, 560 * S);
+      c.fillStyle = TEAL; c.fillRect(cx - wide / 2 * a, y + 12 * S, wide * a, 2 * S);
+      label(m.big.toUpperCase(), cx, y, 44, WHITE, 'center', 700);
+    }
+    if (m.small) label(m.small, cx, y + (m.big ? 36 : 0) * S, 19, m.big ? 'rgba(242,245,247,.9)' : AMBER, 'center');
+    c.globalAlpha = 1;
+  }
+}
+return { draw, project };
+})();

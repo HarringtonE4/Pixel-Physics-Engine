@@ -1,0 +1,404 @@
+// The six kinds of enemy: what each is made of, how it moves, and how it attacks.
+// An enemy is a box that walks on the cubes (World.move) with a model drawn over it. Everything it does to the map
+// goes through G.cmds, the same list the player's gun uses, so its weapons obey the same rules as everything else.
+const Enemies = (() => {
+const [STONE, ACID, BURNOIL, ICE, METAL, GORE, DARK] = [2, 11, 16, 6, 23, 28, 30];
+const WHITE = [1, 1, 1], BLUE = [.25, .6, 1], PINK = [1, .08, .6], GREEN = [.4, 1, .1];
+// hp: health. shield: comes back if left alone. armor: the share of a bullet that gets through. pace: leg swings per cube walked.
+// gore: what flies out when it dies. big: is not thrown about, and blows up.
+const TYPES = {
+  skitter: { name: 'Skitter', hp: 34, shield: 0, armor: 1, speed: 31, half: 1.7, tall: 3.2, step: 3, jump: 46, pace: 1.5, blob: 2.8, gore: GORE, bits: 14, eye: 2, col: [.35, .1, .4] },
+  lancer: { name: 'Lancer', hp: 70, shield: 45, armor: 1, speed: 17, half: 1.5, tall: 10.6, step: 3, jump: 42, pace: .55, blob: 2.3, gore: GORE, bits: 22, eye: 9.5, col: [.1, .4, .45], head: 1.8 },
+  raider: { name: 'Raider', hp: 55, shield: 40, armor: 1, speed: 19, half: 1.5, tall: 9, step: 3, jump: 42, pace: .6, blob: 2.2, gore: GORE, bits: 20, eye: 8, col: [.4, .05, .05], head: 1.8 },
+  spitter: { name: 'Spitter', hp: 600, shield: 0, armor: .35, speed: 9, half: 4.4, tall: 17, step: 4, jump: 0, pace: .22, blob: 6.5, gore: METAL, bits: 70, eye: 11, col: [.3, .4, .15], big: true },
+  drone: { name: 'Wasp', hp: 28, shield: 22, armor: 1, speed: 28, half: 1.9, tall: 2.2, step: 0, jump: 0, pace: 0, blob: 1.6, gore: DARK, bits: 10, eye: 1, col: [.3, .3, .35], fly: true },
+  brute: { name: 'Brute', hp: 650, shield: 0, armor: .5, speed: 15, half: 3.6, tall: 13, step: 4, jump: 0, pace: .3, blob: 5.2, gore: GORE, bits: 80, eye: 11, col: [.45, .2, .12], big: true, head: 1.5 }
+};
+const RANGE = { pyro: 24, cryo: 48, grenadier: 56, slinger: 64 };
+const NAMES = { pyro: 'Raider, burner', cryo: 'Raider, freezer', grenadier: 'Raider, bomber', slinger: 'Raider, slinger' };
+
+const eye = e => [e.x, e.y + e.T.eye, e.z], chest = b => [b.x, b.y + b.tall * .6, b.z];
+const toPlayer = e => Math.hypot(e.x - G.player.x, e.y - G.player.y, e.z - G.player.z);
+
+// A new enemy at x, z, standing on whatever is there. kind: which raider.
+function spawn(type, kind, x, z) {
+  const T = TYPES[type];
+  x = clamp(x, 4, 251); z = clamp(z, 4, 251);
+  const y = T.fly ? Math.min(56, World.floorAt(x, z, 60, 4) + 16) : World.floorAt(x, z, 60, T.tall);
+  const e = {
+    type, kind: kind || type, model: type === 'raider' ? kind : type, T, name: NAMES[kind] || T.name, x, y, z, vx: 0, vy: 0, vz: 0, half: T.half, tall: T.tall, step: T.step, jump: T.jump, ground: false, wet: 0,
+    yaw: Math.atan2(G.player.x - x, G.player.z - z), walk: rand(6), swing: 0, aim: 0, act: 0, kick: 0, ram: 0, t: rand(10), seed: rand(6),
+    hp: T.hp, top: T.hp, shield: T.shield, topShield: T.shield, calm: 0, flash: 0, flashC: WHITE, shown: 0, lit: 1,
+    state: 'move', wait: rand(1, 2.5), clock: 0, stuck: 0, jam: 0, detour: 0, roam: 0, lost: 0, hop: false, stun: 0, look: rand(.3), sees: false, far: 999, side: pick([-1, 1]), px: 0, pz: 0,
+    bite: 0, leap: 0, burst: 0, tick: 0, wait2: 0, job: type === 'skitter' && Math.random() < .3 ? 'core' : 'hunt', orbit: rand(6.3), born: G.time,
+    mats: new Float32Array(16 * 12)
+  };
+  G.enemies.push(e);
+  return e;
+}
+
+// ---- Getting about ----
+// Walks toward a place, by the known way if there is one. Returns how long it has been held up.
+function go(e, dt, tx, tz, speed, field = G.field, face = true) {
+  let gx = tx - e.x, gz = tz - e.z;
+  const l = Math.hypot(gx, gz) || 1;
+  gx /= l; gz /= l;
+  const w = field && l > 9 ? field.way(e.x, e.z) : null;
+  if (e.roam > 0) { e.roam -= dt; gx = e.rx; gz = e.rz; }                  // lost: try somewhere else for a moment
+  else if (w) { gx = w[0]; gz = w[1]; }
+  if (e.detour > 0) { e.detour -= dt; const x = gx * .25 - gz * e.side, z = gz * .25 + gx * e.side; gx = x; gz = z; }      // round whatever it is caught on
+  gx += e.px; gz += e.pz;
+  const m = Math.hypot(gx, gz);
+  if (m > 1) { gx /= m; gz /= m; }
+  const bx = e.x, bz = e.z;
+  World.move(e, dt, gx, gz, speed, e.hop, 0);
+  e.hop = false;
+  const moved = Math.hypot(e.x - bx, e.z - bz);
+  e.walk += moved * e.T.pace; e.swing = mix(e.swing, clamp(moved / dt / (e.T.speed || 1), 0, 1.3), Math.min(1, dt * 8));
+  if (face && m > .1) e.yaw = turnTo(e.yaw, Math.atan2(gx, gz), dt * 9);
+  if (speed > 0 && moved < speed * dt * .25) { e.stuck += dt; e.jam += dt; } else { e.stuck = Math.max(0, e.stuck - dt * 2); e.jam = Math.max(0, e.jam - dt * .5); }
+  if (e.stuck > .3 && e.ground && e.jump) e.hop = true;
+  if (e.stuck > .7 && !e.T.big) { e.detour = .7; e.side = -e.side; e.stuck = .25; }
+  if (!e.T.big && (e.jam > 2.2 || (e.jam > .9 && field && field.steps(e.x, e.z) === 65535))) { const a = rand(6.283); e.roam = rand(1, 2); e.rx = Math.cos(a); e.rz = Math.sin(a); e.jam = 1.2; }
+  return e.T.big ? e.stuck : e.jam;
+}
+const stand = (e, dt) => { World.move(e, dt, 0, 0, 0, false, 0); e.swing = mix(e.swing, 0, Math.min(1, dt * 8)); };
+const front = (e, ahead, up) => [e.x + Math.sin(e.yaw) * ahead, e.y + up, e.z + Math.cos(e.yaw) * ahead];
+// Breaks what is in front of it. only: the hardest thing it can break.
+function batter(e, r, only, chance, force = .5, push = 0) {
+  const p = front(e, e.half + r * .5, e.tall * .45);
+  G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r, d: [Math.sin(e.yaw), .2, Math.cos(e.yaw)], force, chance, only, push });
+}
+// Keeps a distance from the player and moves sideways when it has it. want: the distance it likes.
+function skirmish(e, dt, P, dx, dz, far, want) {
+  const T = e.T;
+  let stuck;
+  if (!e.sees || far > want + 14) stuck = go(e, dt, P.x, P.z, T.speed);
+  else if (far < want * .55) stuck = go(e, dt, e.x - dx / far * 20, e.z - dz / far * 20, T.speed * .8, null, false);
+  else stuck = go(e, dt, e.x - dz / far * e.side * 14 + dx / far * (far - want) * .3, e.z + dx / far * e.side * 14 + dz / far * (far - want) * .3, T.speed * .6, null, false);
+  if (Math.random() < dt * .25) e.side = -e.side;
+  if (e.sees) { e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 7); e.aim = mix(e.aim, Math.atan2(P.y + P.tall * .6 - e.y - T.eye, far), Math.min(1, dt * 6)); }
+}
+
+// ---- What each kind does ----
+const BRAINS = {
+  // Runs straight at its prey in a weaving line, leaps the last stretch and bites. Some go for the reactor instead.
+  skitter(e, dt, P, dx, dz, far) {
+    const core = LEVEL.core, toCore = e.job === 'core' && !G.intro, dy = P.y - e.y;
+    e.bite -= dt;
+    if (e.act > 0) { e.act += dt * 4; if (e.act >= 1) e.act = 0; }
+    if (e.leap > 0) {
+      e.leap -= dt;
+      World.move(e, dt, e.lx, e.lz, 60, false, 0);
+      e.swing = 1; e.walk += dt * 22;
+      if (e.ground && e.leap < .35) e.leap = 0;
+    } else if (toCore) {
+      const cf = Math.hypot(core[0] - e.x, core[2] - e.z);
+      if (cf < 6.5) { stand(e, dt); e.jam = 0; } else if (go(e, dt, core[0], core[2], e.T.speed, G.home) > 1.2 && (e.tick -= dt) < 0) { batter(e, 1.7, .4, .8); e.tick = .5; }
+      if (cf < 7.5 && e.bite <= 0) {
+        e.bite = .4; e.act = .01; e.yaw = Math.atan2(core[0] - e.x, core[2] - e.z);
+        G.cmds.push({ k: 'smash', x: core[0] + clamp(e.x - core[0], -2, 2), y: 13 + rand(5), z: core[2] + clamp(e.z - core[2], -2, 2), r: 2.2, d: [0, .3, 0], force: .3, chance: 1, only: 1 });
+        Sound.thump(toPlayer(e));
+      }
+      if (G.home.steps(e.x, e.z) === 65535 && e.t - e.seed > 14) e.job = 'hunt';
+    } else {
+      const weave = Math.sin(e.t * 5 + e.seed) * 9 * clamp(far / 30, 0, 1);
+      if (go(e, dt, P.x - dz / far * weave, P.z + dx / far * weave, e.T.speed) > 1.2 && (e.tick -= dt) < 0) { batter(e, 1.7, .4, .8); e.tick = .5; }
+      if (far < 18 && far > 6 && e.ground && e.wait < 0 && e.sees && Math.abs(dy) < 9) {
+        e.leap = .6; e.lx = dx / far; e.lz = dz / far; e.vy = 26 + clamp(dy, 0, 8) * 2.5; e.ground = false; e.wait = rand(1.4, 2.6);
+        Sound.screech(far);
+      }
+    }
+    if (!toCore && far < e.half + P.half + 1.5 && dy > -8 && dy < 5 && e.bite <= 0) { e.bite = .7; e.act = .01; G.hurt(8, e, 'bite'); }
+  },
+
+  // Stands off, takes aim for a moment, then burns a line across the field. The beam turns slowly, so keep moving.
+  lancer(e, dt, P, dx, dz, far) {
+    if (e.state === 'move') {
+      skirmish(e, dt, P, dx, dz, far, 58);
+      if (e.sees && far < 100 && e.wait < 0 && !P.dead) { e.state = 'charge'; e.clock = .9; e.act = 1; Sound.charge(far); }
+      return;
+    }
+    stand(e, dt);
+    const m = Models.point('lancer', e, 2, [-.5, -.5, 16]), to = chest(P), want = unit([to[0] - m[0], to[1] - m[1], to[2] - m[2]]);
+    if (e.state === 'charge') {
+      e.bd = want;
+      Fx.beam(m, [m[0] + want[0] * far, m[1] + want[1] * far, m[2] + want[2] * far], PINK, .05, .6);
+      Fx.cube(m, .3 + (.9 - e.clock) * .5, PINK, 2);
+      if ((e.clock -= dt) < 0) { e.state = 'beam'; e.clock = 1.7; e.tick = 0; }
+    } else {
+      const k = Math.min(1, dt * 2.1), d = e.bd = unit([e.bd[0] + (want[0] - e.bd[0]) * k, e.bd[1] + (want[1] - e.bd[1]) * k, e.bd[2] + (want[2] - e.bd[2]) * k]);
+      const hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .15);
+      let t = hit ? hit.t : 230;
+      if (tp >= 0 && tp < t) { t = tp; G.hurt(30 * dt, e, 'beam'); }
+      else if (hit && (e.tick -= dt) < 0) { e.tick = .07; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); }
+      const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
+      Fx.beam(m, end, PINK, .3, 2.5); Fx.beam(m, end, WHITE, .1, 3);
+      Fx.glow(end, 16, [2.2, .3, 1.4]);
+      if (Math.random() < dt * 40) Fx.burst(end, 1, { c: PINK, c2: [1, .7, .3], speed: 14, life: .35, size: .2 });
+      G.beamNear = Math.min(G.beamNear, far);
+      if ((e.clock -= dt) < 0) { e.state = 'move'; e.wait = rand(2.4, 3.8); e.act = 0; e.side = pick([-1, 1]); }
+    }
+    e.yaw = turnTo(e.yaw, Math.atan2(e.bd[0], e.bd[2]), dt * 8); e.aim = Math.asin(clamp(e.bd[1], -1, 1));
+  },
+
+  // People with guns that throw the engine's own materials: burning oil, ice, TNT and stone.
+  raider(e, dt, P, dx, dz, far) {
+    const want = RANGE[e.kind];
+    skirmish(e, dt, P, dx, dz, far, want);
+    e.kick = Math.max(0, e.kick - dt * 5);
+    const ready = e.sees && far < want + 16 && !P.dead;
+    if (e.burst > 0) {
+      e.burst -= dt;
+      if ((e.tick -= dt) > 0 || !e.sees) return;
+      const m = Models.point(e.model, e, 2, [1.5, 0, 15]), lead = far / 140, to = [P.x + P.vx * lead, P.y + P.tall * .55, P.z + P.vz * lead];
+      if (e.kind === 'pyro') {
+        e.tick = .09;
+        G.cmds.push({ k: 'spray', from: m, to: [P.x, P.y + 2, P.z], t: BURNOIL, n: 4, arc: 0, seed: G.tick + (e.seed * 100 | 0) });
+        Fx.glow(m, 12, [2, 1, .3]);
+        if (Math.random() < .25) Sound.whoosh(far);
+      } else {
+        e.tick = .17; e.kick = 1;
+        const d = unit([to[0] - m[0] + rand(-1.5, 1.5), to[1] - m[1] + rand(-1, 1), to[2] - m[2] + rand(-1.5, 1.5)]);
+        G.shots.push({ kind: 'slug', foe: true, x: m[0], y: m[1], z: m[2], vx: d[0] * 140, vy: d[1] * 140, vz: d[2] * 140, g: 12, life: 2.5, dmg: 9, r: .25, from: e });
+        Sound.thump(far);
+      }
+      return;
+    }
+    if (!ready || e.wait > 0) return;
+    const m = Models.point(e.model, e, 2, [1.5, 0, 15]), to = [P.x, P.y + P.tall * .5, P.z];
+    if (e.kind === 'pyro') { e.burst = 1.5; e.tick = 0; e.wait = rand(2.2, 3.2); }
+    else if (e.kind === 'slinger') { e.burst = .5; e.tick = 0; e.wait = rand(2, 3); }
+    else if (e.kind === 'cryo') {
+      const d = unit([to[0] - m[0], to[1] - m[1] + far * .03, to[2] - m[2]]);
+      G.shots.push({ kind: 'ice', foe: true, x: m[0], y: m[1], z: m[2], vx: d[0] * 78, vy: d[1] * 78, vz: d[2] * 78, g: 14, life: 3, dmg: 10, r: .5, from: e });
+      e.kick = 1; e.wait = rand(1.8, 2.6); Sound.zap(far);
+    } else {
+      const g = 120, T = clamp(far / 52, .7, 1.9);
+      G.shots.push({ kind: 'bomb', foe: true, x: m[0], y: m[1], z: m[2], vx: (to[0] - m[0]) / T, vy: (P.y + 1 - m[1]) / T + g * T / 2, vz: (to[2] - m[2]) / T, g, life: 5, r: .6, from: e });
+      e.kick = 1; e.wait = rand(3, 4.5); Sound.thump(far);
+    }
+  },
+
+  // A walking tank of acid. It lobs a gout at the player or at the ship, and the acid eats whatever it lands on.
+  // Bullets mostly glance off its hull: shoot the glowing tank on its back.
+  spitter(e, dt, P, dx, dz, far) {
+    const core = LEVEL.core, shipFar = Math.hypot(core[0] - e.x, core[2] - 20 - e.z);
+    if (e.state === 'move') {
+      const before = Math.sin(e.walk);
+      if (far > 80 && shipFar > 80) { if (go(e, dt, P.x, P.z, e.T.speed) > .6) { batter(e, 4, .32, .9, .5, 40); e.stuck = .2; } }
+      else { stand(e, dt); e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 1.5); }
+      if (before * Math.sin(e.walk) < 0) { Sound.stomp(far); if (far < 60) G.shake = Math.max(G.shake, .25 * (1 - far / 60)); }
+      if (e.wait < 0 && (far < 125 || shipFar < 100)) {
+        e.state = 'fire'; e.act = .01; e.fired = false;
+        e.at = !G.intro && (far > 125 || (!e.sees && Math.random() < .6) || Math.random() < .25) ? [core[0] + rand(-8, 8), 23, core[2] - rand(4, 40)] : [P.x + P.vx * .8, P.y, P.z + P.vz * .8];
+      }
+      return;
+    }
+    stand(e, dt);
+    const tx = e.at[0] - e.x, tz = e.at[2] - e.z;
+    e.yaw = turnTo(e.yaw, Math.atan2(tx, tz), dt * 3); e.aim = mix(e.aim, .45, Math.min(1, dt * 4));
+    e.act += dt / 1.2;
+    if (e.act > .45 && !e.fired) {
+      e.fired = true;
+      const m = Models.point('spitter', e, 2, [0, 0, 10]);
+      G.cmds.push({ k: 'spray', from: m, to: e.at, t: ACID, n: 80, arc: 2, seed: G.tick });
+      Fx.burst(m, 14, { c: GREEN, speed: 16, dir: [Math.sin(e.yaw), .6, Math.cos(e.yaw)], life: .5, size: .35 });
+      Fx.light(m, 18, [.8, 2, .2], .25); Sound.spit(far);
+    }
+    if (e.act >= 1) { e.act = 0; e.state = 'move'; e.wait = rand(3.8, 5.2); }
+  },
+
+  // Flies a ring around the player and stings in threes.
+  drone(e, dt, P, dx, dz, far) {
+    e.orbit += dt * .45 * e.side;
+    const ground = World.floorAt(e.x, e.z, Math.min(60, Math.floor(e.y) + 2), 2);
+    const want = [P.x + Math.cos(e.orbit) * 38, clamp(Math.max(P.y + 13, ground + 11) + Math.sin(e.t * 1.3) * 2.5, 6, 57), P.z + Math.sin(e.orbit) * 38];
+    let v = [want[0] - e.x, want[1] - e.y, want[2] - e.z];
+    const l = Math.hypot(...v) || 1, s = Math.min(e.T.speed, l * 2);
+    v = v.map(q => q / l * s);
+    const k = Math.min(1, dt * 2.5);
+    e.vx += (v[0] - e.vx) * k; e.vy += (v[1] - e.vy) * k; e.vz += (v[2] - e.vz) * k;
+    const nx = clamp(e.x + e.vx * dt, 3, 252), ny = e.y + e.vy * dt, nz = clamp(e.z + e.vz * dt, 3, 252);
+    if (!World.touches(e, nx, ny, nz)) { e.x = nx; e.y = ny; e.z = nz; }
+    else if (!World.touches(e, e.x, e.y + 22 * dt, e.z)) { e.y += 22 * dt; e.vx *= .5; e.vz *= .5; }
+    else { e.side = -e.side; e.vx = -e.vx; e.vz = -e.vz; }
+    e.swing = clamp(Math.hypot(e.vx, e.vz) / e.T.speed, 0, 1);
+    e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 6); e.aim = Math.atan2(P.y + P.tall * .6 - e.y, far);
+    if (e.burst > 0) {
+      if ((e.tick -= dt) > 0) return;
+      e.tick = .16; e.burst--;
+      const m = Models.point('drone', e, 1, [0, -1, 6]), to = chest(P), lead = far / 120;
+      const d = unit([to[0] + P.vx * lead * .6 - m[0] + rand(-1, 1), to[1] - m[1] + rand(-.7, .7), to[2] + P.vz * lead * .6 - m[2] + rand(-1, 1)]);
+      G.shots.push({ kind: 'zap', foe: true, x: m[0], y: m[1], z: m[2], vx: d[0] * 120, vy: d[1] * 120, vz: d[2] * 120, g: 0, life: 2, dmg: 6, r: .2, from: e });
+      Sound.zap(far);
+    } else if (e.sees && e.wait < 0 && far < 80 && !P.dead) { e.burst = 3; e.tick = 0; e.wait = rand(2.4, 3.6); }
+  },
+
+  // Walks through whatever is in its way. When it has a clear line it lowers its head and runs, and nothing stops that but the ship's hull.
+  brute(e, dt, P, dx, dz, far) {
+    const dy = P.y - e.y, near = far < e.half + P.half + 2 && dy > -12 && dy < 9;
+    if (e.act > 0) {
+      const was = e.act; e.act += dt * 1.6;
+      if (was < .5 && e.act >= .5) {
+        const p = front(e, e.half + 2, 2);
+        G.cmds.push({ k: 'pulse', x: p[0], y: p[1], z: p[2], r: 10, force: .9 }, { k: 'smash', x: p[0], y: p[1], z: p[2], r: 4, d: [0, 1, 0], force: .5, chance: .8, only: .96 });
+        Sound.stomp(0); G.shake = Math.max(G.shake, .7 * clamp(1 - far / 50, 0, 1));
+        Fx.burst(p, 24, { c: [.5, .4, .3], speed: 30, up: 14, life: .7, size: .4, glow: 0 });
+        if (far < 11 && Math.abs(dy) < 10) { G.hurt(32, e, 'slam'); P.vx += dx / far * 50; P.vz += dz / far * 50; P.vy = 30; P.ground = false; }
+      }
+      if (e.act >= 1) e.act = 0;
+    }
+    if (e.state === 'move') {
+      e.ram = mix(e.ram, 0, Math.min(1, dt * 4));
+      if (e.act > 0) stand(e, dt);
+      else if (go(e, dt, P.x, P.z, e.T.speed) > .35) { batter(e, 4.6, .96, .9, .6, 80); e.stuck = .1; Sound.thump(far); }
+      if ((e.tick -= dt) < 0 && e.swing > .3) { e.tick = .45; Sound.stomp(far); if (far < 50) G.shake = Math.max(G.shake, .2 * (1 - far / 50)); }
+      if (near && !e.act && e.wait2 < G.time) { e.act = .01; e.wait2 = G.time + 2.2; }
+      else if (e.sees && far > 24 && far < 105 && e.wait < 0 && !P.dead) { e.state = 'windup'; e.clock = .9; e.lx = dx / far; e.lz = dz / far; Sound.growl(far); }
+    } else if (e.state === 'windup') {
+      stand(e, dt);
+      e.ram = mix(e.ram, 1, Math.min(1, dt * 5)); e.lx = dx / far; e.lz = dz / far;
+      e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 5);
+      if ((e.clock -= dt) < 0) { e.state = 'ram'; e.clock = 2.3; e.tick = 0; }
+    } else if (e.state === 'ram') {
+      const bx = e.x, bz = e.z;
+      World.move(e, dt, e.lx, e.lz, 50, false, 0);
+      e.walk += Math.hypot(e.x - bx, e.z - bz) * e.T.pace; e.swing = 1.2; e.yaw = Math.atan2(e.lx, e.lz);
+      if ((e.tick -= dt) < 0) { e.tick = .05; batter(e, 4.8, .96, 1, .9, 120); }
+      if (Math.random() < dt * 30) Fx.burst([e.x, e.y + .5, e.z], 2, { c: [.45, .36, .25], speed: 12, up: 8, life: .6, size: .4, glow: 0 });
+      if (far < 60) G.shake = Math.max(G.shake, .35 * (1 - far / 60));
+      if (near) { G.hurt(42, e, 'ram'); P.vx += e.lx * 80; P.vz += e.lz * 80; P.vy = 34; P.ground = false; e.clock = 0; }
+      if ((e.clock -= dt) < 0 || dx * e.lx + dz * e.lz < -8) { e.state = 'tired'; e.clock = 1.9; }
+    } else {
+      stand(e, dt);
+      e.ram = mix(e.ram, 0, Math.min(1, dt * 3));
+      if ((e.clock -= dt) < 0) { e.state = 'move'; e.wait = rand(4, 6.5); }
+    }
+  }
+};
+
+// ---- Getting hurt ----
+// Takes health off an enemy. dir: the way the blow was going. at: where it landed, for weak spots. Returns 2 for a weak spot, 3 for a kill, else 1.
+function damage(e, amount, dir, at) {
+  if (e.dead) return 0;
+  e.shown = 3.5; e.calm = 0; e.flash = 1;
+  if (e.shield > 0) {
+    e.shield -= amount; e.flashC = BLUE;
+    if (e.shield <= 0) { Fx.burst(chest(e), 16, { c: BLUE, speed: 22, life: .4, size: .25 }); Sound.hit('glass', toPlayer(e)); }
+    return 1;
+  }
+  let k = e.T.armor, weak = false;
+  if (at) {
+    if (e.type === 'spitter' && at[1] > e.y + e.tall * .6) { k = 1.1; weak = true; }
+    else if (e.T.head && at[1] > e.y + e.tall * .84) { k *= e.T.head; weak = true; }
+  }
+  if (e.type === 'brute' && e.state === 'tired') { k *= 1.7; weak = true; }
+  e.hp -= amount * k; e.flashC = weak ? [1, .85, .3] : WHITE;
+  if (dir && !e.T.big && !e.T.fly) { const p = Math.min(14, amount * .8); e.vx += dir[0] * p; e.vz += dir[2] * p; }
+  if (e.hp <= 0) { die(e, dir); return 3; }
+  return weak ? 2 : 1;
+}
+function die(e, dir) {
+  if (e.dead) return;
+  e.dead = true;
+  const T = e.T, c = chest(e), far = toPlayer(e), v = dir ? [dir[0] * .35, .12, dir[2] * .35] : [0, .15, 0];
+  G.cmds.push({ k: 'gibs', x: c[0], y: c[1], z: c[2], n: T.bits, t: T.gore, v, wide: T.big ? .55 : .32, size: Math.max(1, T.half * .8) });
+  Fx.burst(c, T.big ? 60 : 18, { c: T.col, c2: T.gore === GORE ? [.6, .1, .3] : [1, .7, .2], speed: T.big ? 45 : 24, up: 10, life: .8, size: T.big ? .5 : .3, glow: T.gore === GORE ? 0 : 1 });
+  if (e.type === 'spitter') {
+    G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 7, who: 2 }, { k: 'fill', x: c[0], y: c[1] + 3, z: c[2], r: 3.6, t: ACID }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 40, t: DARK, wide: .6, size: 3 });
+  } else if (e.type === 'brute') { G.cmds.push({ k: 'pulse', x: c[0], y: e.y + 1, z: c[2], r: 12, force: 1 }); Sound.growl(far); G.shake = Math.max(G.shake, .6); }
+  else if (e.type === 'drone') { G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 2.6, who: 2 }); }
+  else if (e.type === 'skitter') Sound.screech(far);
+  else Sound.hit('flesh', far);
+  if (e.type === 'raider' && Math.random() < .22) G.drop(Math.random() < .5 ? 'medkit' : 'ammo', e.x, e.y + 1, e.z);
+  G.kills++;
+}
+// A blast went off: who is near enough to be hurt and thrown? who: 1 the player's, 2 an enemy's, 0 the map's own.
+function blast(b) {
+  const reach = b.r * 2.3 + 3;
+  for (const e of G.enemies) {
+    const c = chest(e), d = [c[0] - b.x, c[1] - b.y, c[2] - b.z], far = Math.hypot(...d);
+    if (far > reach + e.half || e.dead) continue;
+    const k = clamp(1 - (far - e.half) / reach, 0, 1);
+    if (!e.T.big) { e.vx += d[0] / (far || 1) * 60 * k; e.vz += d[2] / (far || 1) * 60 * k; e.vy = Math.max(e.vy, 34 * k); e.ground = false; e.stun = Math.max(e.stun, .7 * k); }
+    damage(e, b.r * 26 * k * (b.who === 2 ? .5 : 1), unit(d), null);
+  }
+}
+// The kinetic pulse and anything else that throws them without a blast.
+function shove(p, d, r, force, hurt) {
+  let n = 0;
+  for (const e of G.enemies) {
+    const c = chest(e), v = [c[0] - p[0], c[1] - p[1], c[2] - p[2]], far = Math.hypot(...v) || 1;
+    if (far > r + e.half || e.dead || (d && far > 5 && (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / far < .4)) continue;
+    const k = (1 - far / (r + e.half + 4)) * force;
+    n++;
+    if (e.T.big) { e.stun = Math.max(e.stun, .5); if (e.state === 'ram' || e.state === 'windup') { e.state = 'tired'; e.clock = 2.4; } }
+    else { e.vx += v[0] / far * 95 * k; e.vz += v[2] / far * 95 * k; e.vy = 30 + 30 * k; e.ground = false; e.stun = Math.max(e.stun, 1.3); e.leap = 0; if (e.state !== 'move') { e.state = 'move'; e.act = 0; e.wait = 1.5; } }
+    damage(e, hurt, unit(v), null);
+  }
+  return n;
+}
+
+// What it is standing in: fire, acid, lava.
+function hazards(e, dt) {
+  if (e.T.fly) return;
+  let hurt = 0;
+  for (const up of [.5, e.tall * .5]) {
+    const m = World.mat(Math.floor(e.x), Math.floor(e.y + up), Math.floor(e.z));
+    hurt += m === 13 ? 22 : m === 16 ? 34 : m === 10 ? 120 : m === 11 && e.type !== 'spitter' ? 26 : m === 12 ? 8 : 0;
+  }
+  if (hurt) damage(e, hurt * dt, null, null);
+}
+
+function update(dt) {
+  const P = G.player, list = G.enemies;
+  for (let i = 0; i < list.length; i++) {                // they keep out of each other
+    const a = list[i];
+    a.px *= .5; a.pz *= .5;
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j], dx = b.x - a.x, dz = b.z - a.z, room = (a.half + b.half) * 1.15, far = Math.hypot(dx, dz);
+      if (far > room || far < .01 || Math.abs(a.y - b.y) > Math.max(a.tall, b.tall)) continue;
+      const k = (1 - far / room) * .9;
+      if (!a.T.big || b.T.big) { a.px -= dx / far * k; a.pz -= dz / far * k; }
+      if (!b.T.big || a.T.big) { b.px += dx / far * k; b.pz += dz / far * k; }
+    }
+  }
+  for (const e of list) {
+    if (e.dead) continue;
+    e.t += dt; e.wait -= dt; e.shown -= dt; e.flash = Math.max(0, e.flash - dt * 6);
+    if (e.topShield && e.shield < e.topShield && (e.calm += dt) > 5) e.shield = Math.min(e.topShield, Math.max(0, e.shield) + dt * 12);
+    const dx = P.x - e.x, dz = P.z - e.z, far = e.far = Math.hypot(dx, dz) || .01;
+    if ((e.look -= dt) < 0) {
+      e.look = .22 + rand(.12);
+      e.sees = World.sees(eye(e), chest(P));
+      e.lit = World.ray(chest(e), G.sun, 70) ? .25 : 1;
+      hazards(e, .28);
+      if (e.dead) continue;
+    }
+    if (e.y < 1.5 || e.x < 2 || e.z < 2 || e.x > 253 || e.z > 253) { e.x = clamp(e.x, 4, 251); e.z = clamp(e.z, 4, 251); e.y = World.floorAt(e.x, e.z, 60, e.tall); }
+    if (e.stun > 0) {
+      e.stun -= dt;
+      if (e.T.fly) { e.vy -= 60 * dt; const y = e.y + e.vy * dt; if (!World.touches(e, e.x + e.vx * dt, y, e.z + e.vz * dt)) { e.x += e.vx * dt; e.y = y; e.z += e.vz * dt; } else e.stun = 0; }
+      else World.move(e, dt, e.vx / 70, e.vz / 70, 60, false, 0);
+      continue;
+    }
+    BRAINS[e.type](e, dt, P, dx, dz, far);
+    // One that has been caught on something for a long time, out of sight, starts again from the nearest way in.
+    e.lost = e.jam > 1 ? e.lost + dt : Math.max(0, e.lost - dt);
+    if (e.lost > 12 && !e.sees && far > 45) {
+      const g = LEVEL.spawns.slice().sort((a, b) => Math.hypot(a[0] - e.x, a[1] - e.z) - Math.hypot(b[0] - e.x, b[1] - e.z))[0];
+      e.x = clamp(g[0] + rand(-5, 5), 6, 249); e.z = clamp(g[1] + rand(-5, 5), 6, 249); e.y = World.floorAt(e.x, e.z, 60, e.tall); e.lost = e.jam = 0; e.job = 'hunt';
+    }
+    // Nobody stands inside anybody: small ones are kept off the player, big ones push the player aside.
+    const room = (e.half + P.half) * .9, ax = e.x - P.x, az = e.z - P.z, af = Math.hypot(ax, az);
+    if (!e.T.fly && !P.dead && af < room && af > .01 && e.y < P.y + P.tall && P.y < e.y + e.tall) {
+      if (e.T.big) { const nx = e.x - ax / af * room, nz = e.z - az / af * room; if (!World.touches(P, nx, P.y, nz)) { P.x = nx; P.z = nz; } }
+      else { const nx = P.x + ax / af * room, nz = P.z + az / af * room; if (!World.touches(e, nx, e.y, nz)) { e.x = nx; e.z = nz; } }
+    }
+  }
+  for (let k = list.length - 1; k >= 0; k--) if (list[k].dead) list.splice(k, 1);
+}
+
+return { TYPES, spawn, update, damage, die, blast, shove, chest, eye };
+})();

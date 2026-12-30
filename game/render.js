@@ -1,0 +1,281 @@
+// Draws the picture. First the map: one ray per screen pixel walks through the cubes, and leaves behind how far it got.
+// Then the characters, sparks and beams: small boxes drawn the ordinary way, hidden wherever the map is nearer.
+const Render = (() => {
+const W = 256, H = 64, D = 256, NEAR = .5, FAR = 1500, ZA = (FAR + NEAR) / (FAR - NEAR), ZB = 2 * FAR * NEAR / (FAR - NEAR);
+const MOST_BLOBS = 24, MOST_LAMPS = 6, MOST_PARTS = 12;
+
+const VERT = `#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+// Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
+const SHARED = `
+const vec3 SUN=normalize(vec3(.42,.7,.58));
+uniform vec4 lamp[${MOST_LAMPS}];uniform vec3 lampCol[${MOST_LAMPS}];uniform int lamps;
+vec3 sky(vec3 rd){
+  float h=rd.y;
+  vec3 col=mix(vec3(.96,.74,.55),vec3(.27,.45,.63),smoothstep(-.05,.5,h));
+  col=mix(col,vec3(.09,.19,.37),smoothstep(.35,1.,h)*.7);
+  float s=max(dot(rd,SUN),0.);col+=vec3(1.,.72,.42)*(pow(s,60.)*.7+pow(s,7.)*.2);
+  float a=atan(rd.z,rd.x);
+  float r1=.07+.04*sin(a*3.+1.)+.022*sin(a*7.3)+.012*sin(a*17.);
+  float r2=.03+.03*sin(a*5.+2.)+.016*sin(a*11.7+1.)+.008*sin(a*29.)+.004*sin(a*71.);
+  col=mix(col,vec3(.45,.48,.55),smoothstep(r1+.004,r1-.004,h)*.8);
+  col=mix(col,vec3(.19,.27,.27),smoothstep(r2+.003,r2-.003,h));
+  if(h<0.)col=mix(col,vec3(.12,.17,.13),smoothstep(0.,-.12,h));
+  return col;
+}
+vec3 haze(vec3 col,vec3 rd,float far){float k=1.-exp(-far*.0028);return mix(col,mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35),k);}
+vec3 lampLight(vec3 p,vec3 n){
+  vec3 sum=vec3(0);
+  for(int i=0;i<${MOST_LAMPS};i++){if(i>=lamps)break;vec3 d=lamp[i].xyz-p;float l=length(d),k=max(0.,1.-l/lamp[i].w);sum+=lampCol[i]*k*k*(.35+.65*max(dot(n,d/max(l,.01)),0.));}
+  return sum;
+}
+vec3 tone(vec3 col){col=col/(1.+.18*max(col-.6,0.));return pow(clamp(col,0.,1.),vec3(1./2.2));}
+float depthOf(float z){return clamp((${ZA.toFixed(6)}-${ZB.toFixed(6)}/max(z,.001))*.5+.5,0.,1.);}
+`;
+const FRAG = `#version 300 es
+precision highp float;precision highp int;precision highp sampler3D;
+uniform sampler3D vox,info;uniform vec3 eye,fwd;uniform mat3 cam;uniform vec2 res;
+uniform float focal,time,skip;uniform bool shadows;uniform vec4 pal[40];
+uniform vec4 blob[${MOST_BLOBS}];uniform int blobs;
+out vec4 outC;
+${SHARED}
+const ivec3 TOP=ivec3(${W - 1},${H - 1},${D - 1});
+int mat(ivec3 c){return int(texelFetch(vox,c.xzy,0).r*255.+.5);}
+bool solid(ivec3 c){int m=mat(c);return m!=0&&pal[m].a==0.;}
+float min3(vec3 v){return min(v.x,min(v.y,v.z));}
+float max3(vec3 v){return max(v.x,max(v.y,v.z));}
+// Moves to the next cube, or over a whole empty 8-cube brick. Returns the distance reached.
+float advance(inout ivec3 c,vec3 ro,vec3 rd,vec3 inv,vec3 s,bool jump,out vec3 n){
+  ivec3 b=jump?(c>>3)<<3:c;float w=jump?8.:1.;
+  vec3 tm=(vec3(b)+s*w-ro)*inv;float t=min3(tm);
+  if(jump)c=clamp(ivec3(floor(ro+rd*t)),b,b+7);
+  int a=tm.x==t?0:tm.y==t?1:2;
+  n=vec3(0);n[a]=s[a]>.5?-1.:1.;
+  c[a]=s[a]>.5?b[a]+int(w):b[a]-1;
+  return t;
+}
+float sunlight(vec3 p){
+  vec3 inv=1./SUN,s=vec3(1),n;ivec3 c=ivec3(floor(p));
+  for(int i=0;i<90;i++){
+    if(any(greaterThanEqual(c,TOP))||any(lessThan(c,ivec3(1))))return 1.;
+    bool jump=texelFetch(info,(c>>3).xzy,0).r<.5;
+    if(!jump&&solid(c))return 0.;
+    advance(c,p,SUN,inv,s,jump,n);
+  }
+  return 1.;
+}
+float corners(ivec3 c,vec3 n,vec3 p){
+  ivec3 o=c+ivec3(n),u=abs(n.x)>.5?ivec3(0,1,0):ivec3(1,0,0),v=abs(n.z)>.5?ivec3(0,1,0):ivec3(0,0,1);
+  vec3 f=p-vec3(c);float a=dot(f,vec3(u)),b=dot(f,vec3(v));
+  float l=float(solid(o-u)),r=float(solid(o+u)),d=float(solid(o-v)),t=float(solid(o+v));
+  float ld=float(solid(o-u-v)),lt=float(solid(o-u+v)),rd=float(solid(o+u-v)),rt=float(solid(o+u+v));
+  float A=l+d+max(ld,l*d),B=r+d+max(rd,r*d),C=l+t+max(lt,l*t),E=r+t+max(rt,r*t);
+  return 1.-.2*mix(mix(A,B,a),mix(C,E,a),b);
+}
+// The soft shadow under each character.
+float blobShade(vec3 p){
+  float k=1.;
+  for(int i=0;i<${MOST_BLOBS};i++){if(i>=blobs)break;vec3 d=p-blob[i].xyz;if(d.y>.5||d.y<-14.)continue;float r=blob[i].w*(1.+.05*-d.y);k*=1.-.55*smoothstep(r,r*.45,length(d.xz+SUN.xz*d.y*.5))*smoothstep(-14.,-4.,d.y);}
+  return k;
+}
+vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
+  float sun=max(dot(n,SUN),0.);
+  if(sun>0.&&shadows)sun*=sunlight(p+n*.02);
+  float g=texture(info,(p+n*4.).xzy/vec3(${W},${D},${H})).g;
+  vec3 skyl=vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;
+  return base*((skyl*corners(c,n,p)+sun*vec3(1.05,.88,.66))*blobShade(p)+g*g*vec3(3.4,1.9,.9)+lampLight(p,n));
+}
+void main(){
+  vec2 q=(gl_FragCoord.xy*2.-res)/res.y;
+  vec3 ro=eye,rd=normalize(cam*vec3(q,focal));
+  rd+=vec3(lessThan(abs(rd),vec3(1e-5)))*2e-5;
+  vec3 inv=1./rd,s=step(0.,rd),sum=vec3(0);float clear=1.,far=1e9,veil=1e9;
+  vec3 lo=vec3(1),hi=vec3(TOP);
+  vec3 a=(lo-ro)*inv,b=(hi-ro)*inv,nr=min(a,b),fr=max(a,b);float t=max(max3(nr),skip),tf=min3(fr);
+  if(t<tf){
+    vec3 n=vec3(0);if(t>0.){int k=nr.x==t?0:nr.y==t?1:2;n[k]=s[k]>.5?-1.:1.;}
+    ivec3 c=ivec3(clamp(floor(ro+rd*t),lo,hi-1.));int before=0;
+    for(int i=0;i<460;i++){
+      bool jump=texelFetch(info,(c>>3).xzy,0).r<.5;int m=0;vec4 v;vec3 n0=n;
+      if(!jump){v=texelFetch(vox,c.xzy,0);m=int(v.r*255.+.5);}
+      if(m!=0&&pal[m].a==0.){
+        vec3 p=ro+rd*t,base=pal[m].rgb*(.80+.40*v.g);far=t;
+        if(m==10||m==16)base=mix(vec3(1.,.09,.005),vec3(1.,.55,.08),.5+.5*sin(time*1.7+v.g*30.))*(m==16?1.25:1.05)*(.8+.25*max(n.y,0.)+.1*n.x);
+        else if(m==12)base=mix(vec3(.25,.02,.01),vec3(1.,.25,.03),.45+.55*sin(time*6.+float(c.x*7+c.y*13+c.z*5)));
+        else if(m==18)base=mix(vec3(.75,.05,.02),vec3(1.,.95,.8),step(.0,sin(time*28.)));
+        else if(m==26)base=mix(vec3(.05,.55,.75),vec3(.55,1.,1.),.5+.5*sin(time*2.4+float(c.y)*.9))*1.25;
+        else{
+          if(m==17&&(c.y&3)==3)base=vec3(.8,.72,.6);
+          if(m==27)base*=.86+.28*fract(sin(float(c.x*13+c.z*7))*43.7);                 // patchy grass
+          if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
+          base=light(base,p,n,c);
+        }
+        sum+=clear*haze(base,rd,t);clear=0.;break;
+      }
+      float t2=advance(c,ro,rd,inv,s,jump,n);
+      if(m!=0){
+        float len=min(t2,tf)-t,al=1.-exp(-pal[m].a*len);vec3 col=pal[m].rgb;
+        if(m==13)col=mix(vec3(1.,.1,.01),vec3(1.,.68,.12),min(v.g*4.5,1.))*1.35;
+        else if(m==11)col*=1.15;
+        else col*=.75+.3*n0.y+.25*max(dot(n0,SUN),0.);
+        if(before!=m&&(m==8||m==9||m==11||m==6)){           // the surface catches the sky
+          vec3 p=ro+rd*t;float f=pow(1.-abs(dot(rd,n0)),3.);
+          float w=n0.y>.5?.5+.5*sin(p.x*.55+time*1.3)*sin(p.z*.6-time):.3;
+          col=mix(col,vec3(.75,.78,.9),(.12+.5*f)*(m==9?.35:1.)+.1*w);al=max(al,.42+.3*f);
+        }
+        if(before!=m&&m==19){float f=pow(1.-abs(dot(rd,n0)),2.);al=max(al,.1+.5*f);}
+        if(veil>1e8&&al>.3)veil=t;
+        sum+=clear*al*haze(col,rd,t);clear*=1.-al;
+      }
+      before=m;t=t2;
+      if(clear<.03||t>=tf-1e-4)break;
+    }
+  }
+  vec3 col=sum+clear*sky(rd);
+  outC=vec4(tone(col),1);
+  gl_FragDepth=far>1e8?1.:depthOf(far*dot(rd,fwd));
+}`;
+
+const MESH_VERT = `#version 300 es
+in vec3 aP,aN,aC;in vec2 aK;uniform mat4 part[${MOST_PARTS}];uniform vec3 eye;uniform mat3 cam;uniform vec2 res;uniform float focal;
+out vec3 vP,vN,vC;out float vG;
+void main(){
+  mat4 m=part[int(aK.x)];vP=(m*vec4(aP,1)).xyz;vN=mat3(m)*aN;vG=aK.y;vC=aC;
+  vec3 d=(vP-eye)*cam;
+  gl_Position=vec4(focal*d.x*res.y/res.x,focal*d.y,${ZA.toFixed(6)}*d.z-${ZB.toFixed(6)},d.z);
+}`;
+const MESH_FRAG = `#version 300 es
+precision highp float;precision highp sampler3D;
+uniform sampler3D info;uniform vec3 eye;uniform vec4 flash;uniform float lit,fade;
+in vec3 vP,vN,vC;in float vG;out vec4 outC;
+${SHARED}
+void main(){
+  vec3 n=normalize(vN),rd=normalize(vP-eye),col;
+  if(vG>.5)col=vC*(1.2+vG*.6);
+  else{
+    float g=texture(info,(vP+n*3.).xzy/vec3(${W},${D},${H})).g;
+    vec3 skyl=vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;
+    col=vC*(skyl+max(dot(n,SUN),0.)*lit*vec3(1.05,.88,.66)+g*g*vec3(3.4,1.9,.9)+lampLight(vP,n));
+    col+=pow(1.-max(dot(n,-rd),0.),3.)*.07;                    // a thin rim, so characters stand out from the ground
+  }
+  col=mix(col,flash.rgb,flash.a);
+  if(fade<1.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.)>=fade*4.)discard;
+  outC=vec4(tone(vG>.5?col:haze(col,rd,length(vP-eye))),1);
+}`;
+
+let gl, world, mesh, U = {}, M = {}, blank, boxVao, boxBuf, error = '';
+const models = new Map();
+
+function program(vs, fs, attribs) {
+  const p = gl.createProgram();
+  for (const [kind, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(kind);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) || 'A shader did not compile');
+    gl.attachShader(p, s);
+  }
+  (attribs || []).forEach((n, i) => gl.bindAttribLocation(p, i, n));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) || 'A shader did not link');
+  return p;
+}
+const locs = p => new Proxy({}, { get: (o, k) => o[k] ??= gl.getUniformLocation(p, k) });
+
+function setup(canvas, palette) {
+  gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, powerPreference: 'high-performance' });
+  if (!gl) { error = 'This page needs WebGL 2, which this browser does not offer.'; return false; }
+  try {
+    world = program(VERT, FRAG); U = locs(world);
+    mesh = program(MESH_VERT, MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh);
+  } catch (e) { error = 'The graphics card refused the drawing code: ' + String(e.message).split('\n')[0].slice(0, 200); console.error(e); return false; }
+  blank = gl.createVertexArray();
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  for (const [unit, fmt, w, h, d, filter] of [[0, gl.RG8, W, D, H, gl.NEAREST], [1, gl.RGBA8, W >> 3, D >> 3, H >> 3, gl.LINEAR]]) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
+    gl.texStorage3D(gl.TEXTURE_3D, 1, fmt, w, h, d);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, filter);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+  }
+  gl.useProgram(world);
+  gl.uniform1i(U.vox, 0); gl.uniform1i(U.info, 1);
+  gl.uniform4fv(U['pal[0]'], palette);
+  gl.useProgram(mesh);
+  gl.uniform1i(M.info, 1);
+  [boxVao, boxBuf] = array(null);
+  for (const m of models.values()) [m.vao] = array(m.data);
+  return true;
+}
+// Vertices are 11 numbers: place, direction it faces, colour, which part it belongs to, and how much it glows.
+function array(data) {
+  const v = gl.createVertexArray(), b = gl.createBuffer();
+  gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  if (data) gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  [[3, 0], [3, 3], [3, 6], [2, 9]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, at * 4); });
+  return [v, b];
+}
+function addModel(name, data) { const m = { data, count: data.length / 11, vao: null }; if (gl) [m.vao] = array(data); models.set(name, m); }
+
+// The cubes: all of them the first time, afterwards only the 16-cube blocks that changed.
+let whole = true;
+function upload(vox, info, changed) {
+  gl.activeTexture(gl.TEXTURE0);
+  if (whole || changed.size > 260) { gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, W, D, H, gl.RG, gl.UNSIGNED_BYTE, vox); whole = false; }
+  else if (changed.size) {
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W); gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, D);
+    for (const k of changed) {
+      const x = (k & 15) * 16, z = (k >> 4 & 15) * 16, y = (k >> 8) * 16;
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, z); gl.pixelStorei(gl.UNPACK_SKIP_IMAGES, y);
+      gl.texSubImage3D(gl.TEXTURE_3D, 0, x, z, y, 16, 16, 16, gl.RG, gl.UNSIGNED_BYTE, vox);
+    }
+    for (const p of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_IMAGE_HEIGHT, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS, gl.UNPACK_SKIP_IMAGES]) gl.pixelStorei(p, 0);
+  }
+  gl.activeTexture(gl.TEXTURE1); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, W >> 3, D >> 3, H >> 3, gl.RGBA, gl.UNSIGNED_BYTE, info);
+}
+
+// One picture. view: { eye, r, u, f, focal, skip }. blobs: [x, y, z, radius] of each character. lamps: [x, y, z, reach, r, g, b].
+let view = null, size = [2, 2];
+function begin(v, w, h, time, shadows, blobs, lamps) {
+  view = v; size = [w, h];
+  gl.viewport(0, 0, w, h);
+  gl.useProgram(world); gl.bindVertexArray(blank);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
+  gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f);
+  gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]);
+  gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
+  gl.uniform1i(U.shadows, shadows);
+  const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
+  for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
+  gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
+  const nl = Math.min(MOST_LAMPS, lamps.length), lp = new Float32Array(MOST_LAMPS * 4), lc = new Float32Array(MOST_LAMPS * 3);
+  for (let i = 0; i < nl; i++) { lp.set(lamps[i].slice(0, 4), i * 4); lc.set(lamps[i].slice(4, 7), i * 3); }
+  gl.uniform4fv(U['lamp[0]'], lp); gl.uniform3fv(U['lampCol[0]'], lc); gl.uniform1i(U.lamps, nl);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.useProgram(mesh); gl.depthFunc(gl.LESS);
+  gl.uniform3fv(M.eye, v.eye); gl.uniformMatrix3fv(M.cam, false, [...v.r, ...v.u, ...v.f]);
+  gl.uniform2f(M.res, w, h); gl.uniform1f(M.focal, v.focal);
+  gl.uniform4fv(M['lamp[0]'], lp); gl.uniform3fv(M['lampCol[0]'], lc); gl.uniform1i(M.lamps, nl);
+}
+// A model with one matrix per part. flash: [r, g, b, amount] laid over its colours. lit: 0 in shade to 1 in the sun. fade: 1 = whole.
+function draw(name, mats, flash, lit = 1, fade = 1) {
+  const m = models.get(name);
+  if (!m) return;
+  gl.bindVertexArray(m.vao);
+  gl.uniformMatrix4fv(M['part[0]'], false, mats);
+  gl.uniform4fv(M.flash, flash || [0, 0, 0, 0]); gl.uniform1f(M.lit, lit); gl.uniform1f(M.fade, fade);
+  gl.drawArrays(gl.TRIANGLES, 0, m.count);
+}
+// Loose boxes already in map positions: sparks, tracers, beams.
+const ident = new Float32Array(MOST_PARTS * 16); ident[0] = ident[5] = ident[10] = ident[15] = 1;
+function boxes(data, count) {
+  if (!count) return;
+  gl.bindVertexArray(boxVao); gl.bindBuffer(gl.ARRAY_BUFFER, boxBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, count * 11), gl.DYNAMIC_DRAW);
+  gl.uniformMatrix4fv(M['part[0]'], false, ident);
+  gl.uniform4fv(M.flash, [0, 0, 0, 0]); gl.uniform1f(M.lit, 1); gl.uniform1f(M.fade, 1);
+  gl.drawArrays(gl.TRIANGLES, 0, count);
+}
+function end() { gl.disable(gl.DEPTH_TEST); }
+
+return { setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+})();

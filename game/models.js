@@ -1,0 +1,189 @@
+// The characters: each is a few parts built from small cubes, and a rule for how the parts move.
+// A model's own directions: x to its left, y up, z forward. Sizes are in model cubes; U says how big one is on the map.
+const Models = (() => {
+const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
+const C = Object.fromEntries(Object.entries({
+  armor: '#d5dae2', under: '#465064', dark: '#23272f', teal: '#22d3d8', orange: '#f08a24', skin: '#e2b08e',
+  shell: '#3d2545', shell2: '#62386a', bone: '#d8cfb6', eye: '#ffb020', gum: '#8f3050',
+  pale: '#d9d4c3', hide: '#2f6f76', hide2: '#245760', pink: '#ff48d8',
+  olive: '#66753f', olive2: '#4c5a30', steel: '#30343c', steel2: '#4a505c', acid: '#a8ff3a',
+  maroon: '#7a2c2c', maroon2: '#531d1f', red: '#ff3a2a', ice: '#a6e4ff', flame: '#ff9a20', stone: '#9a948f', khaki: '#7c7a4a',
+  rust: '#84503c', rust2: '#55322a', plate: '#d2c7ab', yellow: '#ffe14a', white: '#f4f4f0', green: '#44e06a', blue: '#4aa8ff'
+}).map(([k, v]) => [k, rgb(v)]));
+
+// ---- Building a model ----
+// parts: [{ at: [x, y, z] where the part hinges, fill(set) }]. set(x, y, z, colour, glow) puts a cube, measured from the hinge.
+function build(U, parts) {
+  const out = [];
+  parts.forEach((p, id) => {
+    const m = new Map(), key = (x, y, z) => x + 60 + (y + 60) * 128 + (z + 60) * 16384;
+    const set = (x, y, z, c, glow = 0) => m.set(key(x, y, z), { x, y, z, c, glow });
+    set.box = (x0, y0, z0, x1, y1, z1, c, glow) => { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) set(x, y, z, typeof c === 'function' ? c(x, y, z) : c, glow); };
+    set.ball = (cx, cy, cz, rx, ry, rz, c, glow) => { for (let x = Math.floor(cx - rx); x <= cx + rx; x++) for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let z = Math.floor(cz - rz); z <= cz + rz; z++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 <= 1) set(x, y, z, typeof c === 'function' ? c(x, y, z) : c, glow); };
+    p.fill(set);
+    for (const v of m.values()) for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
+      const n = [0, 0, 0]; n[a] = s;
+      if (m.has(key(v.x + n[0], v.y + n[1], v.z + n[2]))) continue;
+      const tint = .92 + .16 * ((v.x * 7 + v.y * 13 + v.z * 5 & 7) / 7);
+      face(out, [v.x, v.y + .5, v.z], .5, a, s, v.glow ? v.c : v.c.map(q => q * tint), id, v.glow);
+    }
+  });
+  return { U, data: new Float32Array(out), hinges: parts.map(p => p.at) };
+}
+function face(out, p, h, a, s, c, part, glow) {
+  const b = (a + 1) % 3, d = (a + 2) % 3;
+  for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+    const v = [p[0], p[1], p[2]], n = [0, 0, 0]; v[a] += s * h; v[b] += i * h * s; v[d] += j * h; n[a] = s;
+    out.push(v[0], v[1], v[2], n[0], n[1], n[2], c[0], c[1], c[2], part, glow);
+  }
+}
+
+// ---- The models ----
+const side = (s, f) => set => { const flip = (x, y, z, c, g) => set(x * s, y, z, c, g); flip.box = (x0, y0, z0, x1, y1, z1, c, g) => set.box(Math.min(x0 * s, x1 * s), y0, z0, Math.max(x0 * s, x1 * s), y1, z1, c, g); f(flip); };
+
+// A person in armour: the marshal and the raiders. gun(set) builds what the right arm holds.
+function person(k, gun) {
+  const leg = s => ({ at: [2 * s, 9, 0], fill: set => { set.box(-1, -7, -1, 1, -1, 1, k.suit); set.box(-1, -4, 1, 1, -3, 2, k.plate); set.box(-1, -9, -1, 1, -8, 2, k.dark); set.box(-1, -1, -1, 1, 0, 1, k.plate); } });
+  return build(.4, [
+    { at: [0, 9, 0], fill: set => {
+      set.box(-3, 1, -2, 3, 8, 2, (x, y) => y > 4 ? k.plate : k.suit); set.box(-3, 0, -2, 3, 0, 2, k.dark); set.box(-2, 3, -4, 2, 7, -3, k.dark);
+      set.box(-1, 5, 3, 1, 6, 3, k.trim, 1); set.box(-1, 4, -5, 1, 5, -5, k.trim, 1); set.box(-4, 7, -2, -4, 8, 2, k.mark); set.box(4, 7, -2, 4, 8, 2, k.plate);
+    } },
+    { at: [0, 18, 0], fill: set => { set.box(-2, 0, -2, 2, 4, 2, k.plate); set.box(-2, 1, 3, 2, 3, 3, k.visor, 1); set.box(-1, 5, -2, 1, 5, 1, k.mark); set.box(-1, -1, -1, 1, -1, 1, k.dark); } },
+    { at: [-4, 16, 0], fill: set => { set.box(-1, -1, 0, 0, 0, 5, k.suit); set.box(-1, -1, 5, 0, 0, 6, k.dark); gun(set); } },
+    { at: [4, 16, 0], fill: set => { set.box(0, -1, 0, 1, 0, 3, k.suit); set.box(-1, -1, 3, 0, 0, 5, k.suit); set.box(-3, -1, 5, -1, 0, 7, k.dark); } },
+    leg(1), leg(-1)
+  ]);
+}
+const rifle = (body, glow, tip) => set => { set.box(1, -1, 3, 2, 1, 11, body); set.box(1, 2, 5, 2, 2, 8, body); set.box(1, -3, 5, 2, -2, 6, body); set.box(1, 0, 12, 2, 0, 14, body); set.box(1, 1, 9, 2, 1, 10, glow, 1); set.box(1, 0, 15, 2, 0, 15, tip || glow, 1); };
+const raider = (glow, gun) => person({ suit: C.maroon2, plate: C.maroon, dark: C.dark, trim: glow, mark: C.dark, visor: C.red }, gun);
+
+const MODELS = {
+  hero: person({ suit: C.under, plate: C.armor, dark: C.dark, trim: C.teal, mark: C.orange, visor: C.teal }, rifle(C.dark, C.teal)),
+  pyro: raider(C.flame, set => { set.box(1, -2, 3, 2, 1, 6, C.flame); set.box(1, -1, 7, 2, 0, 13, C.steel); set.box(1, -1, 14, 2, 0, 14, C.flame, 1); }),
+  cryo: raider(C.ice, set => { set.box(0, -1, 3, 2, 1, 9, C.steel2); set.box(0, -1, 10, 2, 1, 12, C.ice, 1); set.box(1, 0, 13, 1, 0, 14, C.ice, 1); }),
+  grenadier: raider(C.khaki, set => { set.box(0, -2, 2, 2, 1, 12, C.khaki); set.box(0, -2, 13, 2, 1, 13, C.dark); set.box(1, -1, 14, 1, -1, 14, C.red, 1); }),
+  slinger: raider(C.stone, set => { set.box(0, -2, 3, 2, 1, 10, C.stone); set.box(0, -2, 11, 2, 1, 12, C.steel); set.box(1, 2, 4, 1, 3, 6, C.stone); }),
+
+  skitter: (() => {
+    const leg = (s, z) => ({ at: [3 * s, 4, z], fill: side(s, set => { set.box(0, 0, -1, 2, 1, 0, C.shell2); set.box(2, -1, -1, 3, 1, 0, C.shell); set.box(3, -4, -1, 3, -2, 0, C.bone); }) });
+    const blade = s => ({ at: [2 * s, 6, 3], fill: side(s, set => { set.box(0, 0, 0, 0, 3, 1, C.shell2); set.box(0, 3, 1, 0, 4, 4, C.bone); set.box(0, 2, 4, 0, 3, 6, C.bone); set(0, 1, 6, C.bone); }) });
+    return build(.5, [
+      { at: [0, 4, 0], fill: set => {
+        set.ball(0, .5, -.5, 2.6, 2.2, 5.2, (x, y, z) => (z + 20) % 3 === 0 ? C.shell2 : C.shell);
+        for (let z = -4; z <= 3; z += 2) set(0, 3, z, C.bone);
+        set.box(-1, 0, -8, 1, 1, -6, C.shell2); set.box(0, 0, -10, 0, 0, -9, C.bone); set.box(-1, -1, -3, 1, -1, 3, C.gum);
+      } },
+      { at: [0, 4, 5], fill: set => { set.box(-2, -1, 0, 2, 1, 3, C.shell2); set.box(-1, 2, 0, 1, 2, 2, C.shell); for (const x of [-2, 2]) { set.box(x, -1, 4, x, -1, 5, C.bone); set(x, 1, 3, C.eye, 1); } set.box(-1, -2, 1, 1, -2, 3, C.gum); } },
+      leg(1, 3), leg(-1, 3), leg(1, -3), leg(-1, -3), blade(1), blade(-1)
+    ]);
+  })(),
+
+  lancer: (() => {
+    const leg = s => ({ at: [2 * s, 12, 0], fill: set => { set.box(-1, -4, 0, 0, -1, 2, C.hide); set.box(-1, -8, -2, 0, -5, 0, C.hide2); set.box(-1, -12, -1, 0, -9, 0, C.pale); set.box(-1, -12, 1, 0, -12, 3, C.pale); } });
+    return build(.45, [
+      { at: [0, 12, 0], fill: set => { set.box(-2, 0, -1, 2, 7, 1, (x, y) => y % 2 ? C.hide : C.hide2); set.box(-3, 6, -1, 3, 7, 1, C.pale); set.box(-1, -1, -1, 1, -1, 1, C.pale); set.box(-1, 2, 2, 1, 4, 2, C.pink, 1); set.box(-1, 1, -2, 1, 6, -2, C.pale); } },
+      { at: [0, 20, 0], fill: set => { set.box(-1, 0, -1, 1, 3, 2, C.pale); set.box(-1, 2, -5, 1, 4, -2, C.pale); set.box(0, 4, -7, 0, 5, -4, C.hide); set(0, 2, 3, C.pink, 1); set(-1, 1, 3, C.pink, 1); set(1, 1, 3, C.pink, 1); set.box(-1, -1, 0, 1, -1, 0, C.hide2); } },
+      { at: [-3, 18, 0], fill: set => { set.box(-1, -1, 0, 0, 0, 5, C.hide); set.box(-1, -1, 4, 0, 0, 12, C.steel); set.box(-1, 1, 6, 0, 1, 8, C.pale); set.box(-1, -1, 13, 0, 0, 15, C.pink, 1); set.box(-2, -2, 11, 1, 1, 11, C.pale); } },
+      { at: [3, 18, 0], fill: set => { set.box(0, -1, 0, 1, 0, 4, C.hide); set.box(0, -5, 3, 1, -1, 4, C.hide2); set.box(0, -6, 3, 1, -6, 5, C.pale); } },
+      leg(1), leg(-1)
+    ]);
+  })(),
+
+  spitter: (() => {
+    const leg = s => ({ at: [5 * s, 10, 0], fill: side(s, set => { set.box(0, -1, -1, 1, 1, 1, C.steel2); set.box(0, -5, 0, 2, -1, 2, C.olive2); set.box(0, -9, -1, 2, -5, 1, C.olive); set.box(-1, -10, -3, 3, -9, 4, C.steel); set.box(0, -6, 2, 2, -5, 3, C.steel2); }) });
+    return build(.8, [
+      { at: [0, 10, 0], fill: set => {
+        set.box(-4, 0, -4, 4, 6, 5, (x, y, z) => (x + z + 40) % 5 === 0 || y === 0 ? C.olive2 : C.olive); set.box(-3, 7, -2, 3, 7, 3, C.olive2); set.box(-2, 3, 6, 2, 4, 6, C.acid, 1);
+        set.box(-5, 2, -2, -5, 5, 2, C.steel); set.box(5, 2, -2, 5, 5, 2, C.steel); set.box(-2, -1, -2, 2, -1, 2, C.steel);
+      } },
+      { at: [0, 17, -3], fill: set => { set.ball(0, 2.5, 0, 3.2, 3, 3.2, (x, y) => (y + 20) % 3 === 0 ? C.steel : C.acid, 0); set.ball(0, 2.5, 0, 2.6, 3.4, 2.6, C.acid, 1); for (const y of [0, 3]) set.box(-3, y, -3, 3, y, 3, C.steel); } },
+      { at: [0, 11, 5], fill: set => { set.box(-1, -1, 0, 1, 1, 6, C.steel); set.box(-2, -2, 6, 2, 2, 7, C.steel2); set.box(-1, -1, 8, 1, 1, 8, C.acid, 1); } },
+      leg(1), leg(-1)
+    ]);
+  })(),
+
+  drone: (() => {
+    const rotor = s => ({ at: [5 * s, 2, 0], fill: set => { set.box(-2, 0, 0, 2, 0, 0, C.white); set.box(0, 0, -2, 0, 0, 2, C.white); set(0, -1, 0, C.steel); } });
+    return build(.45, [
+      { at: [0, 2, 0], fill: set => { set.ball(0, 0, 0, 4.2, 1.6, 4.2, (x, y, z) => (x + z + 20) % 4 === 0 ? C.steel2 : C.steel); set.ball(0, 2, 0, 2, 1, 2, C.maroon); set.box(-1, 0, 4, 1, 0, 4, C.red, 1); set.box(-5, 0, -1, -4, 0, 1, C.steel2); set.box(4, 0, -1, 5, 0, 1, C.steel2); } },
+      { at: [0, 0, 2], fill: set => { set.box(0, -1, 0, 0, -1, 4, C.dark); set(0, -1, 5, C.red, 1); set.box(-1, -1, -1, 1, 0, 0, C.dark); } },
+      rotor(1), rotor(-1)
+    ]);
+  })(),
+
+  brute: (() => {
+    const arm = s => ({ at: [5 * s, 13, 0], fill: side(s, set => { set.box(0, -1, -2, 2, 1, 2, C.plate); set.box(0, -8, -1, 2, -2, 1, C.rust); set.box(-1, -11, -2, 3, -8, 2, C.rust2); set.box(-1, -11, 3, 3, -9, 3, C.plate); }) });
+    const leg = s => ({ at: [2 * s, 7, 0], fill: set => { set.box(-1, -5, -2, 1, -1, 2, C.rust2); set.box(-2, -7, -2, 2, -6, 3, C.rust); set.box(-1, -3, 3, 1, -2, 3, C.plate); } });
+    return build(.7, [
+      { at: [0, 7, 0], fill: set => {
+        set.box(-4, 0, -3, 4, 3, 3, C.rust2); set.box(-5, 4, -3, 5, 8, 4, (x, y, z) => z < -1 ? C.plate : (x + y + 20) % 4 === 0 ? C.rust2 : C.rust);
+        for (const x of [-3, 0, 3]) set.box(x, 9, -3, x, 10, -2, C.plate); set.box(-3, 1, 4, 3, 3, 4, C.rust);
+      } },
+      { at: [0, 15, 3], fill: set => { set.box(-1, 0, 0, 1, 2, 2, C.rust2); set.box(-1, 0, 3, 1, 0, 3, C.plate); for (const x of [-2, 2]) { set.box(x, 2, 1, x, 4, 1, C.plate); } set(-1, 1, 3, C.yellow, 1); set(1, 1, 3, C.yellow, 1); } },
+      arm(1), arm(-1), leg(1), leg(-1)
+    ]);
+  })(),
+
+  // Things to pick up, a thrown charge, and a flying bolt.
+  medkit: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.white); set.box(-1, 3, 0, 1, 3, 0, C.green, 1); set.box(0, 3, -1, 0, 3, 1, C.green, 1); set.box(-3, 0, 0, -3, 1, 0, C.green, 1); set.box(3, 0, 0, 3, 1, 0, C.green, 1); } }]),
+  ammo: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.olive); set.box(-1, 3, -1, 1, 3, 1, C.orange, 1); set.box(-3, 0, -1, -3, 1, 1, C.orange, 1); set.box(3, 0, -1, 3, 1, 1, C.orange, 1); } }]),
+  grenade: build(.3, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 1.6, 1.6, C.olive2); set(0, 2, 0, C.red, 1); } }]),
+  bomb: build(.45, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 2.2, 1.6, C.steel); set(0, -3, 0, C.red, 1); set.box(-1, 2, 0, 1, 2, 0, C.steel2); } }]),
+  rock: build(.5, [{ at: [0, 0, 0], fill: set => set.ball(0, 0, 0, 1.7, 1.5, 1.7, C.stone) }])
+};
+
+// ---- Posing ----
+// Each rule returns one entry per part: [turn about x, about y, about z, shift x, y, z]. a is the character: walk (how far its legs
+// have gone), swing (0 standing to 1 running), aim (looking up or down), act (0 to 1 through an attack), t (seconds).
+const stride = (a, k) => Math.sin(a.walk) * a.swing * k;
+const personRig = a => {
+  const s = stride(a, .75), bob = Math.abs(Math.sin(a.walk)) * .5 * a.swing, lean = .12 * a.swing, kick = (a.kick || 0) * 1.2;
+  return [[lean, 0, 0, 0, bob, 0], [-a.aim * .6 - lean, 0, 0, 0, bob, 0], [-a.aim - lean * .5, .16, 0, 0, bob, -kick], [-a.aim - lean * .5, -.5, 0, 0, bob, -kick], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];
+};
+const RIGS = {
+  hero: personRig, pyro: personRig, cryo: personRig, grenadier: personRig, slinger: personRig,
+  skitter: a => {
+    const s = stride(a, .8), bob = Math.abs(Math.sin(a.walk * 2)) * .4 * a.swing, bite = Math.sin(a.act * Math.PI);
+    return [[-bite * .25, 0, 0, 0, bob, 0], [bite * .5 - .1, 0, 0, 0, bob, bite * 1.5], [s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [s, 0, 0, 0, bob, 0],
+      [bite * 1.6 - .3, 0, 0, 0, bob, 0], [bite * 1.6 - .3, 0, 0, 0, bob, 0]];
+  },
+  lancer: a => {
+    const s = stride(a, .6), bob = Math.abs(Math.sin(a.walk)) * .5 * a.swing, hold = a.act > 0 ? 1 : 0;
+    return [[.1 * a.swing, 0, 0, 0, bob, 0], [-a.aim * .5, 0, 0, 0, bob, 0], [hold ? -a.aim : .9 - s * .3, hold ? .1 : 0, 0, 0, bob, 0], [.7 + s * .4, 0, 0, 0, bob, 0], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];
+  },
+  spitter: a => {
+    const s = stride(a, .45), bob = Math.abs(Math.sin(a.walk)) * .6 * a.swing, fire = Math.sin(a.act * Math.PI);
+    return [[-fire * .12, 0, Math.sin(a.walk) * .04 * a.swing, 0, bob, 0], [-fire * .12, 0, 0, 0, bob, 0], [-a.aim - .25 - fire * .2, 0, 0, 0, bob, -fire * 1.5], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];
+  },
+  drone: a => { const tilt = .25 * a.swing; return [[tilt, 0, Math.sin(a.t * 2.3) * .08, 0, Math.sin(a.t * 3) * .5, 0], [-a.aim, 0, 0, 0, Math.sin(a.t * 3) * .5, 0], [0, a.t * 30, 0, 0, Math.sin(a.t * 3) * .5, 0], [0, -a.t * 30, 0, 0, Math.sin(a.t * 3) * .5, 0]]; },
+  brute: a => {
+    const s = stride(a, .55), bob = Math.abs(Math.sin(a.walk)) * .7 * a.swing, ram = a.ram || 0, slam = Math.sin(a.act * Math.PI);
+    return [[.15 + ram * .5 + slam * .3, 0, 0, 0, bob, 0], [-ram * .3, 0, 0, 0, bob, ram * 2], [-s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];
+  }
+};
+const still = [[0, 0, 0, 0, 0, 0]];
+
+// Fills `out` with one 4-by-4 matrix per part (column by column) for a character at x, y, z facing yaw. size: bigger or smaller than usual.
+function mats(name, a, out, size = 1) {
+  const m = MODELS[name], rig = (RIGS[name] || (() => still))(a), U = m.U * size, sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
+  for (let k = 0; k < m.hinges.length; k++) {
+    const [rx, ry, rz, ox, oy, oz] = rig[k] || still[0], h = m.hinges[k];
+    const cx = Math.cos(rx), sx = Math.sin(rx), cb = Math.cos(ry), sb = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
+    // The part's own turn: about y, then x, then z.
+    const r = [cb * cz + sb * sx * sz, cx * sz, -sb * cz + cb * sx * sz, -cb * sz + sb * sx * cz, cx * cz, sb * sz + cb * sx * cz, sb * cx, -sx, cb * cx];
+    const o = k * 16, px = (h[0] + ox) * U, py = (h[1] + oy) * U, pz = (h[2] + oz) * U;
+    for (let c = 0; c < 3; c++) { const x = r[c * 3], y = r[c * 3 + 1], z = r[c * 3 + 2]; out[o + c * 4] = (cy * x + sy * z) * U; out[o + c * 4 + 1] = y * U; out[o + c * 4 + 2] = (-sy * x + cy * z) * U; out[o + c * 4 + 3] = 0; }
+    out[o + 12] = a.x + cy * px + sy * pz; out[o + 13] = a.y + py; out[o + 14] = a.z - sy * px + cy * pz; out[o + 15] = 1;
+  }
+  return out;
+}
+// Where a point of one part is on the map: a gun's muzzle, a head.
+function point(name, a, part, p, size = 1) {
+  const o = part * 16, m = mats(name, a, scratch, size);
+  return [0, 1, 2].map(i => m[o + i] * p[0] + m[o + 4 + i] * p[1] + m[o + 8 + i] * p[2] + m[o + 12 + i]);
+}
+const scratch = new Float32Array(16 * 12);
+
+return { MODELS, mats, point, face, C };
+})();
