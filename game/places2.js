@@ -24,10 +24,14 @@ const LEVEL2 = {
   panel: [48.5, 19, 119.5],                                  // the switch that lowers its ramp
   booth: [150.5, 20, 88.5],                                  // the hangar's control booth, on the gallery: the switch for the inner door
   gallery: [100, 157, 82, 99, 18],                           // x from, to, z from, to, the height of its deck
-  key: [286.5, 15, 92.5],                                    // the command key, on the cargo master's desk
-  cage: [268, 304, 84, 110],
+  // The cargo spine has two storeys: a pit down to the keel plates in the middle, and a gallery along each wall. x and z: the pit.
+  // low, up: the first cube of air over the pit's floor and over the galleries. notch: the stretch of the north gallery the machines
+  // cut away (the steps from the pit to the rest of it stand there). bridge: the footbridge over the pit.
+  hold: { x0: 182, x1: 289, z0: 106, z1: 149, low: 4, up: 16, notch: [204, 227], bridge: [244, 251], sump: [252, 272, 112, 143] },
+  key: [276.5, 19, 92.5],                                    // the command key, on the cargo master's desk
+  cage: [262, 289, 82, 105],                                 // on the north gallery, at its far end
   keyDoor: [308, 128],
-  loft: [225, 240, 166, 173, 20],                            // the block the ballast hopper stands on: x from, to, z from, to, the height of its top
+  loft: [291, 306, 166, 173, 20],                            // the block the ballast hopper stands on: x from, to, z from, to, the height of its top
   armoury: { x: 468, wall: 96, fuse: 112 },                  // in the lock before the Cut: its wall, and where the powder trail to the charge ends
   wreck: [506, 522, 70, 84, 15],                             // a piece of the ship adrift in the Cut: x from, to, z from, to, the height of its floor                                       // the door the key opens
   gantry: [468.5, 12, 164.5],                                // the console that runs the gantry out over the Cut
@@ -35,12 +39,22 @@ const LEVEL2 = {
   relays: [[615.5, 14, 105.5], [660.5, 15, 116.5], [708.5, 6, 160.5]],     // in the coolant pool, on the catwalk over the reactor, in the crawlway
   hatch: [694, 150],                                         // the way down to the crawlway
   bowField: [736, 128],
-  fabs: [[770, 100], [806, 156], [846, 104]],                // the fabricators in the foundry
+  fabs: [[770, 100], [806, 156], [846, 100]],                // the fabricators in the foundry
+  // The melt: the trench the machines cut down the middle of the foundry, with a causeway across its middle and their acid vat
+  // standing on the causeway. low: the first cube of air over the trench's floor.
+  melt: { x0: 750, x1: 866, z0: 112, z1: 144, low: 4, cause: [804, 811], vat: [804, 134, 811, 143] },
   helm: [976.5, 15, 128.5],
+  // Power cells: the corner of each one's 3 x 3 foot, the height it stands at, and 1 if its jar is cracked (that one arcs by itself).
+  cells: [[104, 12, 125, 1], [142, 12, 152, 0], [624, 12, 96, 1], [606, 12, 156, 0], [606, 12, 162, 0], [784, 4, 128, 0], [840, 4, 122, 1], [890, 12, 116, 0], [890, 12, 140, 0],
+    [260, 5, 126, 0], [214, 4, 103, 1], [264, 16, 156, 0]],                      // the cargo spine: in the sump, at the foot of the notch steps, by the turret on the south gallery
+  // Steam: the pipes, as the two ends of each one's middle line, and the sight glasses on them: x, y, z, the way the steam blows
+  // (x and z), and which way the pipe runs there (0 along x, 1 up, 2 along z).
+  pipes: [[129, 12, 172, 129, 29, 172], [593, 12, 83, 593, 29, 83], [689, 12, 83, 689, 29, 83], [657, 12, 172, 657, 29, 172], [801, 12, 83, 801, 29, 83], [833, 12, 172, 833, 29, 172], [200, 9, 148, 274, 9, 148]],
+  steam: [[129, 16, 172, 0, -1, 1], [593, 16, 83, 0, 1, 1], [689, 16, 83, 0, 1, 1], [657, 16, 172, 0, -1, 1], [801, 16, 83, 0, 1, 1], [833, 16, 172, 0, -1, 1], [216, 9, 148, 0, -1, 0], [262, 9, 148, 0, -1, 0]],
   // Names level one's code still looks for. Nothing of theirs is aboard, so they sit where nothing can reach them.
   cell: [-99, -99, -99], generator: [-99, -99, -99], console: [-99, -99, -99], winch: [-99, -99, -99], locker: [-99, -99, -99], alarm: [-99, -99, -99], nest: [],
   pylons: [[-99, -99, -99], [-99, -99, -99], [-99, -99, -99]]
 };
 LEVEL2.pylons = LEVEL2.relays;                                // the relays are hurt the way level one's pylons are
 // What the worker reports on with every picture, in this order (see marks in level2.js): how much is left of each, 0 to 1.
-const WATCH2 = { emitters: [0, 1], key: 2, relays: [3, 4, 5], fabs: [6, 7, 8], helm: 9 };
+const WATCH2 = { emitters: [0, 1], key: 2, relays: [3, 4, 5], fabs: [6, 7, 8], helm: 9, cells: 10, steam: 10 + LEVEL2.cells.length };     // cells, steam: the first of each

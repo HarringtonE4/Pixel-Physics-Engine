@@ -13,11 +13,11 @@ const PAIR = { 2: 3, 3: 2, 4: 5, 5: 4 };                        // the two doors
 const STAGES = [
   { id: 'ramp', title: 'Lower the ramp', hint: 'The rescue ship is down in the hangar of the carrier Meridian. Nobody has answered since it docked. The switch is by the tail door.' },
   { id: 'hangar', title: 'Open the inner door', hint: 'The door into the ship is sealed. Its switch is in the control booth, up on the raised deck along the north wall.' },
-  { id: 'key', title: 'Find a command key', hint: 'The door at the far end of the cargo spine wants a command key. The cargo master kept one in the cage, in the north-east corner.' },
+  { id: 'key', title: 'Find a command key', hint: 'The door at the far end of the cargo spine wants a command key. The cargo master kept one in his cage, up on the north gallery at the far end. The hold between is a pit: down the steps and through it, or up and along the galleries.' },
   { id: 'garden', title: 'Cross the garden', hint: 'The airlock at the far end leads on toward the bow. Mind the glass: a hole in the hull lets the air out of the whole room.' },
   { id: 'cut', title: 'Cross the Cut', hint: 'The machines have sawn the ship in two. Run the gantry out from the console in the lock. There is no air out there, and your suit holds about forty seconds of it.' },
   { id: 'relays', title: 'Break the three relays', hint: 'A field bars the way to the bow. Three relays in engineering feed it: in the coolant pool, on the catwalk over the reactor, and in the crawlway under the deck.' },
-  { id: 'fabs', title: 'Destroy the fabricators', hint: 'The crew deck is a foundry now. Three fabricators build scrappers out of the molten metal in their crucibles. Crack the crucibles, burst them, or quench them.' },
+  { id: 'fabs', title: 'Destroy the fabricators', hint: 'The crew deck is a foundry now. Three fabricators build scrappers out of the molten metal in their crucibles. Crack the crucibles, burst them, or quench them. Down the middle runs the trench where the machines dissolve what they strip; the walkways along the cabins pass above it.' },
   { id: 'helm', title: 'Take the helm', hint: 'The bridge is in the bow, and what the machines answer to stands before the helm. Its beam runs level, at head height: crouch under it. Acid, blasts and the pulse strip its plate.' },
   { id: 'hold', title: 'Hold the bridge', hint: 'The jump drive needs a minute to spin up. Everything aboard is coming for you.' }
 ];
@@ -27,10 +27,11 @@ const POSTS = [
   // The hangar: scrappers stripping the shuttles, a lancer up on the raised deck, another at the door, wasps over the lot.
   P1('scrapper', 100, 128, 'strip'), P1('scrapper', 118, 131, 'strip'), P1('scrapper', 140, 133, 'strip'),
   P1('lancer', 124, 94, 'deck', { hold: true }), P1('lancer', 150, 124, 'deck'), P1('drone', 92, 150, 'strip'), P1('drone', 132, 112, 'deck'),
-  // The cargo spine: a lancer under the first hung pod, a pack under the second, a turret covering the sealed door.
-  P1('lancer', 198, 128, 'hold1', { hold: true }), P1('drone', 220, 150, 'hold1'), P1('lancer', 214, 104, 'hold1'),
-  P1('scrapper', 236, 125, 'hold2'), P1('scrapper', 239, 131, 'hold2'), P1('scrapper', 245, 128, 'hold2'), P1('drone', 270, 140, 'hold2'),
-  P1('lancer', 262, 118, 'cage'), P1('turret', 296, 128, 'cage', { hold: true }),
+  // The cargo spine. Down in the pit: a lancer under the first hung pod, a pack under the second. Up on the galleries: a lancer on
+  // the stub of the north one, a lancer and a turret along the south one, another lancer before the cage. A turret on the far landing.
+  P1('lancer', 200, 128, 'pit', { hold: true }), P1('scrapper', 236, 125, 'pit'), P1('scrapper', 239, 131, 'pit'), P1('scrapper', 232, 128, 'pit'), P1('drone', 226, 140, 'pit'),
+  P1('lancer', 194, 94, 'high', { hold: true }), P1('lancer', 216, 164, 'high'), P1('turret', 270, 164, 'high', { hold: true }), P1('drone', 262, 138, 'high'),
+  P1('lancer', 248, 94, 'cage'), P1('turret', 296, 128, 'cage', { hold: true }),
   // The garden: wasps have nested in the trees, lancers walk the paths, scrappers are at the pond.
   P1('drone', 340, 100, 'trees'), P1('drone', 356, 150, 'trees'), P1('drone', 384, 96, 'trees'), P1('drone', 404, 158, 'trees'), P1('drone', 420, 112, 'trees'),
   P1('lancer', 362, 128, 'paths'), P1('lancer', 410, 128, 'paths'), P1('scrapper', 380, 146, 'pond'), P1('scrapper', 388, 110, 'pond'), P1('scrapper', 400, 136, 'pond'),
@@ -41,28 +42,63 @@ const POSTS = [
   P1('scrapper', 690, 118, 'well'), P1('scrapper', 696, 132, 'well'), P1('scrapper', 686, 142, 'well'), P1('drone', 664, 96, 'well'), P1('drone', 700, 140, 'well'),
   P1('turret', 726, 128, 'well', { hold: true }), ['scrapper', 716, 160, 'crawl', { from: 9 }], ['scrapper', 722, 158, 'crawl', { from: 9 }],
   // The foundry: lancers among the cabins, turrets down the middle, and the acid walker the machines keep to melt the ship down.
-  P1('lancer', 760, 128, 'cabins'), P1('lancer', 800, 120, 'cabins'), P1('drone', 780, 140, 'cabins'), P1('drone', 830, 120, 'cabins'),
-  P1('turret', 816, 128, 'melt', { hold: true }), P1('spitter', 852, 130, 'melt'), P1('lancer', 840, 144, 'melt'),
+  P1('lancer', 772, 126, 'cabins'), P1('lancer', 784, 108, 'cabins'), P1('drone', 780, 140, 'cabins'), P1('drone', 830, 120, 'cabins'),
+  P1('turret', 808, 128, 'melt', { hold: true }), P1('spitter', 846, 130, 'melt'), P1('lancer', 838, 148, 'melt'),
   // The bridge: the overseer, bolted to the deck before the helm, and two lancers to keep it company.
   P1('overseer', 944, 128, 'bridge', { hold: true }), P1('lancer', 906, 112, 'bridge'), P1('lancer', 906, 144, 'bridge')
 ];
 // What lies about: kind, x, z, the height to look down from.
 const CACHES = [
-  ['arc', 146, 95, IN], ['medkit', 176, 168, IN], ['ammo', 108, 160, IN], ['melter', 296, 94, IN], ['medkit', 236, 168, IN], ['ammo', 330, 168, IN], ['arc', 384, 170, IN], ['medkit', 452, 100, IN],
+  ['arc', 146, 95, IN], ['medkit', 176, 168, IN], ['ammo', 108, 160, IN], ['melter', 296, 94, IN], ['medkit', 238, 168, IN], ['ammo', 188, 90, IN], ['medkit', 226, 100, IN], ['ammo', 330, 168, IN], ['arc', 384, 170, IN], ['medkit', 452, 100, IN],
   ['ammo', 466, 104, IN], ['medkit', 566, 166, IN], ['arc', 588, 152, IN], ['ammo', 648, 170, IN], ['medkit', 714, 168, 9], ['melter', 744, 170, IN], ['ammo', 782, 128, IN], ['medkit', 870, 170, IN],
   ['arc', 886, 88, IN], ['medkit', 890, 168, IN], ['ammo', 944, 128, IN],
   ['arc', 464, 90, IN], ['medkit', 471, 92, IN], ['freezer', 512, 78, IN], ['ammo', 517, 80, IN]      // the armoury, the cabin adrift
 ];
 // Checkpoints: x, z, name, the height to look down from.
-const CHECKS = [[150, 128, 'the hangar door', IN], [298, 120, 'the cargo spine', IN], [446, 128, 'the garden', IN], [468, 128, 'the airlock', IN], [588, 128, 'engineering', IN], [728, 128, 'the bow field', IN], [866, 128, 'the foundry', IN], [946, 128, 'the bridge', IN]];
-const SECRETS = [[232.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', ['bomber', 'medkit']], [467, 89, 6, 'The ship\'s armoury', ['ammo']], [514, 77, 6, 'The cabin adrift in the Cut', ['medkit']], [724, 166, 7, 'The stash at the end of the crawlway', ['medkit', 'arc']]];
+const CHECKS = [[150, 128, 'the hangar door', IN], [298, 120, 'the cargo spine', IN], [446, 128, 'the garden', IN], [468, 128, 'the airlock', IN], [588, 128, 'engineering', IN], [728, 128, 'the bow field', IN], [870, 128, 'the foundry', IN], [946, 128, 'the bridge', IN]];
+const SECRETS = [[298.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', ['bomber', 'medkit']], [467, 89, 6, 'The ship\'s armoury', ['ammo']], [514, 77, 6, 'The cabin adrift in the Cut', ['medkit']], [724, 166, 7, 'The stash at the end of the crawlway', ['medkit', 'arc']]];
 
 // What the worker last said: how much is left of each thing it watches, where the ship is losing air, how far out the gantry is.
 const seen = { left: [], vents: [], gantry: -1 };
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, ran: false, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
-  relays: 3, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false });
+  relays: 3, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false,
+  cells: L.cells.map(() => ({ dead: false, t: rand(2, 5) })), steam: L.steam.map(() => ({ on: 0, hiss: 0 })), sparks: [], scald: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Render.space = 1; } return M; };
+
+// ---- Power cells ----
+// A bolt, drawn for a moment with a kink in it.
+function bolt(a, b, c = [.8, .95, 1], w = .2, life = .14) {
+  const mid = [(a[0] + b[0]) / 2 + rand(-1, 1), (a[1] + b[1]) / 2 + rand(-1, 1), (a[2] + b[2]) / 2 + rand(-1, 1)];
+  Fx.tracer(a, mid, c, w, life); Fx.tracer(mid, b, c, w, life);
+}
+const span = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const cellMid = c => [c[0] + 1.5, c[1] + 3, c[2] + 1.5], cellTop = c => [c[0] + 1.5, c[1] + 7.6, c[2] + 1.5];
+// A cracked cell lets a little go, at whatever stands nearest, and through any water at its foot.
+function arcFrom(c, mid, P) {
+  let best = null, far = 11;
+  const top = cellTop(c);                                                   // it looks out from its terminal: its middle is inside the rod
+  for (const e of G.enemies) { if (e.dead) continue; const q = Enemies.chest(e), d = span(mid, q); if (d < far && World.sees(top, q)) { far = d; best = e; } }
+  const me = [P.x, P.y + P.tall * .6, P.z], mine = span(mid, me);
+  if (!P.dead && mine < far && World.sees(top, me)) { bolt(mid, me); G.hurt(14, { x: mid[0], z: mid[2] }, 'shock'); tipOnce('cell2', 'Cracked power cell', 'It arcs every few seconds at whatever stands nearest, and it gives a flicker of warning first. Keep something else between you and it, or break the jar from a distance.'); }
+  else if (best) { bolt(mid, Enemies.chest(best)); if (best.idle) Enemies.wake(best, true); Enemies.shock(best, 36, .9); }
+  else bolt(mid, [mid[0] + rand(-5, 5), c[1], mid[2] + rand(-5, 5)]);
+  GAME.shock([c[0] - .5, c[1] - .5, c[2] + 1.5], null, true, .8);            // the deck beside it: if that is water, the whole pool is live
+}
+// A cell whose jar is broken lets go of all of it: a bolt to everything in sight near by, and a spray of sparks.
+function burstCell(c, mid, P, m) {
+  const far = Math.hypot(P.x - mid[0], P.z - mid[2]), top = cellTop(c);
+  cmd({ k: 'boom', x: mid[0], y: mid[1], z: mid[2], r: 3.2, who: 1 });
+  cmd({ k: 'gibs', x: mid[0], y: mid[1] + 1, z: mid[2], n: 34, t: 12, v: [0, .45, 0], wide: 1, size: 1 });        // embers: they light what will burn
+  for (const e of G.enemies) { if (e.dead) continue; const q = Enemies.chest(e); if (span(mid, q) < 14 && World.sees(top, q)) { bolt(mid, q, [1, .95, .5], .3, .3); if (e.idle) Enemies.wake(e, true); Enemies.shock(e, 62, 1.5); } }
+  const me = [P.x, P.y + P.tall * .6, P.z];
+  if (!P.dead && span(mid, me) < 9 && World.sees(top, me)) { bolt(mid, me, [1, .95, .5], .3, .3); G.hurt(30, { x: mid[0], z: mid[2] }, 'shock'); }
+  GAME.shock([mid[0] - 2, mid[1] - 3.5, mid[2]], null, false, 2);           // and on through water, and into a relay
+  Fx.burst(mid, 46, { c: [1, .95, .5], c2: [.6, .85, 1], speed: 34, up: 8, life: .7, size: .22 }); Fx.light(mid, 56, [1.6, 1.9, 2.6], .5);
+  Sound.boom(5, far); G.shake = Math.max(G.shake, far < 30 ? .5 : .15);
+  m.sparks.push({ p: mid, t: 2.2 });
+  tipOnce('cell', 'Power cell', 'Break the jar and the cell lets go at once: a bolt into everything near it, through any water it stands in, and a spray of sparks that lights what will burn. Machines take it worst.');
+}
 
 // Somebody arrives and hunts at once: put down inside the ship, not on its roof.
 function arrive(what, x, z) {
@@ -264,6 +300,43 @@ const mission = {
         tipOnce('feud', 'Three sides', 'The raiders want the ship; the machines want it for scrap. They shoot at each other as readily as at you. Let them.');
       }
     }
+    // ---- Power cells ----
+    L.cells.forEach((c, k) => {
+      const st = m.cells[k];
+      if (st.dead) return;
+      const mid = cellMid(c), left = seen.left[WATCH2.cells + k];
+      if (left !== undefined && left < .6) { st.dead = true; burstCell(c, mid, P, m); return; }
+      if (!c[3] || Math.hypot(P.x - mid[0], P.z - mid[2]) > 80 || !G.opened) return;
+      st.t -= dt;
+      if (st.t < .8) Fx.glow(mid, 18, [1.2, 1.7, 2.6].map(v => v * (Math.sin(G.time * 45) > 0 ? 1 : .25)));      // the flicker before it lets go
+      else if (Math.random() < dt * 4) Fx.burst([mid[0] - 1.6, mid[1] + 1, mid[2] - .5], 2, { c: [1, .95, .5], c2: [.6, .9, 1], speed: 12, up: 6, life: .3, size: .16 });
+      if (st.t < 0) { st.t = rand(4, 5.5); arcFrom(c, mid, P); }
+    });
+    for (let k = m.sparks.length - 1; k >= 0; k--) {                         // what is left of a burst cell spits for a moment
+      const q = m.sparks[k];
+      if (Math.random() < dt * 14) bolt(q.p, [q.p[0] + rand(-6, 6), q.p[1] + rand(-3, 4), q.p[2] + rand(-6, 6)], [.8, .95, 1], .12, .1);
+      if ((q.t -= dt) < 0) m.sparks.splice(k, 1);
+    }
+    // ---- Steam ----
+    // A pipe whose sight glass is broken blows for some seconds. The cloud scalds flesh, the marshal's and the raiders', and a
+    // machine inside it cannot see to shoot. What the worker makes of it rises, and comes down again as water.
+    m.scald -= dt;
+    L.steam.forEach((j, k) => {
+      const st = m.steam[k], left = seen.left[WATCH2.steam + k];
+      if (!st.on && left !== undefined && left < .7) { st.on = G.time; tipOnce('steam', 'Steam', 'A broken sight glass empties the pipe into the room. Steam scalds you and the raiders; a machine inside the cloud cannot see to shoot. It comes down again as water, and water carries a bolt.'); }
+      if (!st.on) return;
+      const age = G.time - st.on;
+      if (age > 10.5) return;
+      const R = Math.min(15, 3 + age * 7) * (age > 7.5 ? (10.5 - age) / 3 : 1), c = [j[0] + j[3] * (R * .7 + 2), j[1] + 4, j[2] + j[4] * (R * .7 + 2)], far = Math.hypot(P.x - c[0], P.z - c[2]);
+      if (far < 160) for (let n = Math.random() < dt * 40 ? 2 : 0; n > 0; n--) { const a = rand(6.283), r = rand(R); Fx.burst([c[0] + Math.cos(a) * r, c[1] + rand(-5, 7), c[2] + Math.sin(a) * r], 1, { c: [.82, .86, .9], speed: 2, up: 3, life: rand(.9, 1.6), size: rand(.9, 1.6), glow: 0, g: -5 }); }
+      if (age < 7 && far < 160) { for (let n = Math.random() < dt * 30 ? 2 : 0; n > 0; n--) Fx.burst([j[0] + j[3] * 2, j[1], j[2] + j[4] * 2], 1, { c: [.9, .93, .96], speed: 30, dir: [j[3], .15, j[4]], wide: .35, life: .5, size: .7, glow: 0, g: -8 }); if ((st.hiss -= dt) < 0) { st.hiss = .45; if (far < 90) Sound.vent(); } }
+      if (!P.dead && span([P.x, P.y + P.tall - 1, P.z], c) < R) G.hurt(13 * dt, null, 'steam');
+      if (m.scald < 0) for (const e of G.enemies) {
+        if (e.dead || span(Enemies.chest(e), c) > R) continue;
+        if (e.type === 'raider') Enemies.damage(e, 5, null, null, null); else e.wait = Math.max(e.wait, .6);
+      }
+    });
+    if (m.scald < 0) m.scald = .3;
     // Raiders and machines are no friends. Now and then each raider near a machine trades fire with it.
     if ((m.feud -= dt) < 0) {
       m.feud = .45;
@@ -279,9 +352,11 @@ const mission = {
       }
     }
     // ---- Things worth a word the first time the player comes by ----
+    if (G.domeDown && P.x > 740 && P.x < 752) tipOnce('melt', 'The melt', 'The trench is where the machines dissolve what they strip, and the glass vat on the causeway is what they dissolve it in. A trench holds whatever is poured into it.');
     if (P.x < 40 && G.opened) tipOnce('mouth', 'Field emitters', 'The two lit columns by the stern hold the air in across the hangar\'s open mouth. Without them the hangar would empty into space, and take everything loose with it.');
     if (P.x > 166 && P.x < 200) tipOnce('hung', 'Hung cargo', 'The pod under each crane hangs from two red clamps. Shoot both away and it comes down on whatever stands beneath.');
-    if (Math.hypot(P.x - 233, P.z - 150) < 16) tipOnce('sand', 'Ballast', 'An open glass bin of sand, up out of reach. Glass breaks. Sand runs, and piles up where it lands.');
+    if (m.gate && P.x > 162 && P.x < 180) tipOnce('hold', 'The hold', 'Two storeys. The steps ahead go down into the pit, where the cargo and most of the machines are. The steps either side go up to the galleries along the walls, which look down into it.');
+    if (Math.hypot(P.x - 298, P.z - 152) < 16) tipOnce('sand', 'Ballast', 'An open glass bin of sand, up out of reach. Glass breaks. Sand runs, and piles up where it lands.');
     if (Math.hypot(P.x - 468, P.z - 114) < 9) tipOnce('fuse', 'A powder trail', 'Somebody laid gunpowder from this box to a charge on the armoury wall, and never lit it. A spark or a blast will: the Arc caster, or a grenade.');
     // ---- The bridge ----
     if (m.helm && m.hold > 0) {
