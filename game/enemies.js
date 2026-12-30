@@ -85,14 +85,14 @@ function skirmish(e, dt, P, dx, dz, far, want) {
 const BRAINS = {
   // Runs straight at its prey in a weaving line, leaps the last stretch and bites. Some go for the reactor instead.
   skitter(e, dt, P, dx, dz, far) {
-    const core = LEVEL.core, toCore = e.job === 'core' && !G.intro, dy = P.y - e.y;
+    const core = LEVEL.core, toCore = e.job === 'core' && !G.intro, dy = P.y - e.y, reach = e.half + P.half + 3.4;
     e.bite -= dt;
     if (e.act > 0) { e.act += dt * 4; if (e.act >= 1) e.act = 0; }
     if (e.leap > 0) {
       e.leap -= dt;
       World.move(e, dt, e.lx, e.lz, 60, false, 0);
       e.swing = 1; e.walk += dt * 22;
-      if (e.ground && e.leap < .35) e.leap = 0;
+      if ((e.ground && e.leap < .35) || (far < reach && !toCore)) e.leap = 0;        // a leap ends short of the player
     } else if (toCore) {
       const cf = Math.hypot(core[0] - e.x, core[2] - e.z);
       if (cf < 6.5) { stand(e, dt); e.jam = 0; } else if (go(e, dt, core[0], core[2], e.T.speed, G.home) > 1.2 && (e.tick -= dt) < 0) { batter(e, 1.7, .4, .8); e.tick = .5; }
@@ -102,6 +102,12 @@ const BRAINS = {
         Sound.thump(toPlayer(e));
       }
       if (G.home.steps(e.x, e.z) === 65535 && e.t - e.seed > 14) e.job = 'hunt';
+    } else if (far < reach && Math.abs(dy) < 6 && !P.dead) {
+      // Close enough: it circles just out of arm's reach and snaps from there, instead of standing on the player's feet.
+      const out = (reach - far) * 2.5, sx = -dz / far * e.side, sz = dx / far * e.side;
+      if (far < reach - 1.2) go(e, dt, e.x - dx / far * 6, e.z - dz / far * 6, e.T.speed * .5, null, false);         // too close: back off
+      else if (go(e, dt, e.x + sx * 6 - dx / far * out, e.z + sz * 6 - dz / far * out, e.T.speed * .16, null, false) > .5 || (e.shift -= dt) < 0) { e.side = -e.side; e.shift = rand(1.2, 3); }
+      e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 12);
     } else {
       const weave = Math.sin(e.t * 5 + e.seed) * 9 * clamp(far / 30, 0, 1);
       if (go(e, dt, P.x - dz / far * weave, P.z + dx / far * weave, e.T.speed) > 1.2 && (e.tick -= dt) < 0) { batter(e, 1.7, .4, .8); e.tick = .5; }
@@ -110,7 +116,7 @@ const BRAINS = {
         Sound.screech(far);
       }
     }
-    if (!toCore && far < e.half + P.half + 1.5 && dy > -8 && dy < 5 && e.bite <= 0) { e.bite = .7; e.act = .01; G.hurt(8, e, 'bite'); }
+    if (!toCore && far < reach + 1.2 && dy > -8 && dy < 5 && e.bite <= 0 && (e.sees || far < reach - 2)) { e.bite = .7; e.act = .01; G.hurt(8, e, 'bite'); }
   },
 
   // Stands off, takes aim for a moment, then burns a line across the field. The beam turns slowly, so keep moving.

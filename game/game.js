@@ -411,7 +411,7 @@ function playerStep(dt) {
     if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5);
   } else if (fireHeld) {
     if (P.cool <= 0) {
-      fire(); P.cool = Math.max(P.cool, -dt) + 1 / 11.5; P.heat += .042; P.quiet = 0;
+      fire(); P.cool = Math.max(P.cool, -dt) + 1 / 11.5; P.heat += .021; P.quiet = 0;       // about 4 seconds of steady fire to overheat
       if (P.heat >= 1) { P.heat = 1; P.venting = P.ventFor = 2; P.ventFrom = 1; Sound.hot(); Sound.vent(); say('', 'Gun overheated', 1.5); }
     }
   } else { P.cool = Math.max(P.cool, 0); if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5); }
@@ -519,11 +519,20 @@ function onBlast(b) {
 function crush(moving) {
   if (G.state !== 'play' || !moving) return;
   const P = G.player;
-  for (let k = 0; k < moving.length; k += 5) {
-    const x = moving[k], y = moving[k + 1], z = moving[k + 2], r = Math.min(6, moving[k + 3] * .7), v = moving[k + 4];
+  // How far a point is from the rod between a and b.
+  const off = (px, py, pz, k) => {
+    const ax = moving[k], ay = moving[k + 1], az = moving[k + 2], dx = moving[k + 3] - ax, dy = moving[k + 4] - ay, dz = moving[k + 5] - az;
+    const t = clamp(((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
+    return Math.hypot(px - ax - dx * t, py - ay - dy * t, pz - az - dz * t);
+  };
+  for (let k = 0; k < moving.length; k += 8) {
+    const r = Math.min(7, moving[k + 6]), v = moving[k + 7];
     if (v < .35) continue;
-    for (const e of G.enemies) if ((e.crushAt || 0) < G.time && Math.hypot(e.x - x, e.y + e.tall / 2 - y, e.z - z) < r + e.half) { e.crushAt = G.time + .5; Enemies.damage(e, v * 70, null, null); }
-    if (P.crush <= 0 && Math.hypot(P.x - x, P.y + 4.5 - y, P.z - z) < r + P.half) { P.crush = .6; G.hurt(v * 30, { x, z }, 'crush'); }
+    for (const e of G.enemies) if ((e.crushAt || 0) < G.time && !e.T.fly && off(e.x, e.y + e.tall / 2, e.z, k) < r + e.half) {
+      e.crushAt = G.time + .5; e.crushed = G.time;
+      Enemies.damage(e, v * 90, null, null);
+    }
+    if (P.crush <= 0 && off(P.x, P.y + 4.5, P.z, k) < r * .8 + P.half) { P.crush = .6; G.hurt(v * 30, { x: (moving[k] + moving[k + 3]) / 2, z: (moving[k + 2] + moving[k + 5]) / 2 }, 'crush'); }
   }
 }
 

@@ -163,9 +163,10 @@ function clearOf(x, z, r) {                                  // is this spot fre
 }
 function tree(x, z, k) {
   const wide = hash2(x, z, 11) < .3 ? 3 : 2, base = topAt(x, z), tall = Math.min(56 - base, Math.round(18 + 13 * hash2(x, z, 12))), round = hash2(x, z, 13) < .28;
+  const mine = new Set();
   for (let a = -1; a <= wide; a++) for (let b = -1; b <= wide; b++) firm(x + a, z + b);
   for (let a = 0; a < wide; a++) for (let b = 0; b < wide; b++)                                    // rooted two cubes deep in bedrock, so only cutting it fells it
-    for (let y = Math.max(1, topAt(x + a, z + b) - 2); y < base + tall; y++) hollow(at(x + a, y, z + b), WOOD);
+    for (let y = Math.max(1, topAt(x + a, z + b) - 2); y < base + tall; y++) { hollow(at(x + a, y, z + b), WOOD); mine.add(at(x + a, y, z + b)); }
   // Leaves grow outward from the trunk, so every one of them hangs on to the tree.
   const from = base + (round ? Math.round(tall * .5) : 6 + Math.round(4 * hash2(x, z, 14))), to = base + tall + 2, cx = x + wide / 2 - .5, cz = z + wide / 2 - .5;
   const reach = y => round ? Math.sqrt(Math.max(0, 1 - ((y - (from + to) / 2) / ((to - from) / 2)) ** 2)) * (tall * .28 + 2) : (1 - (y - from) / (to - from)) * (4.2 + wide) * ((y - from) % 5 < 3 ? 1 : .7) + .9;
@@ -174,7 +175,10 @@ function tree(x, z, k) {
   for (let h = 0; h < list.length; h++) for (let j = 0; j < 6; j++) {
     const n = list[h] + D6[j], X = n & XM, Z = n >> XB & ZM, Y = n >> YS;
     if (Y < from || Y > to || typeAt(n) !== EMPTY || Math.hypot(X - cx, Z - cz) > reach(Y) || hash3(X, Y, Z, 15 + k) > .66) continue;
-    put(n, LEAF); list.push(n);
+    let other = false;                                         // crowns of two trees never touch, or a cut tree would hang from its neighbour
+    for (let q = 0; q < 6 && !other; q++) { const m = n + D6[q], t = typeAt(m); other = (t === LEAF || t === WOOD) && !mine.has(m); }
+    if (other) continue;
+    put(n, LEAF); list.push(n); mine.add(n);
   }
 }
 function boulder(x, z, k) {
@@ -270,19 +274,19 @@ const PROPS = {
 };
 const LAYOUT = [
   // Inside the cargo bay.
-  ['crate', 120, 146], ['crate', 120, 152], ['crate', 121, 147], ['crate', 131, 158], ['woodCrate', 130, 147], ['drum', 121, 164], ['crate', 131, 165],
+  ['crate', 120, 146], ['woodCrate', 130, 147], ['drum', 121, 164], ['crate', 131, 165],
   // The line in front of the ramp.
-  ['barrier', 108, 124], ['barrier', 137, 124], ['barrier', 122, 112], ['barrier', 98, 132, 1], ['barrier', 158, 132, 1],
-  ['container', 88, 138, 1], ['container', 144, 96], ['crate', 114, 128], ['crate', 110, 131], ['crate', 143, 129], ['woodCrate', 146, 136], ['pallet', 102, 118],
-  ['barrel', 150, 116], ['barrel', 84, 132], ['barrel', 128, 96], ['barrel', 60, 112], ['barrel', 186, 104], ['barrel', 132, 62], ['barrel', 100, 70], ['barrel', 168, 152],
-  ['drum', 154, 116], ['drum', 92, 126], ['drum', 176, 122],
-  ['tank', 140, 112, 11], ['tank', 104, 104, 8], ['tank', 64, 84, 11], ['tank', 176, 74, 11],
-  ['log', 112, 84], ['log', 150, 78, 1], ['log', 80, 100, 1], ['log', 176, 90], ['woodCrate', 120, 100], ['pallet', 140, 92], ['crate', 160, 124], ['crate', 96, 110],
-  // Stone walls, watchtowers, solar sheets and tents: something of every material in every direction.
-  ['wall', 112, 108], ['wall', 132, 106], ['wall', 84, 116, 1], ['wall', 170, 130, 1], ['wall', 120, 74], ['wall', 196, 96, 1], ['wall', 52, 100, 1],
-  ['tower', 96, 84], ['tower', 160, 84], ['solar', 156, 142], ['solar', 70, 140], ['solar', 118, 58], ['solar', 200, 70],
-  ['tent', 60, 120], ['tent', 182, 56], ['tent', 34, 70],
-  ['barrel', 128, 40], ['barrel', 70, 60], ['barrel', 190, 46], ['barrel', 30, 96], ['barrel', 222, 100], ['barrel', 110, 92], ['drum', 146, 108], ['drum', 76, 96]
+  ['barrier', 108, 124], ['barrier', 137, 124], ['barrier', 122, 112],
+  ['container', 144, 96], ['crate', 114, 128], ['woodCrate', 146, 136],
+  ['barrel', 150, 116], ['barrel', 128, 96], ['barrel', 60, 112], ['barrel', 186, 104],
+  ['drum', 92, 126],
+  ['tank', 140, 112, 11], ['tank', 64, 84, 11],
+  ['log', 112, 84], ['log', 176, 90], ['pallet', 140, 92],
+  // A stone wall, a watchtower, solar sheets and tents: something of every material, with room to move between.
+  ['wall', 132, 106], ['wall', 84, 116, 1], ['wall', 196, 96, 1],
+  ['tower', 96, 84], ['solar', 156, 142], ['solar', 118, 58],
+  ['tent', 60, 120], ['tent', 182, 56],
+  ['barrel', 128, 40], ['barrel', 30, 96], ['barrel', 222, 100]
 ];
 
 // The engine that tore off: a broken shell lying in the clearing with burning fuel round it.

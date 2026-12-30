@@ -376,10 +376,36 @@ function propped(c) {
   return now > 0 && was.n === c.cells.length && now >= was.touches * .8;
 }
 
+// A tall thin piece that has been cut loose (a tree off its stump, a pillar off its base) does not sit back down: it goes over.
+// It falls away from the last shot or blast near its foot, or any way at all if there was none.
+const blows = [];
+const blow = (x, y, z, dx, dz) => { blows.push({ x, y, z, dx, dz, tick }); if (blows.length > 12) blows.shift(); };
+function felled(cells) {
+  const n = cells.length;
+  if (n < 20) return null;
+  let y0 = H, y1 = 0;
+  for (let k = 0; k < n; k++) { const y = cells[k] >> YS; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const tall = y1 - y0 + 1;
+  if (tall < 10) return null;
+  let x0 = W, x1 = 0, z0 = D, z1 = 0;
+  for (let k = 0; k < n; k++) { const i = cells[k]; if (i >> YS > y0) continue; const x = i & XM, z = i >> XB & ZM; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  if (tall < 3 * (Math.max(x1 - x0, z1 - z0) + 1)) return null;
+  const cx = (x0 + x1) / 2 + .5, cz = (z0 + z1) / 2 + .5;
+  let dx = 0, dz = 0;
+  for (let k = blows.length - 1; k >= 0 && !dx && !dz; k--) {
+    const b = blows[k];
+    if (tick - b.tick > 300 || Math.hypot(b.x - cx, b.z - cz) > 9 || b.y < y0 - 8 || b.y > y0 + 8) continue;
+    if (b.dx || b.dz) { dx = b.dx; dz = b.dz; } else { dx = cx - b.x; dz = cz - b.z; }
+  }
+  if (!dx && !dz) { const a = (rnd(cells[0], 90) & 1023) / 1023 * 6.283; dx = Math.cos(a); dz = Math.sin(a); }
+  const l = Math.hypot(dx, dz); dx /= l; dz /= l;
+  return { v: [dx * .05, 0, dz * .05], w: [dz * .022, 0, -dx * .022] };
+}
+
 function makeBody(c) {
   const old = c.id, cells = c.cells.filter(i => belongs(i, old)), n = cells.length;
   c.gone = true;
-  const kick = kicks.get(old); kicks.delete(old); calm.delete(old);
+  const kick = kicks.get(old) || felled(cells); kicks.delete(old); calm.delete(old);
   if (n < 1) return;
   const id = nextPiece = nextPiece % 65535 + 1;
   const lx = new Int16Array(n), ly = new Int16Array(n), lz = new Int16Array(n), word = new Uint32Array(n);
@@ -1447,6 +1473,7 @@ function smash({ x, y, z, r = 1.3, d = [0, 1, 0], force = .4, chance = 1, only =
 function shoot({ c: [x, y, z], d, n, power = 1 }) {
   if (!inside(x, y, z)) return;
   const i = at(x, y, z), t = typeAt(i), out = [n[0] * .8 - d[0] * .2, n[1] * .8 - d[1] * .2, n[2] * .8 - d[2] * .2];
+  blow(x, y, z, d[0], d[2]);
   shoveOn(i, d, 24 * power);
   if (t === PLASTIC || t === REDP) {                            // straight through plastic, and on into what is behind it
     let px = x + .5, py = y + .5, pz = z + .5, j = i;
@@ -1552,7 +1579,7 @@ function pulse({ x, y, z, r, d, force = 1 }) {
   }
 }
 
-const COMMANDS = { shoot, smash, burn, fill, gibs, pulse, spray, boom: b => { direct.push(b); }, door: () => { lowerRamp(); }, shove };
+const COMMANDS = { shoot, smash, burn, fill, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, shove };
 function command(m) { const f = COMMANDS[m.k]; if (f) f(m); }
 
 // ---- Handing the picture to the page ----
@@ -1611,10 +1638,16 @@ if (typeof WorkerGlobalScope !== 'undefined') {
   const send = () => {
     if (!stale || !spare.length) return;
     refresh(); stale = false;
-    const b = spare.pop(), list = Uint16Array.from(changed), moving = new Float32Array(Math.min(bodies.length, 40) * 5);
+    const b = spare.pop(), list = Uint16Array.from(changed), moving = new Float32Array(Math.min(bodies.length, 40) * 8);
     changed = [];
     b.v.set(vox); b.f.set(info);
-    for (let k = 0; k * 5 < moving.length; k++) { const m = bodies[k]; moving.set([m.p[0], m.p[1], m.p[2], m.far, Math.hypot(m.v[0], m.v[1], m.v[2])], k * 5); }
+    // Each tumbling body as a rod along its longest side, for the page to hit things with: both ends, its thickness, its speed.
+    for (let k = 0; k * 8 < moving.length; k++) {
+      const m = bodies[k], R = m.R || matrix(m.q), ex = [m.sx - 2, m.sy - 2, m.sz - 2], j = ex[0] >= ex[1] && ex[0] >= ex[2] ? 0 : ex[1] >= ex[2] ? 1 : 2;
+      const lo = [m.x0, m.y0, m.z0][j] - [m.cx, m.cy, m.cz][j] - .5, hi = lo + ex[j], thick = (ex[0] + ex[1] + ex[2] - ex[j]) * .25;
+      const reach = Math.max(Math.abs(lo), Math.abs(hi)), speed = Math.hypot(m.v[0], m.v[1], m.v[2]) + Math.hypot(m.w[0], m.w[1], m.w[2]) * reach * .6;
+      moving.set([m.p[0] + R[j] * lo, m.p[1] + R[3 + j] * lo, m.p[2] + R[6 + j] * lo, m.p[0] + R[j] * hi, m.p[1] + R[3 + j] * hi, m.p[2] + R[6 + j] * hi, thick, speed], k * 8);
+    }
     postMessage({ v: b.v, f: b.f, changed: list, count: Array.from(count), cost, rate, tick, events, moving, flying: debris.length, core: coreLeft(), coreTop: LEVEL.coreCubes }, [b.v.buffer, b.f.buffer]);
     events = [];
   };
