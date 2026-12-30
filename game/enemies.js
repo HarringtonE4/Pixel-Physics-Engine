@@ -8,16 +8,19 @@ const WHITE = [1, 1, 1], BLUE = [.25, .6, 1], PINK = [1, .08, .6], GREEN = [.4, 
 // gore: what flies out when it dies. big: is not thrown about, and blows up.
 const TYPES = {
   skitter: { name: 'Skitter', hp: 34, shield: 0, armor: 1, speed: 31, half: 1.7, tall: 3.2, step: 3, jump: 46, pace: 1.5, blob: 2.8, gore: GORE, bits: 14, eye: 2, col: [.35, .1, .4] },
+  // Two more of the skitter's kind: one that keeps back and lobs acid, and one on the wing that lets it fall from above.
+  spit: { name: 'Skitter, spitter', hp: 44, shield: 0, armor: 1, speed: 23, half: 1.9, tall: 3.8, step: 3, jump: 44, pace: 1.2, blob: 3, gore: GORE, bits: 16, eye: 2.6, col: [.3, .5, .1] },
+  flyer: { name: 'Skitter, flyer', hp: 26, shield: 0, armor: 1, speed: 26, half: 1.9, tall: 2.4, step: 3, jump: 34, pace: 0, blob: 1.8, gore: GORE, bits: 10, eye: 1, col: [.5, .4, .1], fly: true },
   lancer: { name: 'Lancer', hp: 70, shield: 45, armor: 1, speed: 17, half: 1.5, tall: 10.6, step: 3, jump: 42, pace: .55, blob: 2.3, gore: GORE, bits: 22, eye: 9.5, col: [.1, .4, .45], head: 1.8 },
   raider: { name: 'Raider', hp: 55, shield: 40, armor: 1, speed: 19, half: 1.5, tall: 9, step: 3, jump: 42, pace: .6, blob: 2.2, gore: GORE, bits: 20, eye: 8, col: [.4, .05, .05], head: 1.8 },
-  spitter: { name: 'Spitter', hp: 600, shield: 0, armor: .35, speed: 9, half: 4.4, tall: 17, step: 4, jump: 0, pace: .22, blob: 6.5, gore: METAL, bits: 70, eye: 11, col: [.3, .4, .15], big: true },
+  spitter: { name: 'Acid walker', hp: 600, shield: 0, armor: .35, speed: 9, half: 4.4, tall: 17, step: 4, jump: 0, pace: .22, blob: 6.5, gore: METAL, bits: 70, eye: 11, col: [.3, .4, .15], big: true },
   drone: { name: 'Wasp', hp: 28, shield: 22, armor: 1, speed: 28, half: 1.9, tall: 2.2, step: 3, jump: 34, pace: 0, blob: 1.6, gore: DARK, bits: 10, eye: 1, col: [.3, .3, .35], fly: true },
   turret: { name: 'Gun turret', hp: 110, shield: 0, armor: .6, speed: 0, half: 1.8, tall: 4.4, step: 0, jump: 0, pace: 0, blob: 2.4, gore: METAL, bits: 26, eye: 3.6, col: [.3, .3, .35], big: true, fixed: true },
   mech: { name: 'Siege mech', hp: 1600, shield: 0, armor: 1, speed: 11, half: 5.2, tall: 23, step: 5, jump: 0, pace: .2, blob: 8, gore: METAL, bits: 120, eye: 22, col: [.5, .16, .1], big: true, head: 1.6, boss: true },
   brute: { name: 'Brute', hp: 650, shield: 0, armor: .5, speed: 15, half: 3.6, tall: 13, step: 4, jump: 0, pace: .3, blob: 5.2, gore: GORE, bits: 80, eye: 11, col: [.45, .2, .12], big: true, head: 1.5 }
 };
-const RANGE = { pyro: 24, cryo: 48, grenadier: 56, slinger: 64 };
-const NAMES = { pyro: 'Raider, burner', cryo: 'Raider, freezer', grenadier: 'Raider, bomber', slinger: 'Raider, slinger' };
+const RANGE = { pyro: 24, cryo: 48, grenadier: 56, slinger: 64, sniper: 120 };
+const NAMES = { pyro: 'Raider, flame thrower', cryo: 'Raider, freezer', grenadier: 'Raider, bomber', slinger: 'Raider', sniper: 'Raider, laser sniper' };
 
 const eye = e => [e.x, e.y + e.T.eye, e.z], chest = b => [b.x, b.y + b.tall * .6, b.z];
 const toPlayer = e => Math.hypot(e.x - G.player.x, e.y - G.player.y, e.z - G.player.z);
@@ -86,6 +89,40 @@ function skirmish(e, dt, P, dx, dz, far, want) {
   if (e.sees) { e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 7); e.aim = mix(e.aim, Math.atan2(P.y + P.tall * .6 - e.y - T.eye, far), Math.min(1, dt * 6)); }
 }
 
+// The laser sniper: from a long way off it lays a thin red line on its mark, holds it there, then fires a short beam of fire
+// along the line as it was a moment before. Whoever keeps moving, or breaks the line, is missed. The beam lights what it lands on.
+function snipe(e, dt, P, dx, dz, far) {
+  e.kick = Math.max(0, e.kick - dt * 3);
+  if (e.state === 'move') {
+    if (e.post && e.post.hold) { stand(e, dt); if (e.sees) { e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 7); e.aim = mix(e.aim, Math.atan2(P.y + P.tall * .6 - e.y - e.T.eye, far), Math.min(1, dt * 6)); } }
+    else skirmish(e, dt, P, dx, dz, far, RANGE.sniper);
+    if (e.sees && far < 200 && far > 14 && e.wait < 0 && !P.dead && G.time > (G.beamAt || 0)) { e.state = 'charge'; e.clock = 1.6; Sound.charge(far); G.beamAt = G.time + 1; }     // two never open up in the same breath
+    return;
+  }
+  stand(e, dt);
+  const m = Models.point('sniper', e, 2, [1.5, 0, 19]), to = chest(P);
+  if (e.state === 'charge') {
+    if (e.clock > .4 || !e.bd) e.bd = unit([to[0] - m[0], to[1] - m[1], to[2] - m[2]]);       // the last moment it holds still: that is the time to move
+    const hit = World.ray(m, e.bd, 230, World.BEAM), t = hit ? hit.t : 230, hot = e.clock <= .4;
+    Fx.beam(m, [m[0] + e.bd[0] * t, m[1] + e.bd[1] * t, m[2] + e.bd[2] * t], hot ? [1, .8, .3] : [1, .15, .1], hot ? .09 : .04, hot ? 1.6 : .8);
+    Fx.cube(m, .25 + (1.6 - e.clock) * .25, [1, .5, .15], 2);
+    if (!e.sees && e.clock > .4) { e.state = 'move'; e.wait = rand(.6, 1.2); }                 // lost its mark: it starts again
+    else if ((e.clock -= dt) < 0) { e.state = 'beam'; e.clock = .45; e.tick = 0; e.kick = 1; Sound.zap(far); }
+  } else {
+    const d = e.bd, hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .25);
+    let t = hit ? hit.t : 230;
+    if (tp >= 0 && tp < t) { t = tp; G.hurt(75 * dt, e, 'beam'); }
+    else if (hit && (e.tick -= dt) < 0) { e.tick = .06; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); }
+    const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
+    Fx.beam(m, end, [1, .45, .1], .34, 2.6); Fx.beam(m, end, [1, .95, .7], .12, 3);
+    Fx.glow(end, 16, [2.4, 1.1, .3]);
+    if (Math.random() < dt * 50) Fx.burst(end, 1, { c: [1, .6, .2], c2: [1, .9, .4], speed: 14, life: .35, size: .2 });
+    G.beamNear = Math.min(G.beamNear, far);
+    if ((e.clock -= dt) < 0) { e.state = 'move'; e.wait = rand(2.6, 4); e.side = pick([-1, 1]); }
+  }
+  e.yaw = turnTo(e.yaw, Math.atan2(e.bd[0], e.bd[2]), dt * 8); e.aim = Math.asin(clamp(e.bd[1], -1, 1));
+}
+
 // ---- What each kind does ----
 const BRAINS = {
   // Runs straight at its prey in a weaving line, leaps the last stretch and bites. Some go for the reactor instead.
@@ -124,6 +161,25 @@ const BRAINS = {
     if (!toCore && far < reach + 1.2 && dy > -8 && dy < 5 && e.bite <= 0 && (e.sees || far < reach - 2)) { e.bite = .7; e.act = .01; G.hurt(8, e, 'bite'); }
   },
 
+  // A skitter that keeps its distance and lobs a blob of acid in a high arc. The ring on the ground shows where it will land.
+  spit(e, dt, P, dx, dz, far) {
+    if (e.act > 0) {
+      stand(e, dt); e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 8);
+      e.act += dt * 1.6;
+      if (e.act > .5 && !e.fired) {
+        e.fired = true;
+        const m = [e.x + Math.sin(e.yaw) * 2, e.y + 3.4, e.z + Math.cos(e.yaw) * 2], g = 90, T = clamp(far / 46, .75, 1.7), to = [P.x + P.vx * T * .6, P.y + 1, P.z + P.vz * T * .6];
+        G.shots.push({ kind: 'acid', foe: true, x: m[0], y: m[1], z: m[2], vx: (to[0] - m[0]) / T, vy: (to[1] - m[1]) / T + g * T / 2, vz: (to[2] - m[2]) / T, g, life: 5, r: .6, from: e });
+        G.marks.push({ p: [to[0], P.y, to[2]], r: 3.5, c: [.5, 1, .1], t: T + .1 });
+        Fx.burst(m, 8, { c: GREEN, speed: 12, dir: [Math.sin(e.yaw), .8, Math.cos(e.yaw)], life: .4, size: .25 }); Sound.spit(far);
+      }
+      if (e.act >= 1) { e.act = 0; e.wait = rand(2.2, 3.4); }
+      return;
+    }
+    skirmish(e, dt, P, dx, dz, far, 36);
+    if (e.sees && far < 62 && far > 8 && e.wait < 0 && !P.dead && e.ground) { e.act = .01; e.fired = false; }
+  },
+
   // Stands off, takes aim for a moment, then burns a line across the field. The beam turns slowly, so keep moving.
   lancer(e, dt, P, dx, dz, far) {
     if (e.state === 'move') {
@@ -156,6 +212,7 @@ const BRAINS = {
 
   // People with guns that throw the engine's own materials: burning oil, ice, TNT and stone.
   raider(e, dt, P, dx, dz, far) {
+    if (e.kind === 'sniper') { snipe(e, dt, P, dx, dz, far); return; }
     const want = RANGE[e.kind];
     skirmish(e, dt, P, dx, dz, far, want);
     e.kick = Math.max(0, e.kick - dt * 5);
@@ -304,7 +361,8 @@ const BRAINS = {
   // Flies a ring around the player and stings in threes.
   drone(e, dt, P, dx, dz, far) {
     e.orbit += dt * .45 * e.side;
-    if ((e.runIn -= dt) < 0 && !e.run && !P.dead) { e.run = 5; e.runIn = rand(9, 15); }
+    const bug = e.type === 'flyer';                      // the skitter on the wing: it only ever drops acid, and does it more often
+    if ((e.runIn -= dt) < 0 && !e.run && !P.dead) { e.run = 5; e.runIn = bug ? rand(3.5, 6) : rand(9, 15); }
     const ground = World.floorAt(e.x, e.z, Math.min(60, Math.floor(e.y) + 2), 2);
     // It circles high and wide. A player close by that it has lost sight of (under a roof, say) it comes looking for along the ground, by the way the walkers take.
     e.dark = e.sees ? 0 : e.dark + dt; e.close -= dt;
@@ -315,8 +373,13 @@ const BRAINS = {
       e.run -= dt; want[0] = P.x + P.vx * .5; want[2] = P.z + P.vz * .5; want[1] = Math.min(57, want[1] + 3);
       if (far < 7 && e.y > P.y + 9) {
         e.run = 0;
-        G.shots.push({ kind: 'bomb', foe: true, x: e.x, y: e.y - 1.5, z: e.z, vx: e.vx * .5, vy: -4, vz: e.vz * .5, g: 120, life: 4, r: .6, from: e, small: true });
-        G.marks.push({ p: [e.x + e.vx * .25, P.y, e.z + e.vz * .25], r: 4, c: [1, .2, .1], t: .9 }); Sound.zap(far);
+        if (bug) {
+          G.shots.push({ kind: 'acid', foe: true, x: e.x, y: e.y - 1.5, z: e.z, vx: e.vx * .5, vy: -4, vz: e.vz * .5, g: 120, life: 4, r: .6, from: e });
+          G.marks.push({ p: [e.x + e.vx * .25, P.y, e.z + e.vz * .25], r: 3.5, c: [.5, 1, .1], t: .9 }); Sound.spit(far);
+        } else {
+          G.shots.push({ kind: 'bomb', foe: true, x: e.x, y: e.y - 1.5, z: e.z, vx: e.vx * .5, vy: -4, vz: e.vz * .5, g: 120, life: 4, r: .6, from: e, small: true });
+          G.marks.push({ p: [e.x + e.vx * .25, P.y, e.z + e.vz * .25], r: 4, c: [1, .2, .1], t: .9 }); Sound.zap(far);
+        }
       }
     }
     // Caught in a pocket (under a wing, inside the cargo bay): it tries another way out for a moment.
@@ -339,6 +402,7 @@ const BRAINS = {
     else { e.side = -e.side; e.vx = -e.vx; e.vz = -e.vz; e.jam += dt * (e.roam > 0 ? 4 : 1); }
     e.swing = clamp(Math.hypot(e.vx, e.vz) / e.T.speed, 0, 1);
     e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 6); e.aim = Math.atan2(P.y + P.tall * .6 - e.y, far);
+    if (bug) { e.yaw = turnTo(e.yaw, Math.atan2(e.vx, e.vz), dt * 3); return; }
     if (e.burst > 0) {
       if ((e.tick -= dt) > 0) return;
       e.tick = .16; e.burst--;
@@ -348,6 +412,8 @@ const BRAINS = {
       Sound.zap(far);
     } else if (e.sees && e.wait < 0 && far < 80 && !P.dead && G.time > (G.zapAt || 0)) { e.burst = 3; e.tick = 0; e.wait = rand(2.6, 3.8); G.zapAt = G.time + 1; }   // they take turns
   },
+
+  flyer(e, dt, P, dx, dz, far) { BRAINS.drone(e, dt, P, dx, dz, far); },
 
   // Walks through whatever is in its way. When it has a clear line it lowers its head and runs, and nothing stops that but the ship's hull.
   brute(e, dt, P, dx, dz, far) {
@@ -396,7 +462,7 @@ const BRAINS = {
 // ---- Getting hurt ----
 // What each kind cannot stand. That kind of harm does WEAK_BY times the damage, and nothing more than that.
 // how: 'pulse' the kinetic pulse, 'fire', 'acid', 'shock' electricity. Anything else (bullets, blasts, ice) has no name.
-const WEAK = { skitter: 'pulse', lancer: 'acid', raider: 'fire', drone: 'shock', turret: 'shock', mech: 'acid' }, WEAK_BY = 2;
+const WEAK = { skitter: 'pulse', spit: 'pulse', flyer: 'pulse', lancer: 'acid', raider: 'fire', drone: 'shock', turret: 'shock', mech: 'acid' }, WEAK_BY = 2;
 const WEAK_WORDS = { pulse: 'the kinetic pulse', acid: 'acid', fire: 'fire', shock: 'electricity' }, WEAK_COL = { pulse: [.4, 1, 1], acid: [.6, 1, .2], fire: [1, .6, .15], shock: [1, .95, .4] };
 // Takes health off an enemy. dir: the way the blow was going. at: where it landed, for weak spots. Returns 2 for a weak spot, 3 for a kill, else 1.
 function damage(e, amount, dir, at, how) {
@@ -446,11 +512,16 @@ function die(e, dir) {
     G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 9, who: 2 }, { k: 'boom', x: c[0], y: e.y + 3, z: c[2], r: 6, who: 2 }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 60, t: DARK, wide: .7, size: 3 }, { k: "gibs", x: c[0], y: c[1] + 4, z: c[2], n: 40, t: 25, wide: .6, size: 3 });
     Sound.growl(far); G.shake = Math.max(G.shake, 1); G.mechDown(e);
   }
-  else if (e.type === 'skitter') Sound.screech(far);
+  else if (e.type === 'skitter' || e.type === 'spit' || e.type === 'flyer') { Sound.screech(far); if (e.type !== 'skitter') G.cmds.push({ k: 'fill', x: c[0], y: c[1] + 1, z: c[2], r: 1.3, t: ACID }); }
+  else if (e.kind === 'pyro') {                             // the tank on its back goes up, and what was in it burns where it falls
+    G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 4.4, who: 2 }, { k: 'fill', x: c[0], y: c[1] + 2, z: c[2], r: 2.2, t: BURNOIL });
+    Fx.light(c, 30, [2.4, 1.2, .4], .4); Sound.hit('flesh', far);
+  }
   else if (e.type === 'lancer') { G.cmds.push({ k: 'gibs', x: c[0], y: c[1], z: c[2], n: 8, t: 12, v, wide: .25, size: 1 }); Sound.hit('flesh', far); }
   else Sound.hit('flesh', far);
   if (e.type === 'drone' && Math.random() < .2) G.drop('arc', e.x, e.y + 1, e.z);
   if (e.type === 'spitter') G.drop('melter', e.x + 6, e.y + 2, e.z);
+  if (e.type === 'spit' && Math.random() < .15) G.drop('melter', e.x, e.y + 1, e.z);
   if (e.type === 'raider') { const r = Math.random(); if (r < .4) G.drop(G.dropOf[e.kind], e.x, e.y + 1, e.z); else if (r < .55) G.drop(r < .48 ? 'medkit' : 'ammo', e.x, e.y + 1, e.z); }
   G.kills++;
 }

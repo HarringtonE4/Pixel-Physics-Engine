@@ -70,6 +70,7 @@ run(30);
 {
   const [hx, hz] = s.HANG[0], find = t => { const out = []; for (let y = 8; y < 40; y++) for (let z = hz - 10; z <= hz + 10; z++) for (let x = hx - 10; x <= hx + 14; x++) if (type(x, y, z) === t) out.push([x, y, z]); return out; };
   const up = find(id('dark metal')).filter(c => c[1] > 16).length, low = () => find(id('dark metal')).filter(c => c[1] > 16).length, before = up;
+  run(500);          // for its first quarter of a minute the level is still trying each standing piece for balance, one at a time, and nothing new falls
   // As a bullet would: the strap is shot through.
   for (const [x, y, z] of find(id('red plastic'))) s.command({ k: 'shoot', c: [x, y, z], d: [0, 0, 1], n: [0, 0, -1], power: 3 });
   run(300);
@@ -109,12 +110,25 @@ run(30);
 }
 // One flame on the dry husk outside a mound finds its way in to the brood.
 {
-  const [x, z] = L.nest[2];
+  const [x, z] = L.nest[1];
   let at = null;
-  for (let r = 14; r > 0 && !at; r -= .5) { const X = Math.round(x - .6 * r), Z = Math.round(z + .8 * r); for (let y = 30; y > 2; y--) if (type(X, y, Z) === id('husk')) { at = [X, y, Z]; break; } }
+  for (let r = 14; r > 0 && !at; r -= .5) { const X = Math.round(x + .6 * r), Z = Math.round(z - .8 * r); for (let y = 30; y > 2; y--) if (type(X, y, Z) === id('husk')) { at = [X, y, Z]; break; } }
   if (at) s.command({ k: 'burn', c: at });
   run(300);
-  ok('a flame on the husk of a mound burns in to the brood', !!at && s.marks()[2] < .3, at ? `lit at ${at}, left ${s.marks()[2].toFixed(2)}` : 'no husk found');
+  ok('a flame on the husk of a mound burns in to the brood', !!at && s.marks()[1] < .3, at ? `lit at ${at}, left ${s.marks()[1].toFixed(2)}` : 'no husk found');
+}
+// The other two kinds of nest: a blister burns from its rim across the acid, a hive from the fuse at the foot of its spire.
+{
+  const top = (x, z, m) => { for (let y = 60; y > 0; y--) if (type(x, y, z) === id(m)) return y; return 0; };
+  const kinds = L.nest.map(n => n[2]).join('');
+  ok('there are two nests of each kind', kinds === '001212', kinds);
+  const acid = s.count[id('acid')];
+  { const [x, z] = L.nest[2]; s.command({ k: 'burn', c: [x + 7, top(x + 7, z, 'husk'), z] }); run(200); }
+  ok('a flame on the rim of an acid blister crosses to the brood', s.marks()[2] < .5, `left ${s.marks()[2].toFixed(2)}`);
+  ok('the blisters keep their acid', s.count[id('acid')] >= acid - 30, `acid ${acid} -> ${s.count[id('acid')]}`);
+  { const [x, z] = L.nest[3]; let y = 1; while (type(x, y, z) !== id('husk') && y < 40) y++; s.command({ k: 'burn', c: [x, y, z] }); run(300); }
+  ok('a flame at the foot of a spire climbs to the hive', s.marks()[3] < .5, `left ${s.marks()[3].toFixed(2)}`);
+  ok('the hives that were left alone still stand', s.marks()[5] === 1 && s.marks()[4] === 1, `${s.marks()[4].toFixed(2)} and ${s.marks()[5].toFixed(2)}`);
 }
 // The gate: the field stands until it is told to open.
 {
@@ -130,17 +144,18 @@ run(30);
 }
 // The pylon on the wooden tower dies when the tower is shot out from under it.
 {
-  const before = s.marks()[3];
+  const before = s.marks()[L.nest.length];
   for (let r = 0; r < 30; r++) { for (const [a, b] of [[0, 0], [7, 0], [0, 7], [7, 7]]) for (const [da, db] of [[0, 0], [1, 0], [0, 1], [1, 1]]) s.command({ k: 'shoot', c: [779 + a + da, 11 + r % 3, 60 + b + db], d: [1, 0, 0], n: [-1, 0, 0], power: 1.6 }); s.step(); }
   run(200);
-  ok('the tower falls with its legs shot, and its pylon with it', before === 1 && s.marks()[3] < .85, `pylon ${before.toFixed(2)} -> ${s.marks()[3].toFixed(2)}`);
+  ok('the tower falls with its legs shot, and its pylon with it', before === 1 && s.marks()[L.nest.length] < .85, `pylon ${before.toFixed(2)} -> ${s.marks()[L.nest.length].toFixed(2)}`);
 }
 // Bone: the worm's ribs stand, and a bullet takes more out of them than out of stone.
 {
-  const find = m => { for (let x = 730; x < 830; x++) for (let z = 90; z < 210; z++) for (let y = 40; y > 4; y--) { const u = type(x, y, z); if (u === id(m) && type(x, y + 1, z) === 0) return [x, y, z]; if (u) break; } return null; };
-  const lost = m => { const c = find(m), n = s.count[id(m)]; if (!c) return -1; for (let k = 0; k < 6; k++) s.command({ k: 'shoot', c, d: [0, -1, 0], n: [0, 1, 0], power: 1.6 }); run(3); return n - s.count[id(m)]; };
+  // One round straight down into each of twelve columns at least three cubes deep: how many cubes do they break in all?
+  const find = m => { const out = []; for (let x = 730; x < 990 && out.length < 12; x += 3) for (let z = 40; z < 210 && out.length < 12; z += 3) for (let y = 40; y > 6; y--) { const u = type(x, y, z); if (u === id(m) && type(x, y + 1, z) === 0 && type(x, y - 1, z) === u && type(x, y - 2, z) === u) out.push([x, y, z]); if (u) break; } return out; };
+  const lost = m => { const cs = find(m); for (const c of cs) s.command({ k: 'shoot', c, d: [0, -1, 0], n: [0, 1, 0], power: 1.6 }); run(1); return cs.length < 12 ? -1 : cs.reduce((n, c) => n + [0, 1, 2].filter(k => type(c[0], c[1] - k, c[2]) !== id(m)).length, 0); };
   const bone = lost('bone'), stone = lost('stone');
-  ok('a bullet breaks more bone than stone', s.count[id('bone')] > 2000 && bone > stone && stone >= 0, `six rounds took ${bone} of bone and ${stone} of stone`);
+  ok('a bullet breaks more bone than stone', s.count[id('bone')] > 2000 && bone > stone && stone >= 0, `twelve rounds broke ${bone} cubes of bone and ${stone} of stone`);
 }
 // Digging takes the earth out of the cargo pod's doorway.
 {

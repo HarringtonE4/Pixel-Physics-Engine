@@ -33,7 +33,8 @@ const LEVEL = {
   wreck: [146, 128],                                        // the engine that tore off
   bore: [254, 50], den: [DEN[0], DEN[2]], out: [328, 47],    // the first worm bore: its mouth, the chamber in the middle, the far end
   pod: [470, 190], cell: [470.5, 0, 179.5],                 // the cargo pod under the landslide (its open side), and the power cell inside it
-  nest: [[411, 118], [431, 128], [418, 144]],               // the three mounds
+  // The nests: x, z, kind. 0 a mound (skitters), 1 an acid blister (spitters), 2 a hive on a spire of bone (flyers).
+  nest: [[411, 118, 0], [431, 128, 0], [418, 144, 1], [374, 100, 2], [730, 160, 1], [800, 128, 2]],
   // The gorge: the west end of the drawbridge, the winch that runs it out, the giants that can be felled across, and the gully to the water.
   span: [Math.floor(rimX(GORGE.bridge + 3, -1)) - 3, GORGE.bridge + 3], winch: [Math.floor(rimX(GORGE.winch, -1)) - 18.5, 0, GORGE.winch + .5],
   giants: [Math.floor(rimX(GORGE.narrows, -1)) - 6, GORGE.narrows], gully: [Math.floor(rimX(GORGE.gully, -1)) - 30, GORGE.gully],
@@ -380,7 +381,7 @@ const LAYOUT = [
   // The boneyard.
   ['wall', 760, 100, 1], ['crate', 740, 130], ['barrel', 780, 160], ['container', 800, 110], ['log', 770, 60], ['tent', 812, 170], ['tower', 790, 140],
   // The beacon and its hill.
-  ['crate', 948, 84], ['wall', 976, 58, 1], ['crate', 974, 78], ['barrel', 946, 50], ['crate', 978, 84], ['wall', 950, 98, 1], ['barrel', 976, 102],
+  ['crate', 950, 76], ['wall', 976, 58, 1], ['crate', 974, 78], ['barrel', 946, 50], ['crate', 978, 84], ['wall', 950, 98, 1], ['barrel', 976, 102],
   ['log', 930, 170], ['crate', 950, 160]
 ];
 
@@ -403,6 +404,46 @@ function mound(x, z) {
   }
   for (let k = 0; k < 14; k++) { const a = Math.round(9 * Math.cos(k * 2.4)), b = Math.round(9 * Math.sin(k * 2.4)), i = at(x + a, topAt(x + a, z + b), z + b); if (typeAt(i) === EMPTY && k % 3) put(i, GORE); }
   watch(x - 4, y0 - 1, z - 4, x + 4, y0 + 5, z + 4, COMB);
+}
+
+// Turns a cube to bedrock, whatever it was.
+const bedrock = i => { put(i, EMPTY); if (typeAt(i) !== WALL) { cell[i] = WALL; count[WALL]++; count[EMPTY]--; } };
+// A spitters' nest: a blister. A pool of acid in a saucer of bedrock, a rim of husk round it, and the brood on an island in the
+// middle under its own skin of husk. Four ribs of husk cross the pool from the rim, so a fire on the rim finds the brood.
+function blister(x, z) {
+  let y0 = 99;
+  for (let a = -8; a <= 8; a++) for (let b = -8; b <= 8; b++) if (Math.hypot(a, b) <= 8) y0 = Math.min(y0, topAt(x + a, z + b));
+  for (let a = -8; a <= 8; a++) for (let b = -8; b <= 8; b++) {
+    const r = Math.hypot(a, b), X = x + a, Z = z + b;
+    if (r > 8) continue;
+    for (let y = y0; y < y0 + 12; y++) { const i = at(X, y, Z); if (typeAt(i) !== EMPTY && soft(i)) put(i, EMPTY); }        // the ground round it is level
+    if (r <= 6.6) bedrock(at(X, y0 - 2, Z));
+    if (r <= 2.2 || (r > 5.5 && r <= 6.6)) bedrock(at(X, y0 - 1, Z)); else if (r <= 5.5) put(at(X, y0 - 1, Z), ACID);
+    if (r > 5.5 && r <= 7.7) for (let y = y0; y <= y0 + 1 + (hash2(X, Z, 57) < .45 ? 1 : 0); y++) { const i = at(X, y, Z); if (typeAt(i) === EMPTY) put(i, HUSK); }
+    if ((a === 0 || b === 0) && r > 2.2 && r <= 5.5) put(at(X, y0 + 1, Z), HUSK);
+    for (let y = y0; y <= y0 + 5; y++) {
+      const far = Math.hypot(a, y - y0 - 1.5, b);
+      if (far < 3.7 && (y > y0 || r <= 2.2)) put(at(X, y, Z), far < 2.5 ? COMB : HUSK);            // nothing hangs low over the acid, which would eat it
+    }
+  }
+  watch(x - 3, y0, z - 3, x + 3, y0 + 5, z + 3, COMB);
+}
+// A flyers' nest: a hive of husk with the brood inside it, on top of a spire of bone. A fuse of husk runs up the middle of the spire and shows
+// at its foot, so a fire there climbs to it. Bone breaks: with the spire shot through, the hive comes down and that ends it too.
+function hive(x, z) {
+  const y0 = topAt(x, z), cy = y0 + 15;
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) firm(x + a, z + b);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+    for (let y = Math.max(1, topAt(x + a, z + b) - 2); y < y0 + 12; y++) {
+      const core = !a && !b && y >= y0, notch = y >= y0 && y <= y0 + 1 && a * b === 0 && !core;        // the fuse shows at the foot, on all four sides
+      if (notch) hollow(at(x + a, y, z + b), EMPTY); else if (a * b === 0 || y < y0 + 7) hollow(at(x + a, y, z + b), core ? HUSK : BONE);
+    }
+  for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) for (let y = y0 + 10; y <= y0 + 20; y++) {
+    const far = Math.hypot(a / 4.3, (y - cy) / 4.8, b / 4.3), i = at(x + a, y, z + b);
+    if (far > 1 || typeAt(i) !== EMPTY || (far > .8 && hash3(x + a, y, z + b, 58) < .07)) continue;
+    put(i, far < .58 ? COMB : HUSK);
+  }
+  watch(x - 3, cy - 3, z - 3, x + 3, cy + 3, z + 3, COMB);
 }
 
 // The cargo pod that came down in the Ironwood: a hull box, open to the south, with the hillside it brought down heaped over the opening.
@@ -801,7 +842,8 @@ function fort() {
   const stone = (X, Z) => y => y === F.top ? DARK : (X * 3 + y * 5 + Z * 7) % 11 === 0 ? DARK : STONE;
   for (let z = F.north; z <= F.south + 1; z++) for (let a = 0; a < 2; a++) {
     const X = F.wall + a, gateway = Math.abs(z - F.z) <= 3;
-    if (gateway) { for (let y = F.y + 9; y <= F.top; y++) hollow(at(X, y, z), y === F.top ? DARK : STONE); if (!a) for (let y = topAt(X, z); y < F.y + 9; y++) hollow(at(X, y, z), WOOD); continue; }      // all wood: it can be shot, burned or broken through
+    // The gate is all wood, so it can be shot, burned or broken through, and stops short of the beam over it, so nothing is left hanging in the way.
+    if (gateway) { hollow(at(X, F.top, z), DARK); if (!a) for (let y = topAt(X, z); y <= F.y + 6; y++) hollow(at(X, y, z), WOOD); continue; }
     wallAt(X, z, F.top + (a === 0 && z % 4 < 2 ? 2 : 0), stone(X, z));
   }
   for (const Z0 of [F.north, F.south]) for (let x = F.wall; x <= 1000; x++) for (let b = 0; b < 2; b++) {
@@ -861,7 +903,7 @@ function buildLevel() {
   ribs(736, 100, 1, 0, 3, 12); ribs(776, 128, 0, 1, 3, 11); ribs(796, 176, 1, 0, 3, 12); ribs(812, 200, 1, 0, 2, 13);
   for (const [x, z] of LEVEL.nest) claim(x, z, 12);
   claim(LEVEL.pod[0], LEVEL.pod[1] - 6, 20);
-  for (const [x, z] of LEVEL.nest) mound(x, z);
+  for (const [x, z, kind] of LEVEL.nest) [mound, blister, hive][kind](x, z);
   pod(LEVEL.pod[0], LEVEL.pod[1]);
   palisade(636, 54, 77); palisade(636, 93, 116);
   shed(674, 102);

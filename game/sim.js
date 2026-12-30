@@ -118,8 +118,8 @@ function retireStamps() {
 // Solid cubes that share a face are one piece. A piece with no cube standing on the floor is a chunk:
 // it drops one cube a tick until something solid or a powder stops it, and floats if it is light enough.
 
-const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1);
-const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, 0, 0, 4);   // compare with DENSITY of the liquids
+const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1);
+const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, .8, .6, 4);   // compare with DENSITY of the liquids
 const WELD = 30;                       // ticks a landed chunk rests before it joins what it touches
 const piece = new Uint16Array(N);      // 0 = at rest; a moving chunk has its own number, so it slides past walls instead of sticking
 const seen = new Uint32Array(N), queue = new Int32Array(N);
@@ -318,7 +318,7 @@ function shift(c, old, dir) {
 const SMALLEST = 8, LARGEST = 9000;    // cubes in a body; anything else drops straight down
 const MOST_BODIES = 80;
 const GRAVITY = .045;                  // cubes per tick, per tick
-const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, 0, 0, .8);   // landing speed that shatters it
+const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, .6, .6, .8);   // landing speed that shatters it
 const D26 = []; for (const y of [-UP, 0, UP]) for (const z of [-W, 0, W]) for (const x of [-1, 0, 1]) if (x || y || z) D26.push(x + y + z);
 let bodies = [];
 const bodyById = new Map(), calm = new Map(), kicks = new Map();   // calm: pieces that tumbled and came to rest

@@ -177,7 +177,7 @@ function draw(dt, fps) {
   if (G.opened && G.stageNow) {
     label(G.stageNow.title.toUpperCase(), 28 * S, 34 * S, 20, WHITE, 'left', 700);
     const dead = G.nest.filter(n => !n.alive).length;
-    label(`Nest mounds burned out  ${dead} / 3`, 28 * S, 54 * S, 14, dead === 3 ? TEAL : 'rgba(242,245,247,.75)');
+    label(`Nests destroyed  ${dead} / ${G.nest.length}`, 28 * S, 54 * S, 14, dead === G.nest.length ? TEAL : 'rgba(242,245,247,.75)');
   }
   let ry = 30 * S;
   if (G.has.cell && !G.lit) { label('POWER CELL', rx, ry, 14, TEAL, 'right', 700); ry += 18 * S; }

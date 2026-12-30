@@ -42,12 +42,13 @@ function face(out, p, h, a, s, c, part, glow) {
 const side = (s, f) => set => { const flip = (x, y, z, c, g) => set(x * s, y, z, c, g); flip.box = (x0, y0, z0, x1, y1, z1, c, g) => set.box(Math.min(x0 * s, x1 * s), y0, z0, Math.max(x0 * s, x1 * s), y1, z1, c, g); f(flip); };
 
 // A person in armour: the marshal and the raiders. gun(set) builds what the right arm holds.
-function person(k, gun) {
+function person(k, gun, back) {
   const leg = s => ({ at: [2 * s, 9, 0], fill: set => { set.box(-1, -7, -1, 1, -1, 1, k.suit); set.box(-1, -4, 1, 1, -3, 2, k.plate); set.box(-1, -9, -1, 1, -8, 2, k.dark); set.box(-1, -1, -1, 1, 0, 1, k.plate); } });
   return build(.4, [
     { at: [0, 9, 0], fill: set => {
       set.box(-3, 1, -2, 3, 8, 2, (x, y) => y > 4 ? k.plate : k.suit); set.box(-3, 0, -2, 3, 0, 2, k.dark); set.box(-2, 4, -3, 2, 7, -3, k.dark); set.box(-1, 2, -3, 1, 3, -3, k.suit);
       set.box(-1, 5, 3, 1, 6, 3, k.trim, 1); set.box(-2, 6, -4, -2, 7, -4, k.trim, 1); set.box(2, 6, -4, 2, 7, -4, k.trim, 1); set.box(-4, 7, -2, -4, 8, 2, k.mark); set.box(4, 7, -2, 4, 8, 2, k.plate);
+      if (back) back(set);
     } },
     { at: [0, 18, 0], fill: set => { set.box(-2, 0, -2, 2, 4, 2, k.plate); set.box(-2, 1, 3, 2, 3, 3, k.visor, 1); set.box(-1, 5, -2, 1, 5, 1, k.mark); set.box(-1, -1, -1, 1, -1, 1, k.dark); } },
     { at: [-4, 16, 0], fill: set => { set.box(-1, -1, 0, 0, 0, 5, k.suit); set.box(-1, -1, 5, 0, 0, 6, k.dark); gun(set); } },
@@ -56,11 +57,16 @@ function person(k, gun) {
   ]);
 }
 const rifle = (body, glow, tip) => set => { set.box(1, -1, 3, 2, 1, 11, body); set.box(1, 2, 5, 2, 2, 8, body); set.box(1, -3, 5, 2, -2, 6, body); set.box(1, 0, 12, 2, 0, 14, body); set.box(1, 1, 9, 2, 1, 10, glow, 1); set.box(1, 0, 15, 2, 0, 15, tip || glow, 1); };
-const raider = (glow, gun) => person({ suit: C.maroon2, plate: C.maroon, dark: C.dark, trim: glow, mark: C.dark, visor: C.red }, gun);
+const raider = (glow, gun, back) => person({ suit: C.maroon2, plate: C.maroon, dark: C.dark, trim: glow, mark: C.dark, visor: C.red }, gun, back);
 
 const MODELS = {
   hero: person({ suit: C.under, plate: C.armor, dark: C.dark, trim: C.teal, mark: C.orange, visor: C.teal }, rifle(C.dark, C.teal)),
-  pyro: raider(C.flame, set => { set.box(1, -2, 3, 2, 1, 6, C.flame); set.box(1, -1, 7, 2, 0, 13, C.steel); set.box(1, -1, 14, 2, 0, 14, C.flame, 1); }),
+  // The flame thrower carries its fuel on its back: two tanks, which go up when it dies.
+  pyro: raider(C.flame, set => { set.box(1, -2, 3, 2, 1, 6, C.flame); set.box(1, -1, 7, 2, 0, 13, C.steel); set.box(1, -1, 14, 2, 0, 14, C.flame, 1); },
+    set => { for (const x of [-2, 1]) { set.box(x, 2, -6, x + 1, 8, -4, C.orange); set.box(x, 9, -6, x + 1, 9, -4, C.steel); set.box(x, 5, -7, x + 1, 5, -7, C.yellow, 1); } }),
+  // The laser sniper: a long gun with a sight on it, and a hood.
+  sniper: raider(C.yellow, set => { set.box(1, -1, 3, 2, 0, 18, C.steel); set.box(1, 1, 6, 2, 2, 10, C.dark); set.box(1, 2, 11, 2, 2, 11, C.yellow, 1); set.box(1, -3, 5, 2, -2, 6, C.steel2); set.box(1, -1, 19, 2, 0, 19, C.flame, 1); },
+    set => { set.box(-3, 8, -3, 3, 9, -3, C.khaki); set.box(-2, 3, -4, 2, 7, -4, C.khaki); }),
   cryo: raider(C.ice, set => { set.box(0, -1, 3, 2, 1, 9, C.steel2); set.box(0, -1, 10, 2, 1, 12, C.ice, 1); set.box(1, 0, 13, 1, 0, 14, C.ice, 1); }),
   grenadier: raider(C.khaki, set => { set.box(0, -2, 2, 2, 1, 12, C.khaki); set.box(0, -2, 13, 2, 1, 13, C.dark); set.box(1, -1, 14, 1, -1, 14, C.red, 1); }),
   slinger: raider(C.stone, set => { set.box(0, -2, 3, 2, 1, 10, C.stone); set.box(0, -2, 11, 2, 1, 12, C.steel); set.box(1, 2, 4, 1, 3, 6, C.stone); }),
@@ -76,6 +82,30 @@ const MODELS = {
       } },
       { at: [0, 4, 5], fill: set => { set.box(-2, -1, 0, 2, 1, 3, C.shell2); set.box(-1, 2, 0, 1, 2, 2, C.shell); for (const x of [-2, 2]) { set.box(x, -1, 4, x, -1, 5, C.bone); set(x, 1, 3, C.eye, 1); } set.box(-1, -2, 1, 1, -2, 3, C.gum); } },
       leg(1, 3), leg(-1, 3), leg(1, -3), leg(-1, -3), blade(1), blade(-1)
+    ]);
+  })(),
+
+  // The spitter of the skitters: the same frame, paler, no blades to speak of, and a sac of acid on its back.
+  spit: (() => {
+    const leg = (s, z) => ({ at: [3 * s, 4, z], fill: side(s, set => { set.box(0, 0, -1, 2, 1, 0, C.olive); set.box(2, -1, -1, 3, 1, 0, C.olive2); set.box(3, -4, -1, 3, -2, 0, C.bone); }) });
+    const jaw = s => ({ at: [2 * s, 5, 4], fill: side(s, set => { set.box(0, 0, 0, 0, 1, 2, C.olive); set.box(0, 0, 3, 0, 0, 4, C.bone); }) });
+    return build(.55, [
+      { at: [0, 4, 0], fill: set => {
+        set.ball(0, .5, -.5, 2.6, 2.2, 5, (x, y, z) => (z + 20) % 3 === 0 ? C.olive : C.olive2);
+        set.ball(0, 3.5, -2, 2.4, 2.4, 3, C.acid, 1);                                                // the sac
+        set.box(-1, -1, -3, 1, -1, 3, C.gum);
+      } },
+      { at: [0, 4, 5], fill: set => { set.box(-2, -1, 0, 2, 1, 3, C.olive); set.box(-1, 2, 0, 1, 2, 2, C.olive2); for (const x of [-2, 2]) set(x, 1, 3, C.eye, 1); set.box(-1, -1, 4, 1, 0, 5, C.acid, 1); set.box(-1, -2, 1, 1, -2, 3, C.gum); } },
+      leg(1, 3), leg(-1, 3), leg(1, -3), leg(-1, -3), jaw(1), jaw(-1)
+    ]);
+  })(),
+  // The flyer: a short body slung under two pairs of wings, with a sac of acid underneath.
+  flyer: (() => {
+    const wing = (s, z) => ({ at: [1 * s, 4, z], fill: side(s, set => { set.box(0, 0, -1, 6, 0, 1, C.pale); set.box(6, 0, 0, 8, 0, 0, C.pale); set.box(0, 0, 0, 1, 0, 0, C.shell2); }) });
+    return build(.5, [
+      { at: [0, 2, 0], fill: set => { set.ball(0, 1, -.5, 2, 1.8, 4.4, (x, y, z) => (z + 20) % 3 === 0 ? C.shell2 : C.shell); set.ball(0, -1.2, -1, 1.6, 1.6, 2.2, C.acid, 1); set.box(0, 1, -7, 0, 1, -5, C.bone); } },
+      { at: [0, 3, 4], fill: set => { set.box(-1, -1, 0, 1, 1, 2, C.shell2); for (const x of [-1, 1]) set(x, 1, 2, C.eye, 1); set.box(0, -2, 1, 0, -2, 2, C.bone); } },
+      wing(1, 1), wing(-1, 1), wing(1, -2), wing(-1, -2)
     ]);
   })(),
 
@@ -194,11 +224,15 @@ const personRig = a => {
     [s - 1.35 * low, 0, 0, 0, -6.5 * low, 0], [-s + 1.2 * low, 0, 0, 0, -6.5 * low, 0]];
 };
 const RIGS = {
-  hero: personRig, pyro: personRig, cryo: personRig, grenadier: personRig, slinger: personRig,
+  hero: personRig, pyro: personRig, cryo: personRig, grenadier: personRig, slinger: personRig, sniper: personRig,
   skitter: a => {
     const s = stride(a, .8), bob = Math.abs(Math.sin(a.walk * 2)) * .4 * a.swing, bite = Math.sin(a.act * Math.PI);
     return [[-bite * .25, 0, 0, 0, bob, 0], [bite * .5 - .1, 0, 0, 0, bob, bite * 1.5], [s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [s, 0, 0, 0, bob, 0],
       [bite * 1.6 - .3, 0, 0, 0, bob, 0], [bite * 1.6 - .3, 0, 0, 0, bob, 0]];
+  },
+  flyer: a => {
+    const beat = Math.sin(a.t * 38) * .7, hang = Math.sin(a.t * 3) * .5, tilt = .25 * a.swing;
+    return [[tilt, 0, Math.sin(a.t * 2.3) * .08, 0, hang, 0], [tilt - .2, 0, 0, 0, hang, 0], [0, 0, beat, 0, hang, 0], [0, 0, -beat, 0, hang, 0], [0, 0, -beat * .8, 0, hang, 0], [0, 0, beat * .8, 0, hang, 0]];
   },
   lancer: a => {
     const s = stride(a, .6), bob = Math.abs(Math.sin(a.walk)) * .5 * a.swing, hold = a.act > 0 ? 1 : 0;
@@ -224,6 +258,7 @@ const RIGS = {
     return [[.15 + ram * .5 + slam * .3, 0, 0, 0, bob, 0], [-ram * .3, 0, 0, 0, bob, ram * 2], [-s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s - ram * 1.3 - slam * 2.2, 0, 0, 0, bob, 0], [s, 0, 0, 0, 0, 0], [-s, 0, 0, 0, 0, 0]];
   }
 };
+RIGS.spit = RIGS.skitter;                                   // the same frame: its jaws open where the other's blades swing
 const still = [[0, 0, 0, 0, 0, 0]];
 
 // Fills `out` with one 4-by-4 matrix per part (column by column) for a character at x, y, z facing yaw. size: bigger or smaller than usual.
