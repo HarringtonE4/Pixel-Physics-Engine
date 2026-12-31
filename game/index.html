@@ -53,12 +53,32 @@ input[type=range]{accent-color:var(--teal);width:130px}
 .mast .tag{margin:0;max-width:46ch;color:var(--ink);font-size:19px}
 .list{display:flex;flex-direction:column;gap:clamp(3px,.8vh,6px);max-width:440px}
 .list .label{margin:0 0 2px;font-size:14px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--soft)}
-#newgame{min-width:210px;padding:11px 28px;font-size:23px;text-align:left}
-.mission{display:grid;grid-template-columns:34px 1fr;column-gap:10px;align-items:baseline;width:100%;padding:clamp(3px,.9vh,8px) 12px;border:1px solid transparent;border-left:3px solid var(--line);background:rgba(8,14,20,.5);color:var(--ink);text-align:left;font-size:20px;letter-spacing:.06em}
+#newgame,#continue{min-width:210px;padding:11px 28px;font-size:23px;text-align:left}
+#newgame.quiet{min-width:0;padding:11px 22px;font-size:20px}
+#continue small{display:block;margin-top:-2px;font:600 14px Rajdhani,system-ui,sans-serif;letter-spacing:.06em;text-transform:none}
+#continue[hidden]{display:none}
+.mission{display:grid;grid-template-columns:34px 1fr auto;column-gap:10px;align-items:baseline;width:100%;padding:clamp(3px,.9vh,8px) 12px;border:1px solid transparent;border-left:3px solid var(--line);background:rgba(8,14,20,.5);color:var(--ink);text-align:left;font-size:20px;letter-spacing:.06em}
 .mission .no{color:var(--teal);font-variant-numeric:tabular-nums}
 .mission small{grid-column:2;font:500 15px Rajdhani,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--soft)}
 .mission:hover,.mission:focus-visible{filter:none;border-color:var(--line);border-left-color:var(--teal);background:rgba(53,224,230,.12)}
 .mission.on{border-left-color:var(--teal)}
+/* What the campaign remembers of a mission: its best rating and time on the right, or that it is still locked. */
+.mission .best{grid-column:3;grid-row:1;font:600 15px Rajdhani,system-ui,sans-serif;letter-spacing:.04em;text-transform:none;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mission .best b{margin:0 2px;font-size:19px;font-weight:700;color:var(--amber)}
+.mission.locked{opacity:1;border-left-color:transparent;background:rgba(8,14,20,.3);color:var(--soft)}
+.mission.locked .no{color:var(--soft)}
+.mission.locked:hover{background:rgba(8,14,20,.3);border-color:transparent}
+.record{margin:6px 0 0;font-size:16px;font-weight:600;letter-spacing:.08em;color:var(--amber)}
+.record[hidden]{display:none}
+/* The debug tools: one block, shown in the title screen's card or folded on the pause screen. */
+#debug .row{margin-top:12px}
+#debug button{padding:8px 16px;font-size:16px}
+#debug button.on{background:rgba(255,176,32,.16);border-color:var(--amber);color:var(--amber)}
+#debug .label{font-size:14px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--soft)}
+#debug .pick button{padding:8px 14px}
+#debugFold #debug{padding-bottom:12px}
+#dbgTag{position:fixed;top:10px;left:50%;transform:translateX(-50%);padding:2px 12px;border:1px solid var(--amber);background:rgba(8,14,20,.7);color:var(--amber);font-size:14px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;pointer-events:none;z-index:4}
+#dbgTag[hidden]{display:none}
 .mast .row{margin-top:0}
 .mast .row button.quiet{padding:8px 20px;font-size:17px}
 .mast .row button[aria-expanded=true]{border-color:var(--teal);color:var(--teal);background:rgba(53,224,230,.14)}
@@ -94,14 +114,15 @@ button.warn{background:var(--amber);border-color:var(--amber);color:#041018}
         <h1>Ironwood</h1>
       </div>
       <p class="tag">Four missions. Every wall, tree and floor can be shot apart, burned, frozen, dissolved or blown up.</p>
-      <div class="row"><button id="newgame" type="button">New game</button><button id="openKeys" type="button" class="quiet" aria-expanded="false" aria-controls="panelKeys">Controls</button><button id="openSet" type="button" class="quiet" aria-expanded="false" aria-controls="panelSet">Settings</button></div>
+      <div class="row"><button id="continue" type="button" hidden>Continue<small id="continueTo"></small></button><button id="newgame" type="button">New game</button></div>
       <div class="list" role="group" aria-label="Missions">
-        <p class="label">Missions</p>
+        <p class="label" id="missionsLabel">Missions</p>
         <button type="button" class="mission on" data-level="1"><span class="no">01</span><span>The Ironwood</span><small>From the crashed ship to the rescue beacon</small></button>
         <button type="button" class="mission" data-level="2"><span class="no">02</span><span>The Meridian</span><small>A carrier in low orbit, overrun by machines</small></button>
         <button type="button" class="mission" data-level="3"><span class="no">03</span><span>The Buried Temple</span><small>A raider base under the dunes</small></button>
         <button type="button" class="mission" data-level="4"><span class="no">04</span><span>Pale Anchor</span><small>A frozen mine on an asteroid of ice</small></button>
       </div>
+      <div class="row"><button id="openKeys" type="button" class="quiet" aria-expanded="false" aria-controls="panelKeys">Controls</button><button id="openSet" type="button" class="quiet" aria-expanded="false" aria-controls="panelSet">Settings</button><button id="openDebug" type="button" class="quiet" aria-expanded="false" aria-controls="panelDebug">Debug</button></div>
     </div>
     <div>
       <div id="panelKeys" class="card side" hidden>
@@ -115,6 +136,11 @@ button.warn{background:var(--amber);border-color:var(--amber);color:#041018}
         <div id="setSlotMenu"></div>
         <div class="row"><button type="button" class="quiet closeside">Close</button></div>
       </div>
+      <div id="panelDebug" class="card side" hidden>
+        <h2>Debug</h2>
+        <div id="debugSlotMenu"></div>
+        <div class="row"><button type="button" class="quiet closeside">Close</button></div>
+      </div>
     </div>
   </div>
 </div>
@@ -123,6 +149,7 @@ button.warn{background:var(--amber);border-color:var(--amber);color:#041018}
   <div class="card">
     <p class="over" id="briefNo">Mission 1 of 4</p>
     <h1 class="name" id="briefName">The Ironwood</h1>
+    <p class="record" id="briefBest" hidden></p>
     <p class="lead">Your ship is down in the forest and nobody knows where. A rescue beacon stands on the far ridge. Get there: under the cliff by the old worm bore, through the Ironwood for a power cell, past the raider camp and its gate, and under one last ridge where the worm went to ground. Lighting the beacon calls a ship, and everything else in the valley: hold out until it lands.</p>
     <p>Everything is made of small cubes that obey the same rules. Wood splinters and burns, glass shatters, plastic melts, stone chips, metal holds. Your cover will not last, and neither will theirs.</p>
     <details class="fold">
@@ -149,6 +176,17 @@ button.warn{background:var(--amber);border-color:var(--amber);color:#041018}
         <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span>
       </div>
     </div>
+    <details class="fold" id="debugFold">
+      <summary>Debug</summary>
+      <div id="debugSlot">
+        <div id="debug">
+          <div class="row"><button type="button" class="quiet" id="dbgGod" aria-pressed="false">Invulnerable: off</button><button type="button" class="quiet" id="dbgOpen" aria-pressed="false">All missions open: off</button></div>
+          <div class="row"><span class="label">Go to mission</span><span class="pick" id="dbgGo" role="group" aria-label="Go to mission"></span></div>
+          <div class="row"><button type="button" class="quiet" id="dbgReset">Reset saved progress</button></div>
+          <p class="tips">F2 switches invulnerability on and off at any time. A mission finished with it on still opens the next one, but sets no best rating or time.</p>
+        </div>
+      </div>
+    </details>
     <p class="tips">The gun never runs dry, but it overheats: fire in bursts, or vent early with <span data-key="vent">R</span>. Shields come back after a few seconds out of the fight. Health mends by itself only up to the next third of the bar: supplies do the rest. Lancers and raiders have shields too. Shoot the spitter's glowing tank. The brute is weak right after a charge. If the picture stutters, lower the picture detail: the game also lowers it by itself when frames come slowly.</p>
     <details class="fold">
       <summary>Controls</summary>
@@ -162,10 +200,12 @@ button.warn{background:var(--amber);border-color:var(--amber);color:#041018}
   <div class="card">
     <h2 id="endTitle">The ship is safe</h2>
     <p id="endText" class="lead"></p>
+    <p id="endBest" class="record" hidden></p>
     <div class="row"><button id="next" hidden>Continue to the next level</button><button id="retry">Back to the checkpoint</button><button id="again" class="quiet">Start over</button><button id="endQuit" type="button" class="quiet">Title screen</button></div>
   </div>
 </div>
 <div id="note" hidden></div>
+<div id="dbgTag" hidden>Invulnerable</div>
 
 <script>
 // Which level to show when the page opens. The maps of levels three and four are twice as high as the others, and the picture is set up for one
@@ -186,6 +226,7 @@ var TALL = !!(ARRIVE && (ARRIVE.level === 3 || ARRIVE.level === 4));
 <script src="audio.js"></script>
 <script src="fx.js"></script>
 <script src="keys.js"></script>
+<script src="save.js"></script>
 <script src="enemies.js"></script>
 <script src="hud.js"></script>
 <script src="mechs.js"></script>

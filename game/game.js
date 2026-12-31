@@ -262,23 +262,72 @@ function show(id) {
   for (const s of ['menu', 'title', 'pause', 'end']) $(s).hidden = s !== id;
   side(null); sure(false);
   Sound.title(id === 'menu' || id === 'title');                 // the title screen and the briefings have the game's own tune
-  if (id === 'pause') $('setSlot').append($('settings'));     // the one set of sliders sits on whichever screen is up
-  if (id === 'menu') $('newgame').focus({ preventScroll: true });
+  if (id === 'pause') { $('setSlot').append($('settings')); $('debugSlot').append($('debug')); }     // the one set of sliders, and the one debug block, sit on whichever screen is up
+  if (id === 'menu') { campaign(); $(Save.started ? 'continue' : 'newgame').focus({ preventScroll: true }); }
 }
 // The card beside the title screen's menu: 'Keys', 'Set' or none.
 function side(which) {
-  for (const k of ['Keys', 'Set']) { $('panel' + k).hidden = k !== which; $('open' + k).setAttribute('aria-expanded', k === which); }
+  for (const k of ['Keys', 'Set', 'Debug']) { $('panel' + k).hidden = k !== which; $('open' + k).setAttribute('aria-expanded', k === which); }
   if (which === 'Set') $('setSlotMenu').append($('settings'));
+  if (which === 'Debug') $('debugSlotMenu').append($('debug'));
+}
+// ---- The campaign (save.js keeps it) ----
+// A mission is open once the one before it is finished. The title screen shows which are, the best rating and time of each, and a
+// Continue button that leads to the mission last played, or to the next one after a win. The missions are whatever buttons the
+// title screen has (index.html), so a new level needs only its button there and its mission file.
+const missionName = n => MISSIONS[n] && MISSIONS[n].name || NAMES[n] || 'Level ' + n;
+const levelButtons = () => [...document.querySelectorAll('.mission[data-level]')];
+const lastLevel = () => Math.max(1, ...levelButtons().map(b => +b.dataset.level));
+const bestWords = r => !r ? '' : r.rating || r.time ? 'Best' + (r.rating ? ' rating ' + r.rating : '') + (r.rating && r.time ? ', ' : ' ') + (r.time ? 'time ' + clock(r.time) : '') : 'Completed';
+// What is saved, drawn onto the title screen and the debug block.
+function campaign() {
+  const all = levelButtons(), last = lastLevel();
+  let won = 0;
+  for (const b of all) {
+    const n = +b.dataset.level, r = Save.record(n), open = Save.open(n), small = b.querySelector('small');
+    if (r) won++;
+    b.disabled = !open; b.classList.toggle('locked', !open);
+    if (small) { if (b.dataset.words === undefined) b.dataset.words = small.textContent; small.textContent = open ? b.dataset.words : `Locked. Finish ${missionName(n - 1)} first.`; }
+    let best = b.querySelector('.best');
+    if (!best) { best = document.createElement('span'); best.className = 'best'; b.append(best); }
+    best.replaceChildren();
+    if (r && r.rating) { const big = document.createElement('b'); big.textContent = r.rating; best.append('Best ', big, r.time ? ' ' + clock(r.time) : ''); }
+    else if (r) best.append(r.time ? 'Best ' + clock(r.time) : 'Done');
+  }
+  $('missionsLabel').textContent = won ? `Missions: ${won} of ${all.length} complete` : 'Missions';
+  const to = Save.next(last);
+  $('continue').hidden = !Save.started; $('continueTo').textContent = `Mission ${to}: ${missionName(to)}`;
+  $('newgame').classList.toggle('quiet', Save.started);
+  for (const [id, on, words] of [['dbgGod', !!G.invuln, 'Invulnerable'], ['dbgOpen', Save.debug.open, 'All missions open']]) { $(id).textContent = words + ': ' + (on ? 'on' : 'off'); $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); }
+  for (const b of $('dbgGo').children) b.classList.toggle('on', +b.dataset.go === G.levelNo);
+  $('dbgTag').hidden = !G.invuln;
+  const r = Save.record(G.levelNo);
+  $('briefBest').hidden = !r; $('briefBest').textContent = bestWords(r);
+}
+// ---- Debug: any mission at once, and no damage ----
+// Both switches are kept with the campaign, so they hold across the page loading again for a level of another height.
+function setGod(on) {
+  G.invuln = !!on; if (on) G.debugRun = true;
+  Save.setDebug('god', on); campaign();
+  if (G.state === 'play') say('', 'Invulnerable: ' + (on ? 'on' : 'off'), 2);
+}
+function jump(n) { Sound.start(); Sound.ui(); setLevel(n, Save.kit(n)); }
+// A button that asks for a second press within five seconds before it acts.
+function twice(b, act) {
+  const words = b.textContent; let t = 0;
+  const back = () => { clearTimeout(t); t = 0; b.textContent = words; b.classList.remove('warn'); b.classList.add('quiet'); };
+  b.onclick = () => { if (t) { back(); act(); } else { b.textContent = 'Press again to confirm'; b.classList.add('warn'); b.classList.remove('quiet'); t = setTimeout(back, 5000); } };
 }
 function briefing() {
   const last = Math.max(1, ...Object.keys(MISSIONS).map(Number));
   $('briefNo').textContent = `Mission ${G.levelNo} of ${last}`;
-  $('briefName').textContent = G.mission && G.mission.name || NAMES[G.levelNo] || 'Level ' + G.levelNo;
+  $('briefName').textContent = missionName(G.levelNo);
+  campaign();
 }
 // A mission picked on the title screen: its briefing comes up, over its own map.
 function choose(n) {
   Sound.start(); Sound.ui();
-  if (n !== G.levelNo) setLevel(n); else { briefing(); show('title'); }
+  if (n !== G.levelNo) setLevel(n, Save.kit(n)); else { briefing(); show('title'); }       // with what was carried out of the mission before, if that was ever finished
 }
 // Back to the title screen from a game: the mission is dropped, and the forest of level one turns behind the menu again.
 function toTitle() { setLevel(1, null, true); }
@@ -293,6 +342,8 @@ function begin() {
   if (!G.ready) return;
   wantStep = true; keepStep();
   Sound.start();
+  if (!G.time) G.debugRun = !!G.invuln;
+  Save.visit(G.levelNo);                                       // Continue comes back to this mission
   G.state = 'play'; show(null); lock();
   tell({ paused: false });
   Sound.music(true, 0);
@@ -317,7 +368,24 @@ function finish(won) {
     : `You got as far as ${G.check ? G.check[2] : 'the ship'}. Kills ${G.kills}. Time ${clock(G.time)}. The mission starts again from the beginning.`;
   if (G.mission) [$('endTitle').textContent, $('endText').textContent] = G.mission.ending(won, clock);
   { let pics = $('endPics'); if (!pics) { pics = document.createElement('div'); pics.id = 'endPics'; pics.style.cssText = 'display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:12px 0'; $('endText').after(pics); } pics.replaceChildren(...(won && G.mission && G.mission.pictures ? G.mission.pictures() : [])); }      // a mission may show pictures under its closing words
-  $('next').hidden = !(won && MISSIONS[G.levelNo + 1] && !MISSIONS[G.levelNo + 1].draft);
+  const more = !!(MISSIONS[G.levelNo + 1] && !MISSIONS[G.levelNo + 1].draft);
+  $('next').hidden = !(won && more);
+  // The campaign remembers a win: the next mission opens, and the rating and the time stand if they are the best yet. The rating is
+  // read from the end screen's title ("... rating A"), which every mission writes the same way.
+  $('endBest').hidden = !won;
+  if (won) {
+    const P = G.player, rated = /rating ([SABC])\b/.exec($('endTitle').textContent), n = G.levelNo;
+    const news = Save.win(n, { rating: rated && rated[1], time: G.time, clean: !G.debugRun, kit: { alt: P.alt ? { ...P.alt } : null, nades: P.nades, oil: P.oil, heavy: !!G.has.heavy }, more });
+    const r = Save.record(n), lines = [];
+    if (G.debugRun) lines.push('Debug run: no rating or time saved');
+    else if (!news.first) {
+      if (news.rating) lines.push('New best rating' + (news.was.rating ? ', was ' + news.was.rating : ''));
+      if (news.time) lines.push('New best time' + (news.was.time ? ', was ' + clock(news.was.time) : ''));
+      if (!lines.length) lines.push(bestWords(r));
+    }
+    if (news.first) lines.push(more ? `Mission ${n + 1} unlocked: ${missionName(n + 1)}` : 'Campaign complete');
+    $('endBest').textContent = lines.join('. ') + '.';
+  }
   // Going down ends the mission: there is no coming back at a checkpoint, only the mission from its start, on a fresh map.
   $('retry').hidden = true;
   $('again').textContent = won ? 'Start over' : 'Restart the mission'; $('again').classList.toggle('quiet', won);
@@ -359,7 +427,7 @@ function setLevel(n, carry, menu) {
   const M = MISSIONS[n] || null, from = M || ONE;
   // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
   if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
-    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
+    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, save: Save.stored ? null : Save.carry(), set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
     try { history.replaceState(null, '', M && M.tall ? '#level' + n : location.pathname + location.search); } catch (e) {}
     $('go').disabled = true; $('go').textContent = 'Loading';
     G.state = 'title';                                        // so that the page does not ask whether to leave
@@ -392,6 +460,14 @@ function setLevel(n, carry, menu) {
 }
 for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => choose(+b.dataset.level);
 $('newgame').onclick = () => choose(1);
+$('continue').onclick = () => choose(Save.next(lastLevel()));
+$('openDebug').onclick = () => side($('panelDebug').hidden ? 'Debug' : null);
+for (const b of levelButtons()) { const go = document.createElement('button'); go.type = 'button'; go.className = 'quiet'; go.dataset.go = b.dataset.level; go.textContent = b.querySelector('.no').textContent; go.setAttribute('aria-label', 'Go to mission ' + +b.dataset.level); go.onclick = () => jump(+b.dataset.level); $('dbgGo').append(go); }
+$('dbgGod').onclick = () => setGod(!G.invuln);
+$('dbgOpen').onclick = () => { Save.setDebug('open', !Save.debug.open); campaign(); };
+twice($('dbgReset'), () => { Save.reset(); campaign(); });
+addEventListener('keydown', e => { if (e.code === 'F2' && !Keys.listening) { e.preventDefault(); setGod(!G.invuln); } });
+G.invuln = Save.debug.god;
 $('back').onclick = () => show('menu');
 $('openKeys').onclick = () => side($('panelKeys').hidden ? 'Keys' : null);
 $('openSet').onclick = () => side($('panelSet').hidden ? 'Set' : null);
@@ -403,7 +479,7 @@ addEventListener('keydown', e => {
   if (G.state !== 'title' || Keys.listening) return;
   if (e.code === 'Escape') { if (!$('title').hidden) show('menu'); else side(null); }
   if ((e.code === 'ArrowDown' || e.code === 'ArrowUp') && !$('menu').hidden) {
-    const items = [...document.querySelectorAll('#menu .mast button')], at = items.indexOf(document.activeElement);
+    const items = [...document.querySelectorAll('#menu .mast button')].filter(b => !b.disabled && !b.hidden), at = items.indexOf(document.activeElement);
     items[(at + (e.code === 'ArrowDown' ? 1 : items.length - 1) + (at < 0 && e.code === 'ArrowUp' ? 1 : 0)) % items.length].focus();
     e.preventDefault();
   }
@@ -728,7 +804,7 @@ function use() {
 // ---- The player ----
 G.hurt = (amount, from, kind) => {
   const P = G.player;
-  if (P.dead || P.aboard || G.god || G.state !== 'play') return;
+  if (P.dead || P.aboard || G.god || G.invuln || G.state !== 'play') return;
   G.took = (G.took || 0) + amount;
   amount *= G.hard * .8;
   P.calm = 0;
@@ -964,6 +1040,7 @@ function crush(moving) {
 // ---- The journey ----
 function newJourney() {
   G.stage = 0; G.opened = false; G.through = false; G.through2 = false; G.over = false; G.bridged = false; G.lit = false; G.endIn = 0; G.rescue = null; G.ship = null; G.downs = 0; G.check = null;
+  G.debugRun = !!G.invuln;                                   // a run with invulnerability on at any time sets no records (see finish)
   G.has = { cell: false, heavy: false };
   G.gen = { hp: 260, top: 260, hit: 0 };
   G.pylon = LEVEL.pylons.map(() => ({ hp: 120, top: 120, hit: 0 })); G.domeDown = false; G.mechDead = false; G.alarm = { state: 'quiet', t: 0, beep: 0 }; G.took = 0; G.secrets = SECRETS.map(() => false);
@@ -1452,6 +1529,7 @@ requestAnimationFrame(frame);
 function arrive(a) {
   if (!a) return;
   Sound.start();                                              // the sound was on before the page loaded again: most browsers let it carry on without another click
+  if (a.save) { Save.restore(a.save); G.invuln = Save.debug.god; campaign(); }      // the campaign rode along, where the browser keeps nothing itself
   const o = a.set;                                            // the settings too, where the browser does not keep them itself
   if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
   if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry, a.menu); else if (a.level > 1) connect();
@@ -1461,7 +1539,7 @@ function arrive(a) {
 // For tests and for trying things out from the console.
 window.GAME = {
   missions: MISSIONS, setLevel, arrive, tipOnce, MATS,
-  G, cam, begin, restart, revive, pause, finish, say, choose, toTitle, hitGenerator, hitPylon, ambush,
+  G, cam, begin, restart, revive, pause, finish, say, choose, toTitle, hitGenerator, hitPylon, ambush, jump, setGod, campaign,
   spawn: (what, x, z) => Enemies.spawn(RAIDERS.has(what) ? 'raider' : what, RAIDERS.has(what) ? what : null, x, z),
   fire: on => { fireHeld = on; }, aim: on => { aimHeld = on; }, key: (code, on) => { on ? keys.add(code) : keys.delete(code); },
   use, pulse: melee, grenade, melee, vent, take, swap, tell, shock, ALTS, get free() { return free; }, set free(v) { free = v; }
