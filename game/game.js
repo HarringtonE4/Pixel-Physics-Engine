@@ -256,7 +256,38 @@ addEventListener('beforeunload', e => { if (G.state === 'play' || G.state === 'p
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') pause(true); });
 
 // ---- Screens ----
-function show(id) { for (const s of ['title', 'pause', 'end']) $(s).hidden = s !== id; }
+// 'menu' is the title screen and 'title' the briefing of the mission that was picked there; G.state is 'title' behind both.
+const NAMES = ['', 'The Ironwood', 'The Meridian', 'The Buried Temple', 'Pale Anchor'];
+function show(id) {
+  for (const s of ['menu', 'title', 'pause', 'end']) $(s).hidden = s !== id;
+  side(null); sure(false);
+  if (id === 'pause') $('setSlot').append($('settings'));     // the one set of sliders sits on whichever screen is up
+  if (id === 'menu') $('newgame').focus({ preventScroll: true });
+}
+// The card beside the title screen's menu: 'Keys', 'Set' or none.
+function side(which) {
+  for (const k of ['Keys', 'Set']) { $('panel' + k).hidden = k !== which; $('open' + k).setAttribute('aria-expanded', k === which); }
+  if (which === 'Set') $('setSlotMenu').append($('settings'));
+}
+function briefing() {
+  const last = Math.max(1, ...Object.keys(MISSIONS).map(Number));
+  $('briefNo').textContent = `Mission ${G.levelNo} of ${last}`;
+  $('briefName').textContent = G.mission && G.mission.name || NAMES[G.levelNo] || 'Level ' + G.levelNo;
+}
+// A mission picked on the title screen: its briefing comes up, over its own map.
+function choose(n) {
+  Sound.start(); Sound.ui();
+  if (n !== G.levelNo) setLevel(n); else { briefing(); show('title'); }
+}
+// Back to the title screen from a game: the mission is dropped, and the forest of level one turns behind the menu again.
+function toTitle() { setLevel(1, null, true); }
+// Leaving a mission from the pause screen takes a second press, since nothing of it is kept.
+let sureT = 0;
+function sure(on) {
+  clearTimeout(sureT); sureT = on ? setTimeout(() => sure(false), 5000) : 0;
+  $('quit').textContent = on ? 'Press again to leave' : 'Return to title';
+  $('quit').classList.toggle('quiet', !on); $('quit').classList.toggle('warn', on);
+}
 function begin() {
   if (!G.ready) return;
   wantStep = true; keepStep();
@@ -323,13 +354,14 @@ function revive() {
 }
 // Another level: its lists and places take the place of the ones in use, and its map is built in a new worker.
 // The game goes back to the title screen, with that level's words on it. carry: what the player brings along from the level before.
-function setLevel(n, carry) {
+function setLevel(n, carry, menu) {
   const M = MISSIONS[n] || null, from = M || ONE;
   // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
   if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
-    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, set: { vol: Sound.volume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
+    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, set: { vol: Sound.volume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
     try { history.replaceState(null, '', M && M.tall ? '#level' + n : location.pathname + location.search); } catch (e) {}
     $('go').disabled = true; $('go').textContent = 'Loading';
+    G.state = 'title';                                        // so that the page does not ask whether to leave
     location.reload();
     return;
   }
@@ -352,10 +384,28 @@ function setLevel(n, carry) {
   document.querySelector('#title .lead').textContent = M ? M.lead : ONE.lead;
   for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', +b.dataset.level === G.levelNo);
   $('go').disabled = true; $('go').textContent = M ? M.loading : 'Loading the forest';
-  G.state = 'title'; show('title'); if (locked) document.exitPointerLock();
+  briefing();
+  G.state = 'title'; show(menu ? 'menu' : 'title'); if (locked) document.exitPointerLock();
   connect();
 }
-for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => { if (+b.dataset.level !== G.levelNo) setLevel(+b.dataset.level); };
+for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => choose(+b.dataset.level);
+$('newgame').onclick = () => choose(1);
+$('back').onclick = () => show('menu');
+$('openKeys').onclick = () => side($('panelKeys').hidden ? 'Keys' : null);
+$('openSet').onclick = () => side($('panelSet').hidden ? 'Set' : null);
+for (const b of document.querySelectorAll('.closeside')) b.onclick = () => side(null);
+$('quit').onclick = () => { if (sureT) toTitle(); else sure(true); };
+$('endQuit').onclick = toTitle;
+// On the title screen the arrow keys walk the menu, and Esc steps back: from a briefing to the menu, from an open card to none.
+addEventListener('keydown', e => {
+  if (G.state !== 'title' || Keys.listening) return;
+  if (e.code === 'Escape') { if (!$('title').hidden) show('menu'); else side(null); }
+  if ((e.code === 'ArrowDown' || e.code === 'ArrowUp') && !$('menu').hidden) {
+    const items = [...document.querySelectorAll('#menu .mast button')], at = items.indexOf(document.activeElement);
+    items[(at + (e.code === 'ArrowDown' ? 1 : items.length - 1) + (at < 0 && e.code === 'ArrowUp' ? 1 : 0)) % items.length].focus();
+    e.preventDefault();
+  }
+});
 $('next').onclick = () => { const P = G.player; setLevel(G.levelNo + 1, { alt: P.alt, nades: P.nades, oil: P.oil, heavy: G.has.heavy }); };
 $('go').onclick = begin;
 $('resume').onclick = () => pause(false);
@@ -1366,7 +1416,7 @@ function frame(now) {
   Hud.draw(dt, sharp.fps);
   G.ms2 = mix(G.ms2 || 0, performance.now() - now0, .05);
 }
-show('title');
+show('menu');
 if (typeof ARRIVE === 'undefined' || !ARRIVE || !(ARRIVE.level > 1)) connect();      // any other level starts its own map, in arrive()
 requestAnimationFrame(frame);
 // The page was loaded again to change level (see setLevel): go to the level that was asked for, with what the player carried.
@@ -1374,13 +1424,14 @@ function arrive(a) {
   if (!a) return;
   const o = a.set;                                            // the settings too, where the browser does not keep them itself
   if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
-  if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry); else if (a.level > 1) connect();
+  if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry, a.menu); else if (a.level > 1) connect();
+  else if (!a.menu) show('title');                            // level one, picked while another level's map was up
 }
 
 // For tests and for trying things out from the console.
 window.GAME = {
   missions: MISSIONS, setLevel, arrive, tipOnce, MATS,
-  G, cam, begin, restart, revive, pause, finish, say, hitGenerator, hitPylon, ambush,
+  G, cam, begin, restart, revive, pause, finish, say, choose, toTitle, hitGenerator, hitPylon, ambush,
   spawn: (what, x, z) => Enemies.spawn(RAIDERS.has(what) ? 'raider' : what, RAIDERS.has(what) ? what : null, x, z),
   fire: on => { fireHeld = on; }, aim: on => { aimHeld = on; }, key: (code, on) => { on ? keys.add(code) : keys.delete(code); },
   use, pulse: melee, grenade, melee, vent, take, swap, tell, shock, ALTS, get free() { return free; }, set free(v) { free = v; }
