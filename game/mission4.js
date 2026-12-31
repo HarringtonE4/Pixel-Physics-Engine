@@ -17,7 +17,7 @@ const STAGES = [
   { id: 'cage', title: 'Take the ember cage', hint: 'Heat, power, water, in that order. Nothing on this rock burns by itself, and the furnace is cold. The ember cage hangs in the furnace hall, west of the board, and the drum beside it fills a burner.' },
   { id: 'west', title: 'Melt a way through the Curtain', hint: 'A rock from the field came down beyond the Curtain, the wall of glacier west of the Works, and it is still burning. The wall is too high to jump, even here. There is a crack in its east face: hold the burner on it and the ice runs. A blast holes it too.' },
   { id: 'core', title: 'Take the burning core', hint: 'The fallen rock lies on an island in a pool of its own meltwater: the Fall. Its core is still alight. Bring the cage to it.' },
-  { id: 'light', title: 'Carry the ember to the furnace', hint: 'Back the way you came, through your own tunnel. The ember lives about twenty seconds in this cold, less near a rime crawler, and hardly at all in water. Anything that burns feeds it: a patch of flame from the burner will do. If it dies, the rock in the Fall lights it again.' },
+  { id: 'light', title: 'Carry the ember to the furnace', hint: 'Back east through your tunnel to the furnace hall of the Ice Works, where the cage hung. The bar is the ember\'s life: about twenty seconds away from fire, less near a rime crawler, hardly any in water. A burning rock or a patch of burner flame brings it back. If it dies, the rock in the Fall lights it again.' },
   { id: 'mine', title: 'Go down into the Hollows', hint: 'Power comes from the old mine under the yard, the Hollows, and its lift went long ago. Watch the sky.' },
   { id: 'power', title: 'Bridge the cable and throw the breaker', hint: 'The cable in the floor of the gallery is broken in three places. At each break a block of ice lies in a pan: melt it, and the water carries the current across. Then throw the breaker at the east end. Standing water freezes over again, and the crawlers freeze it on purpose. Once the cable is live, so is the water.' },
   { id: 'acid', title: 'Open the bulkhead', hint: 'Water comes from the Header, the station\'s high tank, and the way up to it is the sump shaft behind the stone bulkhead south of the breaker. Bullets do not mark that stone. The cold store off the north side of the gallery holds blocks of frozen acid: carry one to the bulkhead, set it down against the stone and warm it.' },
@@ -447,7 +447,7 @@ const mission = {
     if (id === 'cage') return at(L.cage, 'Ember cage');
     if (id === 'west') return at(L.crack, 'The Curtain', 8);
     if (id === 'core') return at(L.core, 'Fallen rock', 8);
-    if (id === 'light') return m.carry !== 'ember' || m.ember <= 0 ? at(L.core, 'Light the ember', 8) : westSide ? at([CURTAIN4.x0 - 2, B.ground, 243], 'Your tunnel') : at(L.furnace, 'Furnace');
+    if (id === 'light') return m.carry !== 'ember' || m.ember <= 0 ? at(L.core, 'Light the ember', 8) : westSide ? at(m.mouth || [CURTAIN4.x0 - 2, B.ground, 243], 'Your tunnel', 4) : at(L.furnace, 'Furnace: bring the ember', 8);
     if (id === 'mine') return at(L.strike, m.struck ? 'Way down' : 'Keep clear', m.struck ? 2 : 10);
     if (id === 'power') {
       if (!below(P)) return at(L.strike, 'Way down', 2);
@@ -525,7 +525,7 @@ const mission = {
     }
     if (m.core && !m.showers.ember) {
       m.showers.ember = true; shower(m, SHOWERS.ember);
-      say('The core is in the cage', 'It is dying already, and the pool is starting to freeze. Back through the tunnel to the furnace. More rocks are coming down across the way: a burning one will keep the ember alive while you stand by it.', 7);
+      say('Carry the ember to the furnace', 'Back east through your tunnel to the furnace hall of the Ice Works, where the cage hung. The bar is the ember\'s life: about twenty seconds away from fire. A burning rock or a patch of burner flame brings it back.', 10);
     }
     if (m.showers.ember && !m.showers.ember2 && !m.lit && P.x > CURTAIN4.x1 - 6) { m.showers.ember2 = true; shower(m, SHOWERS.ember2); }
     if (m.boss && !m.boss.dead && !m.boss.idle && (m.lakeRock -= dt) < 0) {      // on the Lake: a ring between the queen and the marshal, to lead her into
@@ -550,6 +550,9 @@ const mission = {
         tipOnce('thin', 'Thin ice', 'The Lake\'s ice takes your weight, but not a landing from a full jump. Out here, keep your feet down, or be ready to climb out.');
       }
     }
+    // Where he came out of the Curtain on its west side: the marker leads back to that hole, wherever he melted it.
+    if (!m.lit && m.px >= CURTAIN4.x0 && P.x < CURTAIN4.x0) m.mouth = [CURTAIN4.x0 + 1, Math.floor(P.y), P.z];
+    m.px = P.x;
     m.wasGround = P.ground; m.pvy = P.vy;
 
     // ---- The ember ----
@@ -713,7 +716,7 @@ const mission = {
     const m = state(), P = G.player;
     if (m.carry === 'ember') {
       const col = m.ember <= 0 ? RED : m.ember < .3 ? RED : AMBER;
-      label(m.ember <= 0 ? 'EMBER OUT  FIND FIRE' : 'EMBER', cx, H * .74, 13, col, 'center', 700);
+      label(m.ember <= 0 ? 'EMBER OUT  LIGHT IT AT THE ROCK OR AT ANY FLAME' : 'EMBER  CARRY IT TO THE FURNACE', cx, H * .74, 13, col, 'center', 700);
       bar(cx - 80 * S, H * .74 + 6 * S, 160 * S, 7 * S, m.ember, col);
     } else if (m.carry === 'acid') label('CARRYING FROZEN ACID', cx, H * .74, 13, TEAL, 'center', 700);
     if (m.cold > .02) {
