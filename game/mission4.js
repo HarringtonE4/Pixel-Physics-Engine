@@ -15,7 +15,7 @@ const EMBER = 22, HOSE = 45;                                   // seconds an emb
 const STAGES = [
   { id: 'board', title: 'Reach the Ice Works', hint: 'The Meridian has boiled off her coolant, and Pale Anchor is made of water. The miners\' station, the Ice Works, stands at the head of the valley north of the ship: follow the supply pipe up the Run. The board in its yard says what the pumps need. You weigh a quarter of what you should here: a jump goes four times as high.' },
   { id: 'cage', title: 'Take the ember cage', hint: 'Heat, power, water, in that order. Nothing on this rock burns by itself, and the furnace is cold. The ember cage hangs in the furnace hall, west of the board, and the drum beside it fills a burner.' },
-  { id: 'west', title: 'Melt a way through the Curtain', hint: 'A rock from the field came down beyond the Curtain, the wall of glacier west of the Works, and it is still burning. The wall is too high to jump, even here. There is a crack in its east face: hold the burner on it and the ice runs. A blast holes it too.' },
+  { id: 'west', title: 'Melt a way through the Curtain', hint: 'The ember is the core of a rock that came down beyond the Curtain, the wall of glacier west of the Works. The wall is too high to jump, even here. Take the burner in hand, hold fire on the ice at the marker, and walk in as the tunnel opens: about forty cubes through. A blast holes it too. No burner? The red drum in the furnace hall fills one.' },
   { id: 'core', title: 'Take the burning core', hint: 'The fallen rock lies on an island in a pool of its own meltwater: the Fall. Its core is still alight. Bring the cage to it.' },
   { id: 'light', title: 'Carry the ember to the furnace', hint: 'Back east through your tunnel to the furnace hall of the Ice Works, where the cage hung. The bar is the ember\'s life: about twenty seconds away from fire, less near a rime crawler, hardly any in water. A burning rock or a patch of burner flame brings it back. If it dies, the rock in the Fall lights it again.' },
   { id: 'mine', title: 'Go down into the Hollows', hint: 'Power comes from the old mine under the yard, the Hollows, and its lift went long ago. Watch the sky.' },
@@ -183,6 +183,18 @@ function queen(m, dt, P) {
     if (q.ground && q.leap < 1.3) q.leap = 0;
   }
 }
+
+// ---- The ember cage ----
+// Drawn, not built of cubes: a frame of dark bars with a ring on top, on its stand until it is taken and at the marshal's side
+// after that. What is in it shows through the bars: nothing, a live ember (brighter the more life it has) or a dead one.
+function cage(p, k, ember) {
+  const bar = [.2, .23, .3], h = .8 * k;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let y = -1; y <= 1; y++) Fx.cube([p[0] + sx * h, p[1] + y * h * .8, p[2] + sz * h], .2 * k, bar, .5);
+  for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { Fx.cube([p[0] + dx * h, p[1] - h * 1.05, p[2] + dz * h], .2 * k, bar, .5); Fx.cube([p[0] + dx * h, p[1] + h * 1.05, p[2] + dz * h], .2 * k, bar, .5); }
+  Fx.cube([p[0], p[1] + h * 1.5, p[2]], .16 * k, [.5, .55, .6], .8);
+  if (ember !== undefined) Fx.cube(p, .45 * k, ember > 0 ? [1, .45 + .3 * ember, .12] : [.2, .12, .1], ember > 0 ? 1.5 + 2.5 * ember : .4);
+}
+const hasBurner = P => !!(P.alt && P.alt.kind === 'burner' && P.alt.ammo > 0);
 
 // ---- Two pictures ----
 // Pale Anchor from straight above, one dot for every four cubes: taken at touchdown and again at take-off, and shown side by
@@ -374,7 +386,9 @@ const mission = {
       say('', 'Burner full. The drum fills it as often as you come back.', 3);
     } else if (id === 'cage') {
       m.cage = true; m.board = true; Sound.pickup();
-      say('Ember cage', 'It will hold something burning for a little while. The crack in the Curtain is due west of the furnace hall.', 6);
+      const given = !P.alt;                                   // the burner comes with it, unless his hands are full of another gun
+      if (given) { P.alt = { kind: 'burner', ammo: G.ALTS.burner.ammo }; P.gun = 1; }
+      m.later = ['Ember cage taken', 'It hangs at your side, empty: the ember is the core of a burning rock beyond the Curtain, the wall of ice to the west. Fire melts the wall. ' + (given ? 'A burner came off the stand with the cage and is in your hands: ' + Keys.short('gun2') + ' selects it.' : hasBurner(P) ? 'Your burner will do it: ' + Keys.short('gun2') + ' selects it.' : 'The red drum beside the stand swaps your gun for a full burner.'), 10]; m.laterIn = .2;
     } else if (id === 'core' || id === 'relight') {
       if (id === 'core') { m.core = true; cmd({ k: 'act', what: 'core' }); for (const e of G.enemies) if (e.idle && e.post && e.post.group === 'west') e.wakeIn = rand(.5, 3); rise(m, 'ember', 2); }
       m.carry = 'ember'; m.ember = 1; m.outSaid = false; Sound.pickup(); Sound.charge(0);
@@ -445,7 +459,7 @@ const mission = {
     const westSide = P.x < CURTAIN4.x0;
     if (id === 'board') return at(L.board, 'Ice Works', 8);
     if (id === 'cage') return at(L.cage, 'Ember cage');
-    if (id === 'west') return at(L.crack, 'The Curtain', 8);
+    if (id === 'west') return hasBurner(P) ? at(L.crack, 'Melt through here with the burner', 8) : at(L.fuel, 'Get a burner from the drum', 8);
     if (id === 'core') return at(L.core, 'Fallen rock', 8);
     if (id === 'light') return m.carry !== 'ember' || m.ember <= 0 ? at(L.core, 'Light the ember', 8) : westSide ? at(m.mouth || [CURTAIN4.x0 - 2, B.ground, 243], 'Your tunnel', 4) : at(L.furnace, 'Furnace: bring the ember', 8);
     if (id === 'mine') return at(L.strike, m.struck ? 'Way down' : 'Keep clear', m.struck ? 2 : 10);
@@ -555,6 +569,7 @@ const mission = {
     m.px = P.x;
     m.wasGround = P.ground; m.pvy = P.vy;
 
+    if (m.later && (m.laterIn -= dt) <= 0) { say(...m.later); m.later = null; }      // said after the objective's own words, which would otherwise cover it
     // ---- The ember ----
     if (m.carry === 'ember') {
       const warm = byCore(m, P, 11) || byFire(P) || (!m.lit && Math.hypot(P.x - L.core[0], P.z - L.core[2]) < 9 && m.ember > 0);
@@ -567,7 +582,8 @@ const mission = {
       const hand = [P.x + Math.sin(P.yaw) * 2, P.y + 6, P.z + Math.cos(P.yaw) * 2];
       if (m.ember > 0) { Fx.glow(hand, 30 + 20 * m.ember, [2.6, 1.2, .3]); if (Math.random() < dt * 14) Fx.burst(hand, 1, { c: [1, .6, .15], speed: 5, up: 8, life: .5, size: .3, g: -16 }); }
     } else if (!m.core) Fx.glow([L.core[0], L.core[1] + 4, L.core[2]], 60, [2.6, 1.1, .3]);
-    if (!m.cage) Fx.glow([L.cage[0], L.cage[1] + 5, L.cage[2]], 26, [.5, 1.6, 2]);
+    if (!m.cage) { Fx.glow([L.cage[0], L.cage[1] + 5, L.cage[2]], 26, [.5, 1.6, 2]); cage([L.cage[0], L.cage[1] + 5, L.cage[2]], 1.7); }
+    else if (!m.lit && !P.dead) cage([P.x + Math.sin(P.yaw + 1.3) * 2.7, P.y + 3.6, P.z + Math.cos(P.yaw + 1.3) * 2.9], 1.3, m.carry === 'ember' ? m.ember : undefined);
     if (m.carry === 'acid') Fx.glow([P.x + Math.sin(P.yaw) * 2, P.y + 5, P.z + Math.cos(P.yaw) * 2], 22, [.7, 1.8, .3]);
 
     // ---- The strike ----
@@ -714,6 +730,8 @@ const mission = {
   },
   hud({ label, bar, S, H, cx, rx, ry, RED, AMBER, TEAL }) {
     const m = state(), P = G.player;
+    if (STAGES[G.stage].id === 'west' && P.x < CURTAIN4.x1 + 34 && P.x >= CURTAIN4.x0)
+      label(!hasBurner(P) ? 'ONLY FIRE GETS THROUGH THIS ICE: A BURNER FROM THE DRUM IN THE FURNACE HALL' : P.gun !== 1 ? 'PRESS ' + Keys.short('gun2') + ' FOR THE BURNER' : 'HOLD FIRE ON THE ICE AND WALK IN AS IT MELTS', cx, H * .74, 13, AMBER, 'center', 700);
     if (m.carry === 'ember') {
       const col = m.ember <= 0 ? RED : m.ember < .3 ? RED : AMBER;
       label(m.ember <= 0 ? 'EMBER OUT  LIGHT IT AT THE ROCK OR AT ANY FLAME' : 'EMBER  CARRY IT TO THE FURNACE', cx, H * .74, 13, col, 'center', 700);
