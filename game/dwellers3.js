@@ -1,4 +1,4 @@
-// Level three's own creatures and its one machine: the burrower, the Dredge and the sunback. This file adds their kinds to
+// Level three's own creatures and its one machine: the burrower, the Dredge, the sunback and the bonekite. This file adds their kinds to
 // Enemies and their models to Models; it loads after both and before game.js, as mechs.js does.
 // The burrower lives in loose sand and swims just under its surface: all that shows is a ridge of plates and the sand it
 // throws up. Bullets do nothing to it down there. It makes for whoever walks on its sand, comes up under them with a bite,
@@ -8,7 +8,7 @@
 const { TYPES, BRAINS, WEAK, go, stand } = Enemies, C = Models.C;
 const game = () => GAME.G;                                    // game.js fills this in after this file has loaded
 const SAND = 4, SANDY = [.86, .68, .36];
-const rand = (a, b) => a + Math.random() * (b - a);
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const turnTo = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + Math.max(-k, Math.min(k, d)); };
 const inSand = e => { const x = Math.floor(e.x), y = Math.floor(e.y), z = Math.floor(e.z); return World.mat(x, y - 1, z) === SAND || World.mat(x, y - 2, z) === SAND || World.mat(x, y, z) === SAND; };
 const spray = (e, n, speed) => Fx.burst([e.x, e.y + .4, e.z], n, { c: SANDY, speed, up: speed * .8, life: .6, size: .3, glow: 0 });
@@ -84,15 +84,61 @@ TYPES.dredge = {
   },
   onDie(e) { if (game().dredgeDown) game().dredgeDown(e); }
 };
+// Besides the brute's ram and slam it has three things of its own. A slam, or the end of a ram, sends a ring out along the floor:
+// it has to be jumped. From the middle distance it opens its intakes and drags the player to it, unless something solid stands
+// between them. From farther off it throws three shells, which fall where the marks are.
+function shell(e, P) {
+  const G = game(), t = 1.5, from = [e.x, e.y + 16, e.z], to = [P.x + P.vx * .5 + rand(-6, 6), P.y, P.z + P.vz * .5 + rand(-6, 6)];
+  G.shots.push({ kind: 'bomb', foe: true, x: from[0], y: from[1], z: from[2], vx: (to[0] - from[0]) / t, vy: (to[1] - from[1] + 60 * t * t) / t, vz: (to[2] - from[2]) / t, g: 120, life: 4, r: .7, from: e });
+  G.marks.push({ p: to, r: 5, c: [1, .2, .1], t }); Sound.thump(e.far); Fx.burst(from, 12, { c: SANDY, speed: 16, up: 20, life: .6, size: .35, glow: 0 });
+}
 BRAINS.dredge = (e, dt, P, dx, dz, far) => {
+  const G = game(), dy = P.y - e.y;
+  if (e.wave) {                                              // the ring going out along the floor
+    const w = e.wave; w.r += 40 * dt;
+    for (let k = 0; k < 32; k++) { const a = k * .19635 + w.r * .03; Fx.cube([w.x + Math.cos(a) * w.r, w.y + .5, w.z + Math.sin(a) * w.r], .55, [1, .55, .15], 1.8); }
+    if (!w.hit && Math.abs(Math.hypot(P.x - w.x, P.z - w.z) - w.r) < 2.2 && P.ground && Math.abs(P.y - w.y) < 5 && !P.dead) { w.hit = true; G.hurt(20, e, 'slam'); P.vy = 26; P.ground = false; }
+    if (w.r > 46) e.wave = null;
+  }
   if (e.choke > 0) {
+    e.pull = 0; e.lob = 0;
     e.choke -= dt; stand(e, dt); e.act = 0; e.state = 'move';
     e.yaw += Math.sin(e.t * 9) * dt * 1.2;
     if (Math.random() < dt * 14) Fx.burst([e.x + rand(-2, 2), e.y + 13, e.z + rand(-2, 2)], 3, { c: SANDY, speed: 12, up: 14, life: .7, size: .35, glow: 0 });
     return;
   }
+  if (e.pull > 0) {                                          // its intakes are open: everything loose comes to it
+    e.pull -= dt; stand(e, dt); e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 4); e.ram = Math.min(1, (e.ram || 0) + dt * 3);
+    if (e.sees && far < 75 && !P.dead) {
+      const k = PULL * dt; P.vx -= dx / far * k; P.vz -= dz / far * k;
+      if (Math.random() < dt * 40) { const a = rand(0, 6.28), r = rand(4, 14); Fx.burst([P.x + Math.cos(a) * r, P.y + rand(0, 6), P.z + Math.sin(a) * r], 1, { c: SANDY, speed: 44, dir: [-dx / far, .05, -dz / far], wide: .15, life: .5, size: .3, glow: 0, g: 0 }); }
+    }
+    if (Math.random() < dt * 30) Fx.burst([e.x + Math.sin(e.yaw) * (8 + rand(0, 20)), e.y + rand(2, 9), e.z + Math.cos(e.yaw) * (8 + rand(0, 20))], 1, { c: SANDY, speed: 6, life: .4, size: .3, glow: 0 });
+    if ((e.hum = (e.hum || 0) - dt) < 0) { e.hum = .5; Sound.charge(far + 10); }
+    if (e.pull <= 0) { e.next3 = rand(5, 8); if (far < 17 && Math.abs(dy) < 10) { e.act = .01; e.wait2 = G.time + 2.2; } }
+    return;
+  }
+  if (e.lob > 0) {                                           // three shells, one after another
+    stand(e, dt); e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 4); e.ram = Math.min(1, (e.ram || 0) + dt * 3);
+    if ((e.tick -= dt) < 0) { e.tick = .5; e.lob--; shell(e, P); if (e.lob <= 0) e.next3 = rand(4, 7); }
+    return;
+  }
+  if (e.state === 'move' && !(e.act > 0) && (e.next3 = (e.next3 === undefined ? 4 : e.next3) - dt) < 0 && e.sees && !P.dead && Math.abs(dy) < 30) {
+    if (far > 9 && far < 55 && (e.turn3 = !e.turn3)) { e.pull = 2.6; Sound.growl(far); }
+    else if (far > 18) { e.lob = 3; e.tick = .4; Sound.growl(far); }
+    else e.next3 = 1.5;
+  }
+  const was = e.state, act = e.act;
   BRAINS.brute(e, dt, P, dx, dz, far);
+  // Nothing but bedrock stops it: what the brute cannot break (a freight container, a generator) it tears through.
+  if (e.state === 'move' && e.stuck > .3) {
+    const p = Enemies.front(e, e.half + 3, 5);
+    G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r: 6.5, d: [Math.sin(e.yaw), .3, Math.cos(e.yaw)], force: .8, chance: 1, only: 1, push: 120 });
+    e.stuck = .1; Sound.hit('metal', far);
+  }
+  if ((was === 'ram' && e.state === 'tired') || (act > 0 && act < .5 && e.act >= .5)) e.wave = { x: e.x, y: e.y, z: e.z, r: 5, hit: false };
 };
+const PULL = 300;                                            // how hard its intakes drag
 Models.MODELS.dredge = Models.build(1, [
   { at: [0, 0, 0], fill: set => {
     for (const x of [-4, 3]) set.box(x, 0, -5, x + 1, 2, 4, (a, y, z) => (z + 20) % 2 === 0 ? C.dark : C.steel);       // tracks
@@ -157,5 +203,70 @@ Models.MODELS.sunback = Models.build(.6, [
 Models.RIGS.sunback = a => {
   const s = Math.sin(a.walk) * a.swing * .8, bob = Math.abs(Math.sin(a.walk * 2)) * .3 * a.swing, bite = Math.sin((a.act || 0) * Math.PI);
   return [[0, Math.sin(a.walk) * a.swing * .12, 0, 0, bob, 0], [bite * .5 - .05, 0, 0, 0, bob, bite * 1.4], [s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [s, 0, 0, 0, bob, 0]];
+};
+
+// ---- The bonekite ----
+// A glider of the dunes, bleached to the colour of bone by the sun it lives in. It wheels over whoever is out on the sand, hangs
+// for a moment with a screech, and stoops in a straight line. Whoever steps aside it misses, and if it meets the sand or a wall
+// on the way it lies stunned where it fell. It does not go under the ground: with nobody on the dunes it wheels over its own place.
+TYPES.kite = { name: 'Bonekite', hp: 38, shield: 0, armor: 1, speed: 36, half: 2, tall: 2.4, step: 3, jump: 0, pace: 0, blob: 2.2, gore: 28, bits: 12, eye: 1, col: [.92, .9, .8], fly: true };
+WEAK.kite = 'fire';
+const STOOP = 84;
+// Flies toward a place. True if something solid is in the way.
+function flyTo(e, dt, want, speed, quick) {
+  const v = [want[0] - e.x, want[1] - e.y, want[2] - e.z], l = Math.hypot(...v) || 1, s = Math.min(speed, l * 2), k = Math.min(1, dt * quick);
+  e.vx += (v[0] / l * s - e.vx) * k; e.vy += (v[1] / l * s - e.vy) * k; e.vz += (v[2] / l * s - e.vz) * k;
+  const nx = clamp(e.x + e.vx * dt, 3, MAPW - 4), ny = clamp(e.y + e.vy * dt, 3, MAPH - 6), nz = clamp(e.z + e.vz * dt, 3, MAPD - 4);
+  if (World.touches(e, nx, ny, nz)) return true;
+  e.x = nx; e.y = ny; e.z = nz; return false;
+}
+BRAINS.kite = (e, dt, P, dx, dz, far) => {
+  const G = game(), home = e.post || (e.post = { x: e.x, z: e.z }), out = P.y >= BASE3.sand - 3 && !P.dead, aim = [P.x, P.y + P.tall * .6, P.z];
+  if (e.state === 'down') {                                  // on the sand, winded
+    e.vy -= 70 * dt; e.vx *= .9; e.vz *= .9;
+    if (!World.touches(e, e.x, e.y + e.vy * dt, e.z)) e.y += e.vy * dt; else e.vy = 0;
+    if ((e.clock -= dt) < 0) { e.state = 'move'; e.wait = rand(2, 3.5); e.vy = 20; }
+    return;
+  }
+  if (e.state === 'stoop') {
+    const hit = flyTo(e, dt, [e.x + e.lx * 40, e.y + e.ly * 40, e.z + e.lz * 40], STOOP, 9), to = [aim[0] - e.x, aim[1] - e.y, aim[2] - e.z], d = Math.hypot(...to);
+    e.yaw = Math.atan2(e.lx, e.lz);
+    if (!e.struck && d < 4.4 && !P.dead) { e.struck = true; G.hurt(12, e, 'bite'); P.vx += e.lx * 45; P.vz += e.lz * 45; Sound.thump(0); G.shake = Math.max(G.shake, .3); }
+    if (hit) {                                               // it has flown into something
+      e.state = 'down'; e.clock = 1.8; e.vx = e.vy = e.vz = 0; Sound.thump(far);
+      Fx.burst([e.x, e.y, e.z], 14, { c: SANDY, speed: 16, up: 12, life: .6, size: .3, glow: 0 });
+    } else if ((e.clock -= dt) < 0 || to[0] * e.lx + to[1] * e.ly + to[2] * e.lz < -7) { e.state = 'move'; e.wait = rand(2.5, 4.5); }
+    return;
+  }
+  if (e.state === 'windup') {                                // it hangs, and looks down its beak
+    flyTo(e, dt, [e.x, e.y + .5, e.z], 3, 6); e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 8);
+    if ((e.clock -= dt) < 0) {
+      const to = [aim[0] + P.vx * .3 - e.x, aim[1] - e.y, aim[2] + P.vz * .3 - e.z], l = Math.hypot(...to) || 1;
+      e.lx = to[0] / l; e.ly = to[1] / l; e.lz = to[2] / l; e.state = 'stoop'; e.clock = l / STOOP + .45; e.struck = false;
+    }
+    return;
+  }
+  e.orbit += dt * .55 * e.side;
+  const c = out ? P : home, wide = out ? 24 : 10, ground = World.floorAt(e.x, e.z, MAPH - 4, 2);
+  const want = [c.x + Math.cos(e.orbit) * wide, clamp(Math.max(out ? P.y + 13 : 0, ground + 11) + Math.sin(e.t * 1.3) * 2, BASE3.sand + 8, MAPH - 7), c.z + Math.sin(e.orbit) * wide];
+  if (flyTo(e, dt, want, e.T.speed, 2.5)) { e.side = -e.side; e.vx = -e.vx; e.vz = -e.vz; if (!World.touches(e, e.x, e.y + 20 * dt, e.z)) e.y += 20 * dt; }
+  e.swing = clamp(Math.hypot(e.vx, e.vz) / e.T.speed, 0, 1);
+  e.yaw = turnTo(e.yaw, Math.atan2(e.vx, e.vz), dt * 4);
+  if (out && e.sees && e.wait < 0 && far < 55 && G.time > (G.stoopAt || 0)) { e.state = 'windup'; e.clock = .75; G.stoopAt = G.time + 1.6; Sound.screech(far); }      // they take turns
+};
+// A spine and ribs, a long tail with a vane, a skull with a long beak, and two wings of skin on finger bones.
+const kwing = s => ({ at: [1 * s, 3, 0], fill: Models.side(s, set => {
+  set.box(0, 0, -2, 4, 0, 3, C.pale); set.box(4, 0, -1, 8, 0, 3, C.pale); set.box(8, 0, 1, 11, 0, 3, C.pale);
+  set.box(0, 0, 3, 12, 0, 3, C.bone); for (const x of [4, 8]) set.box(x, 0, -1, x, 0, 2, C.bone);
+}) });
+Models.MODELS.kite = Models.build(.6, [
+  { at: [0, 3, 0], fill: set => { set.box(-1, -1, -4, 1, 0, 3, C.bone); set.box(0, 0, -9, 0, 0, -5, C.pale); set.box(-1, 0, -11, 1, 0, -10, C.pale); for (let z = -3; z <= 2; z += 2) set.box(-1, -2, z, 1, -2, z, C.pale); } },
+  { at: [0, 3, 4], fill: set => { set.box(-1, -1, 0, 1, 1, 2, C.bone); set.box(0, -1, 3, 0, 0, 6, C.pale); set(-1, 0, 2, C.dark); set(1, 0, 2, C.dark); set(-1, 1, 1, C.eye, 1); set(1, 1, 1, C.eye, 1); } },
+  kwing(1), kwing(-1)
+]);
+Models.RIGS.kite = a => {
+  const stoop = a.state === 'stoop', down = a.state === 'down', beat = down ? .15 : stoop ? -.95 : a.state === 'windup' ? Math.sin(a.t * 22) * .7 : Math.sin(a.t * 6) * .35 + .1;
+  const tilt = stoop ? .5 - (a.ly || 0) * 1.2 : down ? 0 : .12, bank = stoop || down ? 0 : -.3 * (a.side || 1) * a.swing;
+  return [[tilt, 0, bank, 0, 0, 0], [tilt - .15, 0, bank, 0, 0, 0], [tilt, 0, bank + beat, 0, 0, 0], [tilt, 0, bank - beat, 0, 0, 0]];
 };
 })();

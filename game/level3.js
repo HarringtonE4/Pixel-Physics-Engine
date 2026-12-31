@@ -80,6 +80,7 @@ function duneTop3(x, z) {
 function desert3() {
   for (let z = 1; z < MAPD - 1; z++) for (let x = 1; x < MAPW - 1; x++) {
     if (x >= SKY3.x0 && x <= SKY3.x1 && z >= SKY3.z0 && z <= SKY3.z1) continue;      // nothing inside the skylight's glass
+    if (inShip3(x, z)) continue;                                                    // nor in the Meridian
     if (z >= FREIGHT3.z0 && z <= FREIGHT3.z1 && x >= FREIGHT3.x0 - FREIGHT3.steps - 12 && x <= R3.shaft.x0 + 30) continue;      // nor inside the bunker over the freight stairs
     const top = duneTop3(x, z);
     for (let y = B3.sand; y < top; y++) { const i = at(x, y, z); if ((cell[i] & 255) === EMPTY) put(i, SAND); }
@@ -105,6 +106,17 @@ function lever3(x, y, z) {
   fill3(x, y, z, x + 1, y + 3, z + 1, DARK);
   fill3(x, y + 4, z, x + 1, y + 5, z + 1, REDP);
 }
+// A guard room: a room in the rock behind a shutter of metal, with a dark frame and a red lamp over the door on the room's side.
+function door3(d) {
+  const w = doorWall3(d), s = d.side, far = w + s * 12, y = d.y;
+  air3(d.x - 7, y, Math.min(w + s, far), d.x + 6, y + 13, Math.max(w + s, far));
+  air3(d.x - 5, y, w, d.x + 4, y + 12, w);
+  air3(d.x + 7, y, Math.min(w + s * 6, far), d.x + 24, y + 13, Math.max(w + s * 6, far));      // the passage round the corner, where they wait
+  fill3(d.x - 5, y, w, d.x + 4, y + 12, w, (x, Y) => (Y - y) % 4 === 3 || x === d.x - 5 || x === d.x + 4 ? DARK : METAL);
+  for (const x of [d.x - 6, d.x + 5]) fill3(x, y, w - s, x, y + 13, w - s, DARK);
+  fill3(d.x - 6, y + 13, w - s, d.x + 5, y + 14, w - s, (x, Y) => Y === y + 14 ? (Math.abs(x - d.x + .5) < 2 ? REDP : EMPTY) : DARK);
+}
+function openDoor3(d) { const w = doorWall3(d); for (let y = d.y; y <= d.y + 12; y++) for (let x = d.x - 5; x <= d.x + 4; x++) { const i = at(x, y, w); if (typeAt(i) !== EMPTY && typeAt(i) !== WALL) put(i, EMPTY); } }
 // A weak point in the roof: a hole with a glass pane over it, and the desert on the pane. The pane rests on a ledge all round.
 function leak3(l) {
   const r = l.r, top = B3.sand - 1;
@@ -186,6 +198,7 @@ function base3() {
   });
 
   for (const l of LEAKS3) leak3(l);
+  for (const d of DOORS3) door3(d);
   for (const l of LANTERNS3) lantern3(...l);
 
   // The mining laser: a block of machinery on the Cistern's floor with its barrel toward the plug, and the lever that starts it.
@@ -211,14 +224,75 @@ function base3() {
 }
 
 // ---- On the sand ----
-function surface3() {
-  // What shows of the Meridian: her bow, on a shelf of rock.
-  const sh = LEVEL3.ship;
-  rock3(sh.x0, B3.sand, sh.z0, sh.x1, sh.y - 1, sh.z1);
-  fill3(sh.x0, sh.y, sh.z0, sh.x1, sh.y + 13, sh.z1, (x, y, z) => {
-    const in2 = Math.min(z - sh.z0, sh.z1 - z), cut = Math.max(0, x - (sh.x1 - 16)) + Math.max(0, y - (sh.y + 9)) * 2;
-    return in2 < cut * .7 ? EMPTY : y % 5 === 0 ? DARK : HULL;
+// ---- The Meridian ----
+// Her bow as level two built it: the bridge, from the cross wall behind it to the front window. There the shell was the ship's
+// frame; here it is hull plate standing on a shelf of rock, so that it looks like a ship and not like the base. Ribs every 16,
+// glass between them, the deck plating, the helm on its dais, the stations, the captain's chair and the lights are all where they
+// were. Two things are new: a breach in her north side, and a hole in the front window where the desert has come in.
+function ship3() {
+  const S = SHIP3, FL = S.floor, RF = S.roof, zc = S.zc;
+  const plate = (x, y, z) => (x - S.dx) % 8 === 0 || (z - S.dz) % 8 === 0 ? DARK : METAL;
+  const skin = (x, y, z) => ((x - S.dx) & 7) === 0 || ((y - S.dy) & 7) === 0 ? DARK : HULL;
+  for (let x = S.x0; x < S.x1; x++) {
+    const hw = shipHalf3(x), zA = zc - hw, zB = zc + hw - 1, rib = (x - S.dx) % 16 < 2;
+    for (let z = zA; z <= zB; z++) {
+      const side = z < zA + 2 || z > zB - 2, inner = !side && x < S.x1 - 2;
+      rock3(x, B3.sand, z, x, inner ? FL - 5 : FL - 1, z);                  // the shelf: it comes right up under the walls
+      if (inner) fill3(x, FL - 4, z, x, FL - 1, z, plate);
+      fill3(x, RF, z, x, RF + 1, z, skin);
+      if (side) fill3(x, FL, z, x, RF - 1, z, (X, y) => rib || y < FL + 4 || y > RF - 5 ? skin(X, y, z) : GLASS);
+    }
+  }
+  // The front window, with the hole in it.
+  const hb = shipHalf3(S.x1 - 1);
+  fill3(S.x1 - 2, FL, zc - hb, S.x1 - 1, RF - 1, zc + hb - 1, (x, y, z) => {
+    if (y < FL + 2 || y > RF - 3 || z < zc - hb + 2 || z >= zc + hb - 2) return skin(x, y, z);
+    const edge = Math.min(z - S.gap[0], S.gap[1] - z);
+    return edge >= 0 && y < FL + 9 + Math.min(4, edge) + Math.round(hash3(z, y, 9) * 2) ? EMPTY : GLASS;
   });
+  // The cross wall behind the bridge. Its door is shut for good: the rest of her is under the cliff.
+  fill3(S.x0, FL, zc - 46, S.x0 + 3, RF - 1, zc + 45, (x, y, z) => {
+    const door = z >= zc - 5 && z <= zc + 4 && y <= FL + 13;
+    return door ? (x === S.x0 + 3 ? (y === FL + 7 ? REDP : (z - zc + 5) % 5 === 0 ? METAL : DARK) : METAL) : (z - S.dz) % 8 === 0 || y === FL + 15 || (door || (z >= zc - 6 && z <= zc + 5 && y <= FL + 14)) ? DARK : METAL;
+  });
+  // The breach in her north side, with a dark frame round it.
+  for (let x = S.door[0] - 1; x <= S.door[1] + 1; x++) {
+    const zA = zc - shipHalf3(x), frame = x < S.door[0] || x > S.door[1];
+    fill3(x, FL, zA, x, FL + 13, zA + 1, (X, y) => frame || y === FL + 13 ? DARK : EMPTY);
+  }
+  // The bridge. The helm stands on a dais in the bow, under the front window.
+  const X = x => x + S.dx, Z = z => z + S.dz;
+  fill3(X(960), FL, Z(114), X(992), FL + 2, Z(142), plate);
+  for (let i = 0; i < 3; i++) fill3(X(954) + i * 2, FL, Z(114), X(955) + i * 2, FL + i, Z(142), plate);
+  fill3(X(979), FL + 3, Z(124), X(981), FL + 7, Z(132), (x, y, z) => y === FL + 7 ? CORE : y === FL + 6 && (z - S.dz) % 2 === 0 ? REDP : DARK);
+  // Rows of stations facing the bow, two barriers, and the captain's chair.
+  for (const [x, z] of [[896, 100], [896, 150], [936, 110], [936, 142]]) fill3(X(x), FL, Z(z), X(x) + 9, FL + 4, Z(z) + 3, (a, y, b) => y === FL + 4 && b > Z(z) && b < Z(z) + 3 && (a - X(x)) % 3 !== 0 ? CORE : y === FL + 4 ? PLASTIC : DARK);
+  for (const [x, z] of [[900, 122], [926, 136]]) fill3(X(x), FL, Z(z), X(x) + 2, FL + 4, Z(z) + 10, (a, y) => y === FL || a === X(x) + 1 ? (y === FL + 4 ? DARK : METAL) : EMPTY);
+  fill3(X(966), FL + 3, Z(126), X(969), FL + 8, Z(130), (x, y) => y < FL + 5 ? DARK : x === X(966) ? PLASTIC : EMPTY);
+  for (const [x, z] of [[884, 108], [884, 146], [920, 126], [950, 104], [950, 150]]) {
+    fill3(X(x) - 1, FL, Z(z) - 1, X(x) + 3, FL, Z(z) + 3, DARK); fill3(X(x), FL + 1, Z(z), X(x) + 2, FL + 10, Z(z) + 2, CORE); fill3(X(x), FL + 11, Z(z), X(x) + 2, FL + 11, Z(z) + 2, DARK);
+  }
+}
+
+// ---- The cliffs ----
+// The dunes lie in a basin of rock: a cliff runs round the edge of the map, too high to jump and with no ledge to climb by. Sand
+// is always for walking on, so the edge of the world is rock. How far inside the cliff x, z lies: nothing or less is open sand.
+function cliffIn3(x, z) {
+  const e = Math.min(x - 1, MAPW - 2 - x, z - 1, MAPD - 2 - z);
+  if (e > 34) return 0;
+  return 20 + 6 * Math.sin(x * .037 + z * .029) + 3.5 * Math.sin(x * .11 - z * .09 + 2) + 2 * hash3(x >> 1, z >> 1, 77) - e;
+}
+function cliffs3() {
+  for (let z = 1; z < MAPD - 1; z++) for (let x = 1; x < MAPW - 1; x++) {
+    const d = cliffIn3(x, z);
+    if (d <= 0 || inShip3(x, z)) continue;
+    rock3(x, B3.sand, z, x, d < 3 ? 120 : d < 7 ? 123 : 125 + (hash3(x >> 2, z >> 2, 5) > .5 ? 1 : 0), z);
+  }
+}
+
+function surface3() {
+  ship3();
+  cliffs3();
   // The tower of the snare stands over the silo on four legs of rock, joined at the top.
   const s = SILO3, a = s.x0 - 12, b = s.x1 + 7, c = s.z0 - 12, d = s.z1 + 7;
   for (const [x, z] of [[a, c], [b, c], [a, d], [b, d]]) rock3(x, B3.sand, z, x + 5, 123, z + 5);
@@ -380,6 +454,7 @@ function act3(m) {
   if (m.what === 'lift') { if (m.up) { setHatch3(false); setChute3(true); } else { setChute3(false); setHatch3(true); } }
   if (m.what === 'freight' && !opened3.freight) { opened3.freight = true; openFreight3(); }
   if (m.what === 'laser' && !tube3.done) tube3.on = !!m.on;
+  if (m.what === 'door' && DOORS3[m.n]) openDoor3(DOORS3[m.n]);
   if (m.what === 'shield' && !opened3.shield) { opened3.shield = true; for (const i of shield3) if (typeAt(i) === FIELD) put(i, EMPTY); }
 }
 function levelTick() {
