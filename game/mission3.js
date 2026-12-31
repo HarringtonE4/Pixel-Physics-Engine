@@ -59,11 +59,13 @@ const CHECKS3 = [[438, 128, 'the Lantern Hall', UP, 46], [152, 128, 'the lift', 
 const SECRETS3 = [[306, 70, 48, 7, 'The quartermaster\'s shelf, up on the barracks terrace', ['bomber', 'medkit']], [147, 4, 47, 7, 'A cache in the dark corner of the Cistern', ['freezer', 'ammo']], [944, 4, 206, 8, 'A raider\'s stash under the gallery of the Deep', ['arc', 'medkit']]];
 
 // What the worker last said.
-const seen = { leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0 };
+const unseen = () => ({ leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0 }), seen = unseen();
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, inside: false, atLift: false, below: false, pulled: LEAKS3.map(() => false), pulledAt: LEAKS3.map(() => 0), dredge: 0, silo: false, skyGone: false, heat: 0, sun: false, gasp: 0, out: LANTERNS3.map(() => false), sparks: [],
   liftT: 0, doors: DOORS3.map(() => false), beams: [], buried: LEAKS3.map(() => false), started: false, laser: false, guard: 1, wave: 0, waves: 0, tube: false, shield: false, heart: false, up: false, tried: false, freight: false, coil: false, fitted: false, hold: 0, endIn: 0, checks: CHECKS3.map(() => false), secrets: SECRETS3.map(() => false), trips: 0, choked: false, carried: false, hum: 0 });
-const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); look(); } return M; };
+// A new journey (the level entered, or begun again after going down) forgets what the worker said about the last map: the snare's
+// heart, the skylight and the lanterns are whole again until the new map says otherwise.
+const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Object.assign(seen, unseen()); look(); } return M; };
 const look = () => { Render.space = -1; Render.under = B.sand; };
 const onLift = P => P.x >= LIFT3.x0 && P.x <= LIFT3.x1 + 1 && P.z >= LIFT3.z0 && P.z <= LIFT3.z1 + 1 && Math.abs(P.y - seen.lift) < 4;
 const doorMid = [(FREIGHT3.door[0] + FREIGHT3.door[1] + 1) / 2, B.up + FREIGHT3.steps, FREIGHT3.door[2]];
@@ -125,7 +127,7 @@ const mission = {
   orbit: [120, 110, 160, 64, 127],                             // the title screen's camera: round the ship's bow on the dunes
   traits: { 1: ['Bedrock', 'the rock the base is cut from: nothing breaks it'], 4: ['Sand', 'it slides to rest at a slope you can walk up'], 19: ['Glass', 'it holds the desert up until somebody breaks it'], 26: ['Lantern', 'a lit core in a glass case: break the glass and it goes out in sparks'] },
 
-  enter() { M = null; G.dredgeDown = () => say('The Dredge is down', 'Nothing stands between you and the silo now.', 5); Object.assign(seen, { leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0 }); look(); },
+  enter() { M = null; G.dredgeDown = () => say('The Dredge is down', 'Nothing stands between you and the silo now.', 5); Object.assign(seen, unseen()); look(); },
   leave() { Render.under = 0; },
 
   report(m) {
@@ -239,11 +241,10 @@ const mission = {
       if (!m.inside) say('The skylight has gone', 'The desert is pouring into the hall below. Go down with it.', 5);
       for (const e of G.enemies) if (e.idle && e.post && e.post.group === 'sky') e.wakeIn = rand(1, 4);
     }
-    // Checkpoints: taken in passing, on the deck they belong to, when nothing is on the player's heels.
+    // How far the player has got: places noted in passing, on the deck they belong to, when nothing is on the player's heels.
     CHECKS3.forEach((c, n) => {
       if (m.checks[n] || Math.hypot(c[0] - P.x, c[1] - P.z) > 18 || Math.abs(P.y - c[4]) > 12 || G.enemies.some(e => !e.idle && e.far < 45)) return;
-      m.checks[n] = true; G.check = c.slice(0, 4);
-      if (G.time > 2) say('', 'Checkpoint: ' + c[2], 2.5);
+      m.checks[n] = true; G.check = c.slice(0, 4);                // nobody comes back at one now: it only tells the end screen how far the player got
     });
     if (G.enemies.some(e => e.type === 'burrower' && !e.idle && e.far < 60)) tipOnce('burrower', 'Burrower', 'It swims under loose sand, where bullets cannot reach it, and comes up under whoever walks there. After it bites it lies in the open for a few seconds: hit it then. A blast or the kinetic pulse throws it out of the sand. It cannot follow onto rock.');
     if (G.enemies.some(e => e.type === 'kite' && !e.idle && e.far < 70)) tipOnce('kite', 'Bonekite', 'A glider of the dunes, bleached white by the sun. It circles overhead, hangs for a moment with a screech, and then stoops in a straight line. Step aside as it comes and it goes past, or into the sand, where it lies stunned. It will not follow you under the ground. It burns like paper.');
