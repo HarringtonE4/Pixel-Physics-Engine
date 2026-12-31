@@ -354,7 +354,7 @@ function openExit3() {
 }
 // ---- The strongroom ----
 // A room in the rock off the Weighing Hall, where the raiders lock up their power cores. Its door is a metal shutter with a
-// field behind it: the field goes when the overseer's key is used. The cores stand on a rack: lit columns, like a lantern's.
+// field behind it: the field goes when the quartermaster's key is used. The cores stand on a rack: lit columns, like a lantern's.
 const strongField3 = [];
 function strong3() {
   const R = R3.strong, S = STRONG3, [z0, z1] = S.door, y = R.y0, [cx, cy, cz] = S.core;
@@ -555,10 +555,24 @@ function buildLift3() {
   }
   air3(xe - 10, top, f.z0, xe - 1, top + 12, f.z1);                                          // the room behind the door
   rock3(xe - 10, B3.sand, f.z0, xe - 1, top - 1, f.z1);
+  bunkerDoor3();
   for (const p of LIFTPOSTS3) lever3(...p);
   lift3.at = l.high; lift3.binOpen = false; lift3.chuteOpen = false;
 }
-// The bunker's door: a slab of its south wall.
+// The bunker's door, in its south wall, made to be seen from across the dunes: a ribbed metal shutter in a dark frame with a
+// lit strip up each side, a canopy over it, and a mast on the roof above with a lamp at its head. The shutter is only the face:
+// the rock behind it goes with it when the door opens, and does not break before.
+function bunkerDoor3() {
+  const [x0, x1, z] = FREIGHT3.door, y0 = B3.up + FREIGHT3.steps, plate = (x, y, c, t) => { const i = at(x, y, c); if (typeAt(i) === WALL) { cell[i] = EMPTY; count[WALL]--; count[EMPTY]++; } put(i, t); };
+  for (let y = y0; y <= y0 + 13; y++) for (let x = x0 - 2; x <= x1 + 2; x++) {
+    const inDoor = x >= x0 && x <= x1 && y < y0 + 12;
+    plate(x, y, z, inDoor ? ((y - y0) % 3 === 2 ? DARK : METAL) : (x === x0 - 1 || x === x1 + 1) && y >= y0 + 2 && y <= y0 + 10 ? CORE : DARK);
+  }
+  fill3(x0 - 2, y0 + 12, z + 1, x1 + 2, y0 + 13, z + 3, (x, y, c) => y === y0 + 12 && c === z + 3 && x % 2 === 0 ? REDP : DARK);      // the canopy
+  const mx = (x0 + x1) >> 1, top = bunkerTop3(mx) + 1;
+  fill3(mx, top, z - 2, mx + 1, top + 11, z - 1, (x, y) => (y - top) % 4 === 3 ? METAL : DARK);                                       // the mast
+  fill3(mx - 1, top + 12, z - 3, mx + 2, top + 15, z, (x, y, c) => x > mx - 1 && x < mx + 2 && c > z - 3 && c < z && y < top + 15 ? CORE : y === top + 15 ? DARK : GLASS);
+}
 function openFreight3() { const [x0, x1, z] = FREIGHT3.door, y0 = B3.up + FREIGHT3.steps; for (let y = y0; y < y0 + 12; y++) for (let x = x0; x <= x1; x++) { emptyLive3(at(x, y, z)); emptyLive3(at(x, y, z - 1)); } }
 
 // ---- The mining laser ----

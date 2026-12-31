@@ -13,7 +13,7 @@ const STAGES = [
   { id: 'in', title: 'Break the oculus', hint: 'The field is down. The oculus is a box of glass standing out of the sand between four needles of rock. Break the glass and the sand round it pours in after it: drop into the Hall of the Sun, where the heap breaks the fall.' },
   { id: 'lift', title: 'Find the lift', hint: 'Whatever holds the ship down is deeper in. The lift is in the west wall of the Great Court, south-west of here. Nothing in this place runs straight: fallen columns and roof falls lie across every room. Go round by the Gallery of Kings, or through the priests\' cells, or over the top on sand. Red levers open hatches in the roof, and the old masonry in the outer walls has the desert behind it.' },
   { id: 'down', title: 'Ride the lift down', hint: 'The lift hangs against a hopper of sand. Its lever lets the sand out of the hopper, and the platform sinks as the hopper empties. Pull it by the door or standing on the platform.' },
-  { id: 'key', title: 'Take the overseer\'s key', hint: 'The way on is east out of the Cistern, choked with sand: only the mining laser will cut it, and it has no power core. The cores are locked in the strongroom, in the west wall of the Weighing Hall by the lift. The raiders\' overseer has the key: he keeps to the Granary, in the south.' },
+  { id: 'key', title: 'Take the quartermaster\'s key', hint: 'The way on is east out of the Cistern, choked with sand: only the mining laser will cut it, and it has no power core. The cores are locked in the strongroom, in the west wall of the Weighing Hall by the lift. The raiders\' quartermaster has the key: he keeps to the Granary, in the south.' },
   { id: 'core', title: 'Take a power core', hint: 'The key opens the strongroom: the shuttered door under the red lamp, in the west wall of the Weighing Hall at the foot of the lift. The cores stand on the rack inside.' },
   { id: 'laser', title: 'Power the mining laser', hint: 'The way east out of the Cistern is choked with sand to the roof. The mining laser stands before it, between the two settling tanks. Hang the core in the frame on its back, and start it.' },
   { id: 'hold', title: 'Defend the laser', hint: 'The beam fuses the sand into a tube of glass and burns out the inside. It needs about a minute. Raiders who get a clear shot at it will knock it out, and it cannot be started again while any of them stands by it. Going to ground does not help: they throw bombs at whoever they cannot see.' },
@@ -21,9 +21,9 @@ const STAGES = [
   { id: 'heart', title: 'Break the heart of the snare', hint: 'The field is down. The heart stands inside the silo, a lit column in a glass case. The silo\'s door is in its west side. Break the glass.' },
   { id: 'up', title: 'Climb out by the Stair of the Sun', hint: 'The snare is dead. The builders\' stair to the dunes is the hall off the south side of the Sanctum\'s gallery. Its lower flight fell long ago, but the great door in its roof holds a dune up: the lever by the hall\'s mouth opens it, and the sand lies as a ramp up to the doorway where the stair begins.' },
   { id: 'ship', title: 'Get back to the Meridian', hint: 'She lies at the west side of the basin. Her helm is on the bridge, in the bow. Keep to the shelters: the sun has not gone anywhere.' },
-  { id: 'coil', title: 'Find the drive coil', hint: 'She will not start: the raiders have taken the drive coil. Their salvage vault is at the foot of the lift shaft. The bunker off her north side has stairs down to the lift, and its lock died with the snare.' },
+  { id: 'coil', title: 'Find the drive coil', hint: 'She will not start: the raiders have taken the drive coil. Their salvage vault is at the foot of the lift shaft. The bunker off her north side, under the mast with the green lamp, has stairs down to the lift, and its lock died with the snare.' },
   { id: 'back', title: 'Bring the coil to the ship', hint: 'Fill the hopper to bring the lift up, then take the stairs back to the dunes.' },
-  { id: 'launch', title: 'Hold the bridge', hint: 'The drive needs forty seconds to wake, and it only wakes while somebody stands at the helm. Every raider left on this world is coming for the ship.' }
+  { id: 'launch', title: 'Hold the ship', hint: 'The drive needs forty seconds to wake, and it only wakes while you are aboard. Every raider left on this world is coming for the ship.' }
 ];
 // Who lives where and what lies about are listed in places3.js, by deck: here each gets the height to look down from.
 const POSTS = POSTS3.map(([what, x, z, group, deck, hold]) => [what, x, z, group, { from: F3[deck], top: F3[deck] - 4, ...(hold ? { hold: true } : {}) }]);
@@ -39,7 +39,7 @@ const ROOM_NOTES = {
   foot: ['The Weighing Hall', 'What came down the lift for the god was weighed here, and the scales still hang. The raiders use it for freight.'],
   crypt: ['The Crypt', 'The builders\' dead, in three long tombs. The raiders keep out of it, but their guard rooms open onto it.'],
   cistern: ['The Cistern', 'The temple\'s water, still standing in its settling tanks. The raiders\' mining laser is between the two.'],
-  stores: ['The Granary', 'Rows of grain bins, full of what the grain has turned to. The raiders keep their fuel among them, and their overseer keeps his counting house here.'],
+  stores: ['The Granary', 'Rows of grain bins, full of what the grain has turned to. The raiders keep their fuel among them, and their quartermaster keeps his counting house here.'],
   strong: ['The strongroom', 'Cut by the raiders, not the builders: what they will not leave lying about. The power cores are on the rack.'],
   stair: ['The Stair of the Sun', 'The builders went up to the dunes from here to meet the sunrise. The flight fell in long ago: the doorway where it went on is high in the west wall.'],
   deep: ['The Sanctum', 'The holy of holies, the height of both decks. The raiders have built their silo in the middle of it.']
@@ -104,11 +104,11 @@ function breakLantern(n, m, P) {
 
 // Raiders standing by the laser: it cannot be started again under their hands.
 const byLaser = () => G.enemies.some(e => !e.dead && !e.idle && e.type === 'raider' && Math.abs(e.y - L.lens[1]) < 12 && Math.hypot(e.x - L.lens[0], e.z - L.lens[2]) < 20);
-const HELM = 16;                                               // how near the helm counts as standing at it
+const aboard = P => inShip3(P.x, P.z) && P.y >= SHIP3.floor - 2 && P.y <= SHIP3.roof + 1;      // anywhere inside the Meridian's hull
 // Going to ground: while raiders are hunting and not one of them has seen the player for a few seconds, the nearest throws a
 // bomb onto where the player is. The spot is marked first. Cover that hides the player does not last.
-function hidden(m, dt, P) {
-  const hunters = G.enemies.filter(e => !e.dead && !e.idle && e.type === 'raider' && Math.abs(e.y - P.y) < 22 && e.far < 110);
+function hidden(m, dt, P, where) {
+  const hunters = G.enemies.filter(e => !e.dead && !e.idle && e.type === 'raider' && Math.abs(e.y - P.y) < 22 && e.far < 110 && (!where || where(e)));      // where: only raiders standing there count
   if (!hunters.length || hunters.some(e => e.sees) || P.dead) { m.hid = Math.max(0, m.hid - dt * 2); return; }
   if ((m.hid += dt) < 4) return;
   m.hid = .5;
@@ -154,8 +154,8 @@ const mission = {
   },
   enter() {
     M = null; G.dredgeDown = () => say('The Dredge is down', 'Nothing stands between you and the silo now.', 5);
-    // The overseer drops his key where he falls.
-    G.wardenDown = e => { const m = state(); m.keyAt = [e.x, World.floorAt(e.x, e.z, e.y + 6, 3) + 1.5, e.z]; say('The overseer is down', 'His key lies where he fell.', 5); };
+    // The quartermaster drops his key where he falls.
+    G.wardenDown = e => { const m = state(); m.keyAt = [e.x, World.floorAt(e.x, e.z, e.y + 6, 3) + 1.5, e.z]; say('The quartermaster is down', 'His key lies where he fell.', 5); };
     Object.assign(seen, unseen()); look();
   },
   leave() { Render.under = 0; },
@@ -178,7 +178,7 @@ const mission = {
       if (m.started && byLaser()) return ['', 'Raiders are on the laser. Clear them off it first.'];
       return ['laser', m.started ? 'Start the laser again' : 'Start the mining laser'];
     }
-    if (!m.strong && at(L.strong, 9)) return m.key ? ['strong', 'Unlock the strongroom'] : ['', 'Locked. The raiders\' overseer carries the key.'];
+    if (!m.strong && at(L.strong, 9)) return m.key ? ['strong', 'Unlock the strongroom'] : ['', 'Locked. The raiders\' quartermaster carries the key.'];
     if (m.strong && !m.core && at(L.core, 8)) return ['core', 'Take a power core'];
     if (!m.shield && at(L.control, 8)) return ['shield', 'Drop the silo\'s field'];
     if (!m.exit && at(L.exitLever)) return m.heart ? ['exit', 'Open the great door'] : ['', 'The snare holds the great door shut while its heart is whole.'];
@@ -237,7 +237,7 @@ const mission = {
       say('Drive coil', 'Heavy, and warm. Fill the hopper to bring the lift up, and take the stairs back to the ship.', 6);
     } else if (id === 'fit') {
       m.fitted = true; m.hold = 40; m.wave = 3; Sound.pickup(); Sound.alarm();
-      say('The coil is in', 'The drive needs forty seconds to wake. The raiders have seen it. Hold the bridge.', 6);
+      say('The coil is in', 'The drive needs forty seconds to wake. The raiders have seen it. Stay aboard and hold her.', 6);
     }
     return true;
   },
@@ -271,7 +271,7 @@ const mission = {
     if (id === 'key') {
       if (m.keyAt) return { p: [m.keyAt[0], m.keyAt[1] + 4, m.keyAt[2]], label: 'Key' };
       const w = G.enemies.find(e => e.type === 'warden' && !e.dead), post = POSTS3.find(q => q[0] === 'warden');
-      return w ? { p: [w.x, w.y + w.tall + 3, w.z], label: 'Overseer' } : { p: [post[1], B.low + 8, post[2]], label: 'Overseer' };
+      return w ? { p: [w.x, w.y + w.tall + 3, w.z], label: 'Quartermaster' } : { p: [post[1], B.low + 8, post[2]], label: 'Quartermaster' };
     }
     if (id === 'core') return m.strong ? { p: [L.core[0], L.core[1] + 6, L.core[2]], label: 'Power core' } : { p: [L.strong[0], L.strong[1] + 6, L.strong[2]], label: 'Strongroom' };
     if (id === 'laser' || id === 'hold') return { p: [L.laser[0], L.laser[1] + 6, L.laser[2]], label: 'Mining laser' };
@@ -344,14 +344,14 @@ const mission = {
         say('The idol of the sun', 'Something shifts under the stand, and the roof over the door lets go. The builders did not mean it to leave this room: but the walls between cells are only masonry, and there is a side door.', 8);
       }
     });
-    // ---- The overseer, his key, the strongroom ----
+    // ---- The quartermaster, his key, the strongroom ----
     const chief = G.enemies.find(e => e.type === 'warden' && !e.dead && !e.idle);
     m.chief = chief || null;
-    if (chief && chief.far < 90) tipOnce('warden', 'The raider overseer', 'The raiders\' quartermaster, with the key to the strongroom at his belt. He is shielded and fires long bursts; and when he cannot see you he throws bombs onto where you stand, so cover only lasts until the mark appears. Fire hurts him most.');
+    if (chief && chief.far < 90) tipOnce('warden', 'The quartermaster', 'He keeps the raiders\' stores, and the key to the strongroom hangs at his belt. He is shielded and fires long bursts; and when he cannot see you he throws bombs onto where you stand, so cover only lasts until the mark appears. Fire hurts him most.');
     if (m.keyAt && !m.key) {
       const k = m.keyAt, bob = Math.sin(m.t * 3) * .6;
       Fx.cube([k[0], k[1] + 1.5 + bob, k[2]], .9, [1, .85, .3], 2.2); Fx.cube([k[0], k[1] + .2 + bob, k[2]], .5, [1, .85, .3], 2.2); Fx.glow([k[0], k[1] + 2, k[2]], 30, [2.4, 1.9, .5]);
-      if (Math.hypot(P.x - k[0], P.z - k[2]) < 6 && Math.abs(P.y - k[1]) < 10) { m.key = true; Sound.pickup(); say('The overseer\'s key', 'It opens the strongroom: the shuttered door in the west wall of the Weighing Hall, at the foot of the lift.', 6); }
+      if (Math.hypot(P.x - k[0], P.z - k[2]) < 6 && Math.abs(P.y - k[1]) < 10) { m.key = true; Sound.pickup(); say('The quartermaster\'s key', 'It opens the strongroom: the shuttered door in the west wall of the Weighing Hall, at the foot of the lift.', 6); }
     }
     if (!m.core && P.y < B.mid && Math.hypot(P.x - L.core[0], P.z - L.core[2]) < 60) Fx.glow([L.core[0], L.core[1] + 6, L.core[2]], 26, [.5, 1.6, 2]);
     if (!m.strong && P.y < B.mid && Math.hypot(P.x - L.strong[0], P.z - L.strong[2]) < 70) Fx.glow([L.strong[0] + 1, L.strong[1] + 15, L.strong[2]], 22, [2.4, .4, .3]);
@@ -421,14 +421,24 @@ const mission = {
       }
     }
     beams(m, dt); throws(m, dt);
+    // ---- The bunker door ----
+    // Its lamps show from across the dunes: red while the snare locks it, green once it will open, and a steady light when it stands open.
+    if (P.y >= B.sand - 4 && Math.hypot(P.x - doorMid[0], P.z - doorMid[2]) < 240) {
+      const c = m.freight ? [1.6, 1.5, 1.1] : m.heart ? [.4, 2.4, .9] : [2.6, .35, .25], beat = m.freight ? 1 : .65 + Math.sin(m.t * (m.heart ? 5 : 2)) * .35;
+      Fx.glow([doorMid[0], doorMid[1] + 30, doorMid[2] - 2], 70, c.map(v => v * beat)); Fx.glow([doorMid[0], doorMid[1] + 6, doorMid[2] + 3], 44, c.map(v => v * beat));
+      Fx.cube([doorMid[0], doorMid[1] + 30, doorMid[2] - 2], 2.6, c, 2.6 * beat);                              // the lamp at the mast's head
+      for (const x of [FREIGHT3.door[0] - 1.5, FREIGHT3.door[1] + 2.5]) for (let y = 2; y <= 10; y += 2) Fx.cube([x, doorMid[1] + y + .5, doorMid[2] + 1.2], .7, c, 2.4 * beat);      // and the strips up each side of the door
+    }
     // ---- The vault and the coil ----
     if (!m.coil && P.x < 100 && P.y < B.mid) Fx.glow([L.coil[0], L.coil[1] + 5, L.coil[2]], 40, [.5, 1.6, 2]);
     // ---- Holding the bridge ----
     if (m.fitted && m.hold > 0) {
-      // The drive only wakes while somebody stands at the helm: there is no sitting the count out in a corner of the ship.
-      m.helm = Math.hypot(P.x - L.ramp[0], P.z - L.ramp[2]) < HELM && Math.abs(P.y - L.ramp[1]) < 8 && !P.dead;
+      // The drive wakes while the player is anywhere aboard. Raiders who have come aboard and cannot see the player throw bombs,
+      // as they do at the laser: there is no sitting the count out behind a console.
+      m.helm = aboard(P) && !P.dead;
+      hidden(m, dt, P, aboard);
       if (m.helm) m.hold -= dt;
-      else if ((m.nag = (m.nag || 0) - dt) < 0) { m.nag = 6; say('The drive is idling', 'It only wakes while you stand at the helm. Get back to it.', 4); }
+      else if ((m.nag = (m.nag || 0) - dt) < 0) { m.nag = 6; say('The drive is idling', 'It only wakes while you are aboard. Get back inside the ship.', 4); }
       Fx.glow([L.ramp[0], L.ramp[1] + 3, L.ramp[2]], 40, m.helm ? [.6, 2, 1.2] : [2.4, 1.4, .3]);
       if ((m.wave -= dt) < 0) {
         m.wave = 9; m.waves++;
@@ -489,9 +499,9 @@ const mission = {
     }
     if (m.chief && !m.chief.dead && !(m.boss && !m.boss.dead)) {
       const w = Math.min(cx, 420 * S), y = 64 * S, e = m.chief;
-      label('RAIDER OVERSEER', cx, y - 6 * S, 16, AMBER, 'center', 700); bar(cx - w / 2, y, w, 10 * S, (e.hp + e.shield) / (e.top + e.topShield), RED);
+      label('THE QUARTERMASTER', cx, y - 6 * S, 16, AMBER, 'center', 700); bar(cx - w / 2, y, w, 10 * S, (e.hp + e.shield) / (e.top + e.topShield), RED);
     }
-    if (m.hold > 0) { label(m.helm ? 'DRIVE  0:' + String(Math.ceil(m.hold)).padStart(2, '0') : 'DRIVE IDLING  BACK TO THE HELM', rx, ry + 2 * S, 18, m.helm ? AMBER : RED, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.hold / 40, AMBER); }
+    if (m.hold > 0) { label(m.helm ? 'DRIVE  0:' + String(Math.ceil(m.hold)).padStart(2, '0') : 'DRIVE IDLING  GET BACK ABOARD', rx, ry + 2 * S, 18, m.helm ? AMBER : RED, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.hold / 40, AMBER); }
     else if (m.started && !m.tube) {
       label(m.laser ? 'MINING LASER  ' + Math.round(seen.tube * 100) + '%' : 'MINING LASER  OUT', rx, ry + 2 * S, 18, m.laser ? AMBER : RED, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, seen.tube, AMBER);
       if (m.laser) bar(rx - 190 * S, ry + 20 * S, 184 * S, 5 * S, m.guard, m.guard < .35 ? RED : TEAL);

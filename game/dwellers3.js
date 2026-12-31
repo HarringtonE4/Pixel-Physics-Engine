@@ -1,4 +1,4 @@
-// Level three's own creatures, its one machine and its one officer: the burrower, the Dredge, the sunback, the bonekite and the raider overseer. This file adds their kinds to
+// Level three's own creatures, its one machine and its one officer: the burrower, the Dredge, the sunback, the bonekite and the raiders' quartermaster. This file adds their kinds to
 // Enemies and their models to Models; it loads after both and before game.js, as mechs.js does.
 // The burrower lives in loose sand and swims just under its surface: all that shows is a ridge of plates and the sand it
 // throws up. Bullets do nothing to it down there. It makes for whoever walks on its sand, comes up under them with a bite,
@@ -259,12 +259,12 @@ BRAINS.kite = (e, dt, P, dx, dz, far) => {
   e.yaw = turnTo(e.yaw, Math.atan2(e.vx, e.vz), dt * 4);
   if (out && e.sees && e.wait < 0 && far < 55 && G.time > (G.stoopAt || 0)) { e.state = 'windup'; e.clock = .75; G.stoopAt = G.time + 1.6; Sound.screech(far); }      // they take turns
 };
-// ---- The raider overseer ----
-// The raiders' quartermaster under the sand (level two's overseer is a machine of the mechs: this is a man). He keeps the key to
+// ---- The quartermaster ----
+// The raiders' quartermaster under the sand (the type is called warden here; level two's overseer is another thing altogether). He keeps the key to
 // the strongroom on his belt. Half as tall again as his raiders, shielded, with a heavy rifle he fires in long bursts; and
 // whoever goes to ground where he cannot see them gets a pair of bombs thrown onto the spot.
 TYPES.warden = {
-  name: 'Raider overseer', hp: 420, shield: 180, armor: 1, speed: 16, half: 2.2, tall: 13.5, step: 3, jump: 42, pace: .5, blob: 3.2, gore: 23, bits: 40, eye: 11.5, col: [.9, .7, .2], head: 1.5,
+  name: 'The Quartermaster', hp: 420, shield: 180, armor: 1, speed: 16, half: 2.2, tall: 13.5, step: 3, jump: 42, pace: .5, blob: 3.2, gore: 23, bits: 40, eye: 11.5, col: [.9, .7, .2], head: 1.5,
   onDie(e) { if (game().wardenDown) game().wardenDown(e); }
 };
 WEAK.warden = 'fire';

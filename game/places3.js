@@ -60,7 +60,7 @@ const EXIT3 = { door: [430, 453, 394, 409], way: [379, 386, 38], x0: 405, steps:
 EXIT3.top = EXIT3.way[2] + EXIT3.steps;                                  // the first cube of air at the head of the stairs
 EXIT3.out = [EXIT3.x0 - EXIT3.steps - 9, EXIT3.x0 - EXIT3.steps - 2];
 // The strongroom's door, in the west wall of the Weighing Hall: its z from, to, and the x of the shutter. A field stands behind
-// the shutter until the overseer's key drops it. core: the stand the power cores are on (x, y, z).
+// the shutter until the quartermaster's key drops it. core: the stand the power cores are on (x, y, z).
 const STRONG3 = { door: [210, 219], x: 139, core: [124, BASE3.low, 214] };
 // The oculus over the Hall of the Sun: the hole in the roof, and the highest cube of the glass box that stands over it.
 // A field stands round the box until the relays that feed it are broken.
@@ -269,7 +269,7 @@ const POSTS3 = [
   ['slinger', 184, 216, 'foot', 'low'], ['slinger', 190, 284, 'foot', 'low'],
   ['slinger', 176, 100, 'crypt', 'low'], ['pyro', 216, 170, 'crypt', 'low'], ['slinger', 270, 124, 'crypt', 'low'],
   ['slinger', 176, 404, 'stores', 'low'], ['slinger', 224, 330, 'stores', 'low'],
-  // The overseer keeps to the east end of the Granary, behind the bins, with his guard.
+  // The quartermaster keeps to the east end of the Granary, behind the bins, with his guard.
   ['warden', 304, 392, 'overseer', 'low'], ['slinger', 290, 372, 'overseer', 'low'], ['pyro', 318, 378, 'overseer', 'low'], ['slinger', 276, 404, 'overseer', 'low', 1],
   ['slinger', 224, 232, 'pool', 'low'], ['turret', 274, 264, 'pool', 'low', 1], ['pyro', 224, 268, 'pool', 'low'], ['slinger', 300, 204, 'pool', 'low'],
   // The Sanctum: the silo's keeper and its guns on the floor, a watch on the gallery, and the crew of the control room.
