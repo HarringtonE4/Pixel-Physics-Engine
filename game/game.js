@@ -261,6 +261,7 @@ const NAMES = ['', 'The Ironwood', 'The Meridian', 'The Buried Temple', 'Pale An
 function show(id) {
   for (const s of ['menu', 'title', 'pause', 'end']) $(s).hidden = s !== id;
   side(null); sure(false);
+  Sound.title(id === 'menu' || id === 'title');                 // the title screen and the briefings have the game's own tune
   if (id === 'pause') $('setSlot').append($('settings'));     // the one set of sliders sits on whichever screen is up
   if (id === 'menu') $('newgame').focus({ preventScroll: true });
 }
@@ -358,7 +359,7 @@ function setLevel(n, carry, menu) {
   const M = MISSIONS[n] || null, from = M || ONE;
   // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
   if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
-    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, set: { vol: Sound.volume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
+    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
     try { history.replaceState(null, '', M && M.tall ? '#level' + n : location.pathname + location.search); } catch (e) {}
     $('go').disabled = true; $('go').textContent = 'Loading';
     G.state = 'title';                                        // so that the page does not ask whether to leave
@@ -373,6 +374,7 @@ function setLevel(n, carry, menu) {
   Object.assign(LEVEL, ONE.PLACES, M ? M.PLACES : null);
   if (M && M.enter) M.enter();
   Render.space = M && M.space || 0;
+  Sound.scene(M && M.sound || 'forest');                       // how the level sounds, and its music (see audio.js)
   if (worker) { worker.terminate(); worker = null; }
   G.ready = false; G.epoch = 0; G.marksNow = null; fresh = false; changed.clear();
   if (World.vox) World.vox.fill(0);
@@ -413,12 +415,15 @@ $('retry').onclick = revive;
 $('again').onclick = restart;
 $('restart').onclick = restart;
 // Sound, mouse speed and difficulty are remembered on this device, where the browser allows it.
-const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, sens: G.sens, hard: G.hard, res: G.res || 1 })); } catch { /* not allowed here */ } };
+const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1 })); } catch { /* not allowed here */ } };
 function setHard(h) { G.hard = h; for (const b of document.querySelectorAll('[data-hard]')) b.classList.toggle('on', +b.dataset.hard === h); }
-try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
+try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
 setHard(G.hard);
 for (const b of document.querySelectorAll('[data-hard]')) b.onclick = () => { setHard(+b.dataset.hard); keep(); };
 $('vol').oninput = e => { Sound.volume = e.target.value / 100; keep(); };
+$('mus').oninput = e => { Sound.musicVolume = e.target.value / 100; keep(); };
+// Browsers allow sound only after a click or a key: the first one of either starts it, so the title screen has its music.
+for (const on of ['pointerdown', 'keydown']) addEventListener(on, () => Sound.start(), { once: true, capture: true });
 $('res').oninput = e => { G.res = e.target.value / 100; keep(); };
 $('sens').oninput = e => { G.sens = e.target.value / 100; keep(); };
 function say(big, small, secs = 4) { G.msg = { big, small, t: 0, dur: secs }; }
@@ -507,7 +512,7 @@ function fire() {
   Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, TRACE, .1, .06);
   Fx.cube(m, .55 + rand(.3), [1, .9, .6], 2);
   Fx.light(m, 16, [1.6, 1.2, .6], .06);
-  Sound.shot(); Enemies.noise(P.x, P.z, 60);
+  Sound.shot(G.has.heavy); Enemies.noise(P.x, P.z, 60);
   const steady = P.crouch ? .5 : 1;
   P.kick = 1; P.pitch += (.004 + rand(.004)) * steady; P.yaw += rand(-.003, .003) * steady; G.shake = Math.max(G.shake, .1);
 }
@@ -1210,7 +1215,7 @@ function director(dt) {
   const done = G.mission ? G.mission.done(P) : [G.opened, !G.nest[FIRST_NEST].alive || G.through, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.domeDown, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
   let st = 0;
   while (st < STAGES.length - 1 && done[st]) st++;
-  if (st !== G.stage) { G.stage = st; say(STAGES[st].title, STAGES[st].hint, 7); Sound.ui(); }
+  if (st !== G.stage) { G.stage = st; say(STAGES[st].title, STAGES[st].hint, 7); }      // soundStep plays the few notes that go with it
   G.stageNow = STAGES[G.stage];
   const S = STAGES[G.stage], c = LEVEL.cell, g = LEVEL.generator, k = LEVEL.console;
   const b1 = LEVEL.bore, b2 = LEVEL.bore2;
@@ -1274,7 +1279,7 @@ function director(dt) {
   }
   SECRETS.forEach(([x, z, r, name, loot], k) => {
     if (G.secrets[k] || Math.hypot(P.x - x, P.z - z) > r) return;
-    G.secrets[k] = true; Sound.ui();
+    G.secrets[k] = true; Sound.sting('secret');
     say('Secret found', name + '. ' + G.secrets.filter(Boolean).length + ' of ' + SECRETS.length + '.', 4);
     loot.forEach((kind, n) => G.drop(kind, P.x + (n ? 3 : -3), P.y + 1, P.z));
   });
@@ -1345,6 +1350,29 @@ const sharp = (() => {                         // lowers the picture's resolutio
     }
   };
 })();
+// What the game tells the sound each frame: whether the big fight is on, how the marshal is, and whether there is a roof overhead.
+// It also plays the few notes for an objective done and for a boss arriving or going down, for every level alike.
+const ROOF = [[0, 1, 0], [.57, .82, 0], [-.57, .82, 0], [0, .82, .57], [0, .82, -.57], [.87, .5, 0], [-.87, .5, 0], [0, .5, .87], [0, .5, -.87]];
+const heard = { boss: null, stage: 0, roofIn: 0, under: 0 };
+function soundStep(dt, playing) {
+  const P = G.player;
+  if (playing) {
+    const b = G.enemies.find(e => (e.T.boss || e.T.theme === 'boss') && !e.dead && !e.idle) || null;
+    if (b && !heard.boss) Sound.sting('boss'); else if (heard.boss && !b && heard.boss.dead) Sound.sting('bossDown');
+    heard.boss = b; Sound.boss(!!b);
+    if (G.stage > heard.stage && G.time > 1) Sound.sting('objective');
+    heard.stage = G.stage;
+    Sound.vital(P.dead ? 1 : P.hp / 100);
+    // Under a roof the air of a place changes. Nine looks upward, now and then; most must agree before it counts as indoors or as out.
+    if ((heard.roofIn -= dt) <= 0) {
+      heard.roofIn = .4;
+      let n = 0; const o = [P.x, P.y + P.tall + .5, P.z];
+      for (const d of ROOF) if (World.ray(o, d, 100)) n++;
+      if (n >= 8) heard.under = 1; else if (n <= 5) heard.under = 0;
+      Sound.inside(heard.under);
+    }
+  } else if (G.state !== 'pause') { heard.boss = null; heard.stage = G.stage; heard.under = 0; Sound.boss(false); Sound.vital(1); Sound.inside(0); }
+}
 const scratch = new Float32Array(16 * 12), NONE = [0, 0, 0, 0];
 let last = 0, fieldAt = 0;
 function frame(now) {
@@ -1353,6 +1381,7 @@ function frame(now) {
   last = now;
   if (!World.vox || Render.lost) { sharp.rest(); return; }
   const playing = G.state === 'play';
+  soundStep(dt, playing);
   if (playing || G.state === 'won' || G.state === 'lost') {
     G.time += playing ? dt : 0;
     G.beamNear = 1e9;
@@ -1422,8 +1451,9 @@ requestAnimationFrame(frame);
 // The page was loaded again to change level (see setLevel): go to the level that was asked for, with what the player carried.
 function arrive(a) {
   if (!a) return;
+  Sound.start();                                              // the sound was on before the page loaded again: most browsers let it carry on without another click
   const o = a.set;                                            // the settings too, where the browser does not keep them itself
-  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
+  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
   if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry, a.menu); else if (a.level > 1) connect();
   else if (!a.menu) show('title');                            // level one, picked while another level's map was up
 }

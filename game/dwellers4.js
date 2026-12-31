@@ -212,6 +212,7 @@ BRAINS.hailer = (e, dt, P, dx, dz, far) => {
 // she tears out of the lake and throws. Her charge scores the ice behind her: where she has run, it is one cube thick.
 const turn4 = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + Math.max(-k, Math.min(k, d)); };
 TYPES.queen = {
+  theme: 'boss',                                               // the level's boss music plays while she is up
   name: 'Rime queen', hp: 2400, shield: 0, armor: 1, speed: 15, half: 3.8, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.4, gore: 6, bits: 90, eye: 12, col: [.7, .9, 1], big: true, head: 1.3,
   takes(e, amount, how) {
     if (how === 'cold') return 0;                             // the water is her brood's, and hers

@@ -76,6 +76,7 @@ Models.RIGS.burrower = a => {
 // on its back: under falling sand they choke, and for a few seconds it stands coughing with its plates open. The level says
 // when (e.choke): this file only knows what a choking Dredge does.
 TYPES.dredge = {
+  theme: 'boss',                                               // the level's boss music plays while it is up
   name: 'The Dredge', hp: 1400, shield: 0, armor: 1, speed: 14, half: 4, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.6, gore: 23, bits: 90, eye: 10, col: [.9, .55, .15], big: true, head: 1.3,
   takes(e, amount, how) {
     if (e.choke > 0) return amount;

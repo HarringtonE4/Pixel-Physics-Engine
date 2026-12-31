@@ -309,6 +309,7 @@ const mission = {
   loading: 'Loading the ice',
   intro: ['Pale Anchor', 'A quarter of the pull you are used to: hold the jump and it goes four times as high, tap it for a hop, and you come down slowly. The field is still coming down round her. The Ice Works is north, up the valley under the pipe.'],
   space: -2,
+  sound: 'ice',                                                // its air and its music: see audio.js
   orbit: [256, 64, 428, 84, 40],                               // the title screen's camera: round the ship in the Bowl
   traits: { 1: ['Glacier', 'the asteroid itself: it chips, a blast holes it, and anything hot melts it to water. Under the ice it is rock, which only breaks'], 6: ['Clear ice', 'it shatters, melts and floats'], 2: ['Miners\' stone', 'bullets do not mark it: acid eats it'], 9: ['Pump oil', 'it burns, and fire runs along it'] },
 
@@ -656,7 +657,7 @@ const mission = {
     queen(m, dt, P);
     SECRETS4.forEach(([x, y, z, r, name, loot], k) => {
       if (m.secrets[k] || Math.hypot(P.x - x, P.z - z) > r || Math.abs(P.y - y) > 8 || !P.ground) return;
-      m.secrets[k] = true; Sound.ui();
+      m.secrets[k] = true; Sound.sting('secret');
       say('Secret found', name + '. ' + m.secrets.filter(Boolean).length + ' of ' + SECRETS4.length + '.', 4);
       loot.forEach((kind, n) => G.drop(kind, P.x + (n ? 3 : -3), P.y + 1, P.z));
     });

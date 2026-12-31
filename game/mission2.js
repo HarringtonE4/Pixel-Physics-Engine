@@ -116,6 +116,7 @@ const mission = {
   loading: 'Loading the Meridian',
   intro: ['The Meridian', 'Docked. No welcome, no lights on the hangar deck. Lower the ramp when you are ready.'],
   space: 1,
+  sound: 'ship',                                               // its air and its music: see audio.js
   orbit: [70, 16, 128, 30, 24],                                // the title screen's camera: round the rescue ship in the hangar
   pylonName: 'FIELD RELAY',
   traits: { 1: ['Outer hull', 'the keel, the ribs and the roof: nothing breaks them'], 23: ['Metal', 'the ship is built of it: hard, but beams, blasts and acid get through'], 24: ['Plastic', 'panels and lockers: bullets go straight through'], 19: ['Glass', 'a hole through the hull lets the air out'], 25: ['Hull plate', 'a hole through the hull lets the air out'], 33: ['Field', 'holds air in, and you out'], 26: ['Core', 'lit, and hard: blasts and electricity break it'], 36: ['Ceramic', 'cracks under fire, and holds molten metal'], 10: ['Molten metal', 'burns whatever stands in it; water turns it to stone'] },
@@ -399,7 +400,7 @@ const mission = {
     // ---- Secrets, and how tense the music is ----
     SECRETS.forEach(([x, z, r, name, loot], k) => {
       if (G.secrets[k] || Math.hypot(P.x - x, P.z - z) > r) return;
-      G.secrets[k] = true; Sound.ui();
+      G.secrets[k] = true; Sound.sting('secret');
       say('Secret found', name + '. ' + G.secrets.filter(Boolean).length + ' of ' + SECRETS.length + '.', 4);
       loot.forEach((kind, n) => G.drop(kind, P.x + (n ? 3 : -3), P.y + 1, P.z));
     });

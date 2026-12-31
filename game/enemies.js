@@ -548,7 +548,7 @@ function die(e, dir) {
   if (e.type === 'spitter') G.drop('melter', e.x + 6, e.y + 2, e.z);
   if (e.type === 'spit' && Math.random() < .15) G.drop('melter', e.x, e.y + 1, e.z);
   if (e.type === 'raider') { const r = Math.random(); if (r < .4) G.drop(G.dropOf[e.kind], e.x, e.y + 1, e.z); else if (r < .55) G.drop(r < .48 ? 'medkit' : 'ammo', e.x, e.y + 1, e.z); }
-  G.kills++;
+  G.kills++; Sound.kill(e.far, e.top > 300);
 }
 // A blast went off: who is near enough to be hurt and thrown? who: 1 the player's, 2 an enemy's, 0 the map's own.
 function blast(b) {

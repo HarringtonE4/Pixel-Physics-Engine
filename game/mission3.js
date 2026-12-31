@@ -138,6 +138,7 @@ const mission = {
   loading: 'Loading the desert',
   intro: ['The Meridian', 'She is down and held. Out through the broken window lie the dunes, and a sun that burns through a suit in seconds: keep to the shade.'],
   space: -1,
+  sound: 'desert',                                             // its air and its music: see audio.js
   orbit: [120, 82, 322, 70, 104],                              // the title screen's camera: round the ship's bow on the dunes
   traits: { 1: ['Bedrock', 'the rock the temple is cut from: here it chips like stone, and a blast holes it'], 4: ['Sand', 'it slides to rest at a slope you can walk up'], 2: ['Old masonry', 'the builders\' stone, soft with age: a few shots go through it and a blast holes it, and where it is an outer wall the desert is behind it'], 19: ['Glass', 'it holds the desert up until somebody breaks it'], 26: ['Lantern', 'a lit core in a glass case: break the glass and it goes out in sparks'] },
 
@@ -335,7 +336,7 @@ const mission = {
     }
     SECRETS3.forEach(([x, y, z, r, name, loot], k) => {
       if (m.secrets[k] || Math.hypot(P.x - x, P.z - z) > r || Math.abs(P.y - y) > 8) return;
-      m.secrets[k] = true; Sound.ui();
+      m.secrets[k] = true; Sound.sting('secret');
       say('Secret found', name + '. ' + m.secrets.filter(Boolean).length + ' of ' + SECRETS3.length + '.', 4);
       loot.forEach((kind, n) => G.drop(kind, x + (n ? 3 : -3), y + 1, z));
       if (k === 2 && !m.trap) {                                // the idol: the builders' trap goes off, a hatch in the roof over the shrine's door
