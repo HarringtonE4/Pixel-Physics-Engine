@@ -173,7 +173,18 @@ void main(){
           if(m==17&&(c.y&3)==3)base=vec3(.8,.72,.6);
           if(m==27)base*=.86+.28*fract(sin(float(c.x*13+c.z*7))*43.7);                 // patchy grass
           if(m==1&&space>.5){ivec3 q=c&7;base*=(q.x==0||q.y==0||q.z==0?.74:1.)*vec3(.92,.97,1.06);}      // the ship's frame: plates with seams
-          else if(m==1&&desert())base*=(.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3))*vec3(1.22,1.02,.84)*(p.y<under&&(c.y&7)==3?.8:1.);      // sandstone, cut in courses inside the base
+          else if(m==1&&desert()){                                           // sandstone
+            base*=(.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3))*vec3(1.22,1.02,.84);
+            if(p.y<under){                                                    // inside the temple: dressed blocks in courses, flagstones underfoot, and a painted band along the walls of each deck
+              int u=int(under),shift=((c.y>>2)&1)*4;
+              bool joint=n.y!=0.?((c.x&7)==0||(c.z&7)==0):((c.y&3)==3||(n.x!=0.?((c.z+shift)&7)==0:((c.x+shift)&7)==0));
+              if(joint)base*=.72;
+              else if(n.y==0.&&((c.y>=u-10&&c.y<=u-8)||(c.y>=u-36&&c.y<=u-34))){
+                int g=n.x!=0.?c.z:c.x;float h=fract(sin(float((g>>1)*7+c.y*13))*43.7);
+                base*=h>.5?vec3(1.3,.6,.4):h>.2?vec3(.6,.8,.85):vec3(1.25,1.05,.6);
+              }
+            }
+          }
           else if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
           base=light(base,p,n,c);
         }

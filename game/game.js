@@ -1183,7 +1183,7 @@ function director(dt) {
   // Whoever lives near enough is put in place; the rest of the map waits.
   for (const o of G.posts) {
     const [what, x, z, group, more] = o.p;
-    if (o.done || Math.hypot(x - P.x, z - P.z) > 190 || G.enemies.length >= MOST_ALIVE + 10 || (more && more.dome && !G.domeDown)) continue;
+    if (o.done || Math.hypot(x - P.x, z - P.z) > 190 || G.enemies.length >= MOST_ALIVE + 10 || (more && more.dome && !G.domeDown) || (G.mission && G.mission.waits && G.mission.waits(o.p, P))) continue;      // a mission may hold a post back: decks that lie over one another are near on the map and far on foot
     o.done = true;
     if (more && more.nest !== undefined && !G.nest[more.nest].alive) continue;
     const type = RAIDERS.has(what) ? 'raider' : what;

@@ -7,20 +7,47 @@ console.log('size', S.W, S.H, S.D, 'built in', Date.now() - t, 'ms');
 const names = S.NAMES, show = () => names.map((n, i) => S.count[i] ? n + ' ' + S.count[i] : '').filter(Boolean).slice(2).join(', ');
 console.log(show());
 const time = n => { let sum = 0, worst = 0; for (let k = 0; k < n; k++) { const s = performance.now(); S.step(); const d = performance.now() - s; sum += d; worst = Math.max(worst, d); } return 'mean ' + (sum / n).toFixed(2) + ' ms, worst ' + worst.toFixed(1) + ' ms'; };
-const glass = S.count[19], core = S.count[26], metal = S.count[23];
+const glass = S.count[19], core = S.count[26], metal = S.count[23], stone = S.count[2];
+// The marks the worker sends, by name.
+const mk = () => { const k = S.marks(), a = 1 + k[0], lamps = k[a + 2], o = a + 3 + lamps; return { leaks: k.slice(1, a), silo: k[a], sky: k[a + 1], lamps: k.slice(a + 3, o), lift: k.slice(o, o + 5), tube: k.slice(o + 5, o + 8), heart: k[o + 8], shield: k[o + 9], relays: k.slice(o + 10, o + 12), field: k[o + 12] }; };
 console.log('first 300 ticks:', time(300), '| awake blocks', S.awakeBlocks());
 console.log('next 600 ticks:', time(600), '| awake blocks', S.awakeBlocks());
 console.log('quiet 200 ticks:', time(200), '| awake blocks', S.awakeBlocks());
 const falling = S.chunkList().filter(c => c.id && !c.rest).length;
 console.log('bodies', S.bodyList().length, 'falling chunks', falling);
 for (const b of S.bodyList().slice(0, 8)) console.log('  body at', b.p.map(Math.round).join(','), 'cubes', b.n);
-// Sand that is where no sand should be: under the roof, away from the plug.
 const type = (x, y, z) => S.typeAt(S.at(x, y, z));
-let stray = 0;
-for (let y = B.low; y < B.roof; y++) for (let z = B.z0; z <= B.z1; z += 3) for (let x = 140; x < 960; x += 3) if ((x < 470 || x > 610) && type(x, y, z) === 4) { let f = y; while (type(x, f, z) === 4) f--; if (type(x, f, z) !== 23) stray++; }      // sand standing on metal is in one of the glass hoppers
-console.log('sand under the roof away from the plug:', stray);
-const ok = S.bodyList().length === 0 && !falling && S.count[19] === glass && S.count[26] === core && S.count[23] === metal && !stray;
-console.log(ok ? 'ok   the base stands: nothing is falling, no glass, lantern or metal was lost, and the roof holds the sand' : 'FAIL');
+// How much sand lies in a box of the temple.
+const sandIn = (x0, y0, z0, x1, y1, z1) => { let n = 0; for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (type(x, y, z) === 4) n++; return n; };
+const R = L.ROOMS3, inRooms = () => Object.keys(R).map(k => k + ' ' + sandIn(R[k].x0, R[k].y0, R[k].z0, R[k].x1, R[k].y1, R[k].z1)).join(', ');
+console.log('sand lying in each room:', inRooms());
+const ok = S.bodyList().length === 0 && !falling && S.count[19] === glass && S.count[26] === core && S.count[23] === metal && S.count[2] === stone && S.awakeBlocks() < 40;
+console.log(ok ? 'ok   the temple stands: nothing is falling, no glass, lantern, metal or masonry was lost, and the sand lies still' : 'FAIL');
+if (process.argv[2] === 'wall') {
+  // Old masonry: blow a hole in each stretch from inside the room, and the desert behind it must come in.
+  let all = true;
+  L.SANDWALLS3.forEach((q, n) => {
+    const m = (q.from + q.to) >> 1, deck = q.decks[0], y = (deck === 'low' ? B.low : B.up) + 5, x = q.along === 'x' ? m : q.at, z = q.along === 'x' ? q.at : m;      // a grenade against the wall's face
+    const box = q.along === 'x' ? [q.from - 30, y - 5, Math.min(q.at, q.at - q.side * 40), q.to + 30, y + 12, Math.max(q.at, q.at - q.side * 40)] : [Math.min(q.at, q.at - q.side * 40), y - 5, q.from - 30, Math.max(q.at, q.at - q.side * 40), y + 12, q.to + 30];
+    const before = sandIn(...box);
+    S.command({ k: 'boom', x, y, z, r: 6.5, who: 1 });
+    for (let k = 0; k < 600; k++) S.step();
+    const after = sandIn(...box);
+    console.log(`masonry ${n} (${q.along} ${q.at}, ${deck} deck): a blast at ${x},${y},${z}; sand in the room beside it ${before} -> ${after}`);
+    if (after - before < 400) all = false;
+  });
+  console.log(all ? 'ok   every stretch of old masonry lets the desert in when it is holed' : 'FAIL');
+}
+if (process.argv[2] === 'relay') {
+  // The relays and the field round the oculus.
+  const a = mk(), field0 = S.count[33], [x, y, z] = L.RELAYS3[0];
+  S.command({ k: 'smash', x: x + 1, y: y + 17, z: z + 1, r: 5, d: [0, 1, 0], force: .5, chance: 1 }); for (let k = 0; k < 30; k++) S.step();
+  const b = mk();
+  S.command({ k: 'act', what: 'oculus' }); for (let k = 0; k < 120; k++) S.step();
+  const c = mk();
+  console.log(`relays ${a.relays} field ${a.field} (${field0} cubes) -> after a hit ${b.relays.map(v => v.toFixed(2))} -> after the command field ${c.field} (${S.count[33]} cubes); oculus glass ${a.sky ? 'gone' : 'whole'}`);
+  console.log(a.relays[0] === 1 && a.relays[1] === 1 && !a.field && b.relays[0] < .8 && b.relays[1] === 1 && c.field === 1 && S.count[33] < field0 - 1000 && !c.sky ? 'ok   the relays are whole, one breaks, and the field round the oculus comes down when told' : 'FAIL');
+}
 if (process.argv[2] === 'leak') {
   const top = (x, z, from, to) => { for (let y = from; y >= to; y--) if (type(x, y, z) === 4) return y + 1; return to; };
   const l = L.LEAKS3[0], T = L.TERRACE3;
@@ -34,7 +61,7 @@ if (process.argv[2] === 'lift') {
   // The lift: let the sand out of the hopper and a body standing on the platform rides down; fill the hopper and it rides up.
   const fs = require('fs'), World = new Function('MAPW', 'MAPH', 'MAPD', fs.readFileSync(__dirname + '/world.js', 'utf8') + '\nreturn World;')(S.W, S.H, S.D);
   const l = L.LIFT3, body = { x: (l.x0 + l.x1) / 2, y: l.high, z: (l.z0 + l.z1) / 2, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0 };
-  const lift = () => S.marks().slice(-10, -5);
+  const lift = () => mk().lift;
   const run = (secs, label) => {
     let worst = 0;
     for (let s = 1; s <= secs; s++) {
@@ -54,7 +81,7 @@ if (process.argv[2] === 'lift') {
 if (process.argv[2] === 'tube') {
   // The mining laser: start it, let it run, and a body must be able to walk from the Cistern through the tube into the Engine Deep.
   const fs = require('fs'), World = new Function('MAPW', 'MAPH', 'MAPD', fs.readFileSync(__dirname + '/world.js', 'utf8') + '\nreturn World;')(S.W, S.H, S.D);
-  const T = L.TUBE3, tube = () => S.marks().slice(-5, -2);
+  const T = L.TUBE3, tube = () => mk().tube;
   S.command({ k: 'act', what: 'laser', on: true });
   let n = 0, sum = 0, worst = 0;
   while (!tube()[2] && n < 60 * 120) { const t = performance.now(); S.step(); const d = performance.now() - t; sum += d; worst = Math.max(worst, d); n++; if (n % 600 === 0) console.log(`${n / 60} s: tube ${Math.round(tube()[1] * 100)}%`); }
@@ -62,19 +89,19 @@ if (process.argv[2] === 'tube') {
   let left = 0;
   for (let x = T.x0; x <= T.x1; x++) for (let y = T.y0; y < T.y0 + T.high; y++) for (let z = T.z0; z <= T.z1; z++) if (S.typeAt(S.at(x, y, z)) === 4) left++;
   L.markDirty(); S.refresh(); World.vox = S.vox;
-  const P = { x: T.x0 - 14, y: T.y0, z: 128, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0 };
+  const P = { x: T.x0 - 14, y: T.y0, z: (T.z0 + T.z1 + 1) / 2, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0 };
   for (let t = 0; t < 60 * 20 && P.x < T.x1 + 10; t++) World.move(P, 1 / 60, 1, 0, 30, false);
   const falling = S.chunkList().filter(c => c.id && !c.rest).length;
   console.log(`through in ${(n / 60).toFixed(0)} s; step mean ${(sum / n).toFixed(1)} ms, worst ${worst.toFixed(0)} ms; sand left in the bore ${left}; falling pieces ${falling}, bodies ${S.bodyList().length}; walker reached x ${P.x.toFixed(0)} at height ${P.y.toFixed(1)}`);
   console.log(tube()[2] && P.x >= T.x1 + 10 && !falling ? 'ok   the laser melted a tube through the plug and a walker went through it' : 'FAIL');
   // The heart and the field: the field goes when told, and the heart's glass is all there.
-  const m0 = S.marks().slice(-2); S.command({ k: 'act', what: 'shield' }); S.step(); const m1 = S.marks().slice(-2);
+  const q0 = mk(), m0 = [q0.heart, q0.shield]; S.command({ k: 'act', what: 'shield' }); S.step(); const q1 = mk(), m1 = [q1.heart, q1.shield];
   console.log(m0[0] === 1 && m0[1] === 0 && m1[1] === 1 ? 'ok   the heart is whole and the field over the silo door came down' : `FAIL heart ${m0} ${m1}`);
 }
 if (process.argv[2] === 'plasma') {
   // Plasma on the sand plug: the cube struck is gone, the sand touching it is glass, and a second shot goes on through the glass.
-  const y = B.low + 5, z = 128, T = (x, yy = y, zz = z) => S.typeAt(S.at(x, yy, zz));
-  let x = 480; while (T(x) !== 4 && x < 560) x++;                    // the first sand going east at that height
+  const y = B.low + 5, z = (L.TUBE3.z0 + L.TUBE3.z1 + 1) >> 1, T = (x, yy = y, zz = z) => S.typeAt(S.at(x, yy, zz));
+  let x = L.TUBE3.gun[0] + 14; while (T(x) !== 4 && x < L.TUBE3.x1) x++;                    // the first sand going east at that height
   const sand0 = S.count[4], glass0 = S.count[19];
   S.command({ k: 'plasma', c: [x, y, z] }); S.step();
   const one = T(x) !== 4 && T(x + 1) === 19 && T(x + 1, y, z + 1) === 19 && T(x + 1, y - 1, z) === 19;
