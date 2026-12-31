@@ -929,7 +929,8 @@ function blast({ x: X, y: Y, z: Z, r: R, gun, who = 0 }) {
       const i = at(cx, cy, cz);
       if (i !== last) {
         last = i;
-        power -= TOUGH[typeAt(i)];
+        const t = typeAt(i);
+        power -= t === WALL && crumbles(i) ? SOFT_TOUGH : TOUGH[t];
         if (power <= 0) break;
         const j = cx - bx + S * (cz - bz + S * (cy - by));
         if (j >= 0 && j < S * S * S && reach3[j] < power) reach3[j] = power;
@@ -941,7 +942,9 @@ function blast({ x: X, y: Y, z: Z, r: R, gun, who = 0 }) {
   for (let y = 0; y < S; y++) for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
     const e = reach3[x + S * (z + S * y)] / R;
     if (!e) continue;
-    const i = at(bx + x, by + y, bz + z), t = typeAt(i), r = rnd(i, 41 + bangs % 7), chance = r % 100;
+    const i = at(bx + x, by + y, bz + z), r = rnd(i, 41 + bangs % 7), chance = r % 100;
+    let t = typeAt(i);
+    if (t === WALL) { if (!crumbles(i)) continue; unwall(i); t = STONE; broke = true; if (chance >= 25) { put(i, chance < 60 ? SMOKE : EMPTY); continue; } }      // bedrock that can break: a quarter of it flies as stone
     if (SOLID[t]) broke = true;
     let after = e > .3 && chance < (gun ? 6 : 45) ? FIRE : chance < 60 ? SMOKE : EMPTY, thrown = 0;
     switch (t) {
@@ -1437,6 +1440,11 @@ let events = [];                       // blasts since the page last heard, so i
 // How well a material stands up to a hit: 1 never breaks, 0 always does.
 const HARD = Float32Array.of(0, 1, .62, .3, 0, 0, .35, 0, 0, 0, 0, 0, .2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .95, 0, .9, .93, .25, 0, 0, .95, .25, 0, 1, .2, .2, .4, .25);
 const inside = (x, y, z) => x >= 1 && y >= 1 && z >= 1 && x < W - 1 && y < H - 1 && z < D - 1;
+// Bedrock never breaks, unless a level says that some of it can (level three's temple is cut from it). softWall(i): may this
+// cube of bedrock break? It is then as hard as SOFT_HARD to a blow and as SOFT_TOUGH to a blast. It still never falls.
+let softWall = null, SOFT_HARD = .62, SOFT_TOUGH = 2;
+const crumbles = i => softWall !== null && softWall(i);
+function unwall(i) { count[WALL]--; count[EMPTY]++; cell[i] = EMPTY; piece[i] = 0; if (SOLID[cell[i + (1 << YS)] & 255]) solidsChanged = true; wake(i); }      // whatever stood on it may stand on nothing now
 
 // A cube leaves the grid and flies.
 function fling(i, t, vx, vy, vz) {
@@ -1471,15 +1479,19 @@ function smash({ x, y, z, r = 1.3, d = [0, 1, 0], force = .4, chance = 1, only =
   for (let Y = -R; Y <= R; Y++) for (let Z = -R; Z <= R; Z++) for (let X = -R; X <= R; X++) {
     const far = Math.hypot(X, Y, Z);
     if (far > r || !inside(X0 + X, Y0 + Y, Z0 + Z)) continue;
-    const i = at(X0 + X, Y0 + Y, Z0 + Z), t = typeAt(i);
-    if (t === EMPTY || t === WALL || (KIND[t] === TIMED && t !== EMBER)) continue;
+    const i = at(X0 + X, Y0 + Y, Z0 + Z);
+    let t = typeAt(i);
+    const rock = t === WALL;
+    if (t === EMPTY || (rock && !crumbles(i)) || (KIND[t] === TIMED && t !== EMBER)) continue;
     if (push && piece[i]) shoveOn(i, d, push);
     if (t === TNT) { put(i, LIT, 4 + rnd(i, 82) % 6); continue; }
     if (t === GLASS) { shatterGlass(X0 + X, Y0 + Y, Z0 + Z, 3, d); continue; }
-    if (HARD[t] > only) continue;
+    const hard = rock ? SOFT_HARD : HARD[t];
+    if (hard > only) continue;
     const q = rnd(i, 83 + tick % 17);
-    if (q % 1000 >= chance * (1 - far / (r + .5)) * (1 - HARD[t]) * 1000) continue;
+    if (q % 1000 >= chance * (1 - far / (r + .5)) * (1 - hard) * 1000) continue;
     broke++;
+    if (rock) { unwall(i); if (q >>> 26 & 1) { put(i, SMOKE); continue; } t = STONE; }      // bedrock: half goes to dust, the rest flies as stone
     const wild = b => ((q >>> b & 63) - 31.5) / 110;
     if ((q >>> 26 & 3) === 0 && KIND[t] !== LIQUID) put(i, t === STONE || t === BONE ? SMOKE : EMPTY);       // some just crumble to dust
     else fling(i, t === EARTH || t === TURF ? DIRT : t, d[0] * force + wild(8), Math.abs(d[1] * force) * .5 + .12 + Math.abs(wild(14)), d[2] * force + wild(20));
@@ -1505,7 +1517,7 @@ function shoot({ c: [x, y, z], d, n, power = 1 }) {
     }
     return;
   }
-  const broke = t === WALL ? 0 : smash({ x: x + .5, y: y + .5, z: z + .5, r: .9 + .4 * power, d: out, force: .35, chance: power });
+  const broke = t === WALL && !crumbles(i) ? 0 : smash({ x: x + .5, y: y + .5, z: z + .5, r: .9 + .4 * power, d: out, force: .35, chance: power });
   const f = at(x + n[0], y + n[1], z + n[2]);
   if (inside(x + n[0], y + n[1], z + n[2]) && typeAt(f) === EMPTY) {
     if (HARD[t] > .8 && !broke) put(f, FIRE, 2);                // a spark

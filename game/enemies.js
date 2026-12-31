@@ -83,6 +83,10 @@ function skirmish(e, dt, P, dx, dz, far, want) {
   const T = e.T;
   let stuck;
   if (e.topShield && e.shield <= 0 && e.calm < 3.5 && far < 95) stuck = go(e, dt, e.x - dx / far * 24 - dz / far * e.side * 10, e.z - dz / far * 24 + dx / far * e.side * 10, T.speed, null, false);      // shield down: fall back
+  else if (e.goal && !e.sees) {                                // sent somewhere by the level's mission: it goes there, by that place's own way field, until it sees the player
+    const g = e.goal, near = Math.hypot(g.x - e.x, g.z - e.z) < g.r;
+    if (near) { stand(e, dt); e.yaw = turnTo(e.yaw, Math.atan2(g.x - e.x, g.z - e.z), dt * 5); stuck = 0; } else stuck = go(e, dt, g.x, g.z, T.speed, g.field);
+  }
   else if (!e.sees || far > want + 14) stuck = go(e, dt, P.x, P.z, T.speed);
   else if (far < want * .55) stuck = go(e, dt, e.x - dx / far * 20, e.z - dz / far * 20, T.speed * .8, null, false);
   else stuck = go(e, dt, e.x - dz / far * e.side * 14 + dx / far * (far - want) * .3, e.z + dx / far * e.side * 14 + dz / far * (far - want) * .3, T.speed * .6, null, false);

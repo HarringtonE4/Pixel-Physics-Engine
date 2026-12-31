@@ -1,8 +1,9 @@
 // Level three: the raiders' base, buried under the dunes of a desert world. This file is joined between places3.js and sim.js in
 // the worker (and in the tests), where it builds the map out of cubes. The page never loads it: it reads places3.js for where
 // things are. The map is twice as high as the other levels': two decks under one bedrock roof, with the desert lying on the roof.
-// The rock the base is cut from is bedrock, which nothing breaks and which never falls. What the raiders put into it can be
-// shot apart, and the sand above comes down wherever the roof is opened.
+// The rock the base is cut from is bedrock, which never falls. In this level it breaks, about as hard as the builders' stone
+// used to be, except what the level cannot do without (KEEP3 in places3.js). What the raiders put into it can be shot apart,
+// and the sand above comes down wherever the roof is opened.
 
 const MAPW = 512, MAPH = 128, MAPD = 512;
 const LEVEL = LEVEL3;
@@ -31,6 +32,15 @@ function weakSpot3(cells, n, id) {
     m += above[y * 3]; mx += above[y * 3 + 1]; mz += above[y * 3 + 2];
   }
   return weak;
+}
+
+// ---- What breaks ----
+// May this cube of bedrock break? Not the bottom of the map, not the cliffs round it, and not what is listed in KEEP3.
+function softWall3(i) {
+  const x = i & XM, z = i >> XB & ZM, y = i >> YS;
+  if (y < 4 || x < KEEP_EDGE3 || z < KEEP_EDGE3 || x >= MAPW - KEEP_EDGE3 || z >= MAPD - KEEP_EDGE3) return false;
+  for (let k = 0; k < KEEP3.length; k++) { const b = KEEP3[k]; if (x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5] && y >= b[1] && y <= b[4]) return false; }
+  return true;
 }
 
 // ---- Putting cubes down ----
@@ -84,7 +94,8 @@ function desert3() {
     if (x >= SKY3.x0 && x <= SKY3.x1 && z >= SKY3.z0 && z <= SKY3.z1) continue;      // nothing inside the oculus's glass
     if (inShip3(x, z)) continue;                                                    // nor in the Meridian
     const top = duneTop3(x, z), bunker = z >= FREIGHT3.z0 - 2 && z <= FREIGHT3.z1 + 2 && x >= FREIGHT3.x0 - FREIGHT3.steps - 12 && x <= bunkerEast3;      // over the freight stairs the sand lies on the bunker's roof
-    for (let y = bunker ? bunkerTop3(x) + 1 : B3.sand; y < top; y++) { const i = at(x, y, z); if ((cell[i] & 255) === EMPTY) put(i, SAND); }
+    const house = z >= EXIT3.way[0] - 2 && z <= EXIT3.way[1] + 2 && x >= EXIT3.x0 - EXIT3.steps - 12 && x <= EXIT3.x0;                                    // and over the Stair of the Sun on its stair house
+    for (let y = bunker ? bunkerTop3(x) + 1 : house ? houseTop3(x) + 1 : B3.sand; y < top; y++) { const i = at(x, y, z); if ((cell[i] & 255) === EMPTY) put(i, SAND); }
   }
 }
 
@@ -161,14 +172,14 @@ function base3() {
   stairs3(STAIRS3B.x0, B3.low, STAIRS3B.z0, STAIRS3B.z1, rise + 1, 1, B3.low);
   rock3(STAIRS3B.x0 + rise + 1, B3.mid, STAIRS3B.z0, STAIRS3B.x0 + rise + 12, B3.up - 1, STAIRS3B.z1);      // a landing at their head, level with the gallery
 
-  // The silo: a square tower from the floor to the roof, with a door at its foot. Its roof is a metal hatch with the dunes on it.
+  // The silo: a square tower from the floor to the roof, with a door at its foot.
   const s = SILO3, w = s.wall, top = B3.sand - 1;
   rock3(s.x0 - w, B3.low, s.z0 - w, s.x1 + w, B3.roof - 1, s.z1 + w);
   air3(s.x0, B3.low, s.z0, s.x1, top - 2, s.z1);
   air3(s.x0 - w, B3.low, s.door[0], s.x0 - 1, s.door[2], s.door[1]);
-  air3(s.x0 - 1, top - 1, s.z0 - 1, s.x1 + 1, top, s.z1 + 1);
-  fill3(s.x0 - 1, top - 1, s.z0 - 1, s.x1 + 1, top, s.z1 + 1, (x, y, z) => x % 6 === 0 || z % 6 === 0 ? DARK : METAL);
-  lever3(...LEVEL3.siloLever);
+  rock3(s.x0, B3.roof - 2, s.z0, s.x1, top, s.z1);                                         // its roof is shut for good: the way out is the Stair of the Sun
+  stair3();
+  strong3();
 
   // The plug: the passage east out of the Cistern, full of sand that has slid out into the rooms at both ends.
   const p = R3.plug;
@@ -204,7 +215,7 @@ function base3() {
   for (const l of LEAKS3) leak3(l);
   for (const d of DOORS3) door3(d);
   for (const l of LANTERNS3) lantern3(...l);
-  for (const r of RELAYS3) relay3(...r);
+  RELAYS3.forEach((r, n) => relay3(...r, n));
 
   // The mining laser: a block of machinery on the Cistern's floor with its barrel toward the plug, and the lever that starts it.
   const [gx, gy, gz] = TUBE3.gun;
@@ -212,6 +223,7 @@ function base3() {
   fill3(gx - 2, gy + 4, gz - 2, gx + 1, gy + 8, gz + 1, () => DARK);
   fill3(gx + 2, gy + 5, gz - 1, gx + 9, gy + 7, gz, (x, y, z) => x % 3 === 0 ? METAL : DARK);
   fill3(gx + 10, gy + 5, gz - 1, gx + 11, gy + 7, gz, () => GLASS);
+  fill3(gx - 3, gy + 4, gz - 4, gx - 3, gy + 9, gz - 4, DARK); fill3(gx - 3, gy + 4, gz + 3, gx - 3, gy + 9, gz + 3, DARK); fill3(gx - 3, gy + 10, gz - 4, gx - 3, gy + 10, gz + 3, DARK);      // the empty frame the core hangs in
   lever3(...LEVEL3.laser);
   // The salvage vault: what the raiders have stripped from ships, in crates and heaps, and the Meridian's drive coil on a stand.
   const V3 = R3.vault, [cx, cy, cz] = LEVEL3.coil;
@@ -280,18 +292,81 @@ function drift3(x, z, y, h) {
     for (let Y = y; Y < top; Y++) { const i = at(x + dx, Y, z + dz); if ((cell[i] & 255) === EMPTY) put(i, SAND); }
   }
 }
-// A field relay: a mast on a foot of rock, with a lit head in a glass case.
-const RELAY_GLASS3 = 152;
-function relay3(x, y, z) {
+// A field relay: a short mast on a foot of rock, with a lit head in a glass case. It stands in a blockhouse of rock with one
+// doorway (RELAY_DOORS3 says in which side), so that it has to be gone in for.
+const RELAY_GLASS3 = 152, RELAY_UP3 = RELAY_HIGH3 - 7;       // how many cubes of glass its case has, and how high the case starts
+function relay3(x, y, z, n) {
+  const h = HOUSE3.half, w = HOUSE3.wall, top = y + HOUSE3.high, side = RELAY_DOORS3[n];
+  rock3(x - h - w + 1, B3.sand, z - h - w + 1, x + h + w, top + w - 1, z + h + w);
+  air3(x - h + 1, y, z - h + 1, x + h, top - 1, z + h);
+  for (let k = 0; k < w + 6; k++) {                            // the doorway, six wide and ten high, and a step or two of open ground before it
+    const d = h + k + 1;
+    if (side === 'n') air3(x - 2, y, z - d + 1, x + 3, y + 9, z - d + 1); else if (side === 's') air3(x - 2, y, z + d, x + 3, y + 9, z + d);
+    else if (side === 'e') air3(x + d, y, z - 2, x + d, y + 9, z + 3); else air3(x - d + 1, y, z - 2, x - d + 1, y + 9, z + 3);
+  }
+  for (const [a, c] of [[x - h + 1, z - h + 1], [x + h, z - h + 1], [x - h + 1, z + h], [x + h, z + h]]) rock3(a, y, c, a, top - 1, c);      // a pilaster in each corner
+  // A blast wall stands inside the doorway, so that nothing can be seen of the relay from outside: the way in is round either end.
+  if (side === 'n') rock3(x - 5, y, z - 7, x + 6, top - 1, z - 6); else if (side === 's') rock3(x - 5, y, z + 7, x + 6, top - 1, z + 8);
+  else if (side === 'e') rock3(x + 7, y, z - 5, x + 8, top - 1, z + 6); else rock3(x - 7, y, z - 5, x - 6, top - 1, z + 6);
+  // The raiders have plated it: bands of dark metal let into the rock, which say that this rock does not break.
+  const o0 = x - h - w + 1, o1 = x + h + w, p0 = z - h - w + 1, p1 = z + h + w;
+  for (let b = y; b <= top + w - 1; b++) for (let c = p0; c <= p1; c++) for (let a = o0; a <= o1; a++) {
+    if (a !== o0 && a !== o1 && c !== p0 && c !== p1) continue;
+    const i = at(a, b, c), edge = (a === o0 || a === o1) && (c === p0 || c === p1);
+    if (typeAt(i) === WALL && typeAt(i - (1 << YS)) === WALL && (edge || b === y + 3 || b === top + w - 2)) { cell[i] = EMPTY; count[WALL]--; count[EMPTY]++; put(i, DARK); }
+  }
   rock3(x - 2, B3.sand, z - 2, x + 3, y - 1, z + 3);
-  fill3(x, y, z, x + 1, y + 13, z + 1, (a, b) => (b - y) % 4 === 3 ? DARK : METAL);
-  fill3(x - 2, y + 14, z - 2, x + 3, y + 19, z + 3, (a, b, c) => a >= x - 1 && a <= x + 2 && c >= z - 1 && c <= z + 2 && b > y + 14 && b < y + 19 ? CORE : GLASS);
-  fill3(x - 2, y + 20, z - 2, x + 3, y + 20, z + 3, DARK);
+  fill3(x, y, z, x + 1, y + RELAY_UP3 - 1, z + 1, (a, b) => (b - y) % 4 === 3 ? DARK : METAL);
+  fill3(x - 2, y + RELAY_UP3, z - 2, x + 3, y + RELAY_UP3 + 5, z + 3, (a, b, c) => a >= x - 1 && a <= x + 2 && c >= z - 1 && c <= z + 2 && b > y + RELAY_UP3 && b < y + RELAY_UP3 + 5 ? CORE : GLASS);
+  fill3(x - 2, y + RELAY_UP3 + 6, z - 2, x + 3, y + RELAY_UP3 + 6, z + 3, DARK);
 }
 function relayLeft3([x, y, z]) {
   let n = 0;
-  for (let b = y + 14; b <= y + 19; b++) for (let c = z - 2; c <= z + 3; c++) for (let i = at(x - 2, b, c), e = i + 5; i <= e; i++) if ((cell[i] & 255) === GLASS) n++;
+  for (let b = y + RELAY_UP3; b <= y + RELAY_UP3 + 5; b++) for (let c = z - 2; c <= z + 3; c++) for (let i = at(x - 2, b, c), e = i + 5; i <= e; i++) if ((cell[i] & 255) === GLASS) n++;
   return n / RELAY_GLASS3;
+}
+// ---- The Stair of the Sun ----
+// A hall off the south side of the Sanctum's gallery. The great door in its roof holds the dunes up; opened, the sand lies in
+// the hall as a ramp, from the floor up to the roof. Part way up it a doorway in the west wall leads to what is left of the
+// stair: a passage, and then steps west inside the rock, up through the sand in a stair house to a door on the dunes.
+const houseTop3 = x => Math.min(EXIT3.top + 14, EXIT3.way[2] + Math.max(0, EXIT3.x0 - x) + 19);
+function stair3() {
+  const E = EXIT3, R = R3.stair, [dx0, dx1, dz0, dz1] = E.door, [wz0, wz1, wy] = E.way, top = B3.sand - 1;
+  air3(dx0, B3.roof, dz0, dx1, top - 2, dz1);                                             // the hole, and the door lying on a ledge round it
+  air3(dx0 - 1, top - 1, dz0 - 1, dx1 + 1, top, dz1 + 1);
+  fill3(dx0 - 1, top - 1, dz0 - 1, dx1 + 1, top, dz1 + 1, (x, y, z) => x % 6 === 0 || z % 6 === 0 ? DARK : METAL);
+  for (let k = 0; k < 6; k++) rock3(R.x0, R.y0, R.z0 + 6 + k * 3, R.x1, R.y0 + (k % 2 ? 0 : 1) - (k > 3 ? 1 : 0), R.z0 + 7 + k * 3);      // the stumps of the fallen flight
+  air3(E.x0 + 1, wy, wz0, R.x0 - 1, R.y1, wz1);                                           // the passage from the doorway
+  for (let x = E.x0 - E.steps - 12; x <= E.x0; x++) rock3(x, B3.sand, wz0 - 2, x, houseTop3(x), wz1 + 2);      // the stair house, solid for now
+  for (let k = 0; k <= E.steps; k++) {
+    const x = E.x0 - k, y = wy + k;                              // y: the first cube of air over this step
+    air3(x, y, wz0, x, Math.min(y + 15, E.top + 12), wz1);
+  }
+  air3(E.x0 - E.steps - 10, E.top, wz0, E.x0 - E.steps - 1, E.top + 12, wz1);             // the room behind the door on the dunes
+  lever3(...E.lever);
+}
+// The great door goes, and the stair house's door with it.
+function openExit3() {
+  const [dx0, dx1, dz0, dz1] = EXIT3.door, top = B3.sand - 1;
+  for (let y = top - 1; y <= top; y++) for (let z = dz0 - 1; z <= dz1 + 1; z++) for (let x = dx0 - 1; x <= dx1 + 1; x++) { const i = at(x, y, z), t = typeAt(i); if (t === METAL || t === DARK) put(i, EMPTY); }
+  for (let y = EXIT3.top; y < EXIT3.top + 12; y++) for (let x = EXIT3.out[0]; x <= EXIT3.out[1]; x++) { emptyLive3(at(x, y, EXIT3.way[1] + 1)); emptyLive3(at(x, y, EXIT3.way[1] + 2)); }
+  solidsChanged = true;
+}
+// ---- The strongroom ----
+// A room in the rock off the Weighing Hall, where the raiders lock up their power cores. Its door is a metal shutter with a
+// field behind it: the field goes when the overseer's key is used. The cores stand on a rack: lit columns, like a lantern's.
+const strongField3 = [];
+function strong3() {
+  const R = R3.strong, S = STRONG3, [z0, z1] = S.door, y = R.y0, [cx, cy, cz] = S.core;
+  air3(S.x - 1, y, z0, S.x, y + 12, z1);
+  strongField3.length = 0;
+  for (let Y = y; Y <= y + 12; Y++) for (let z = z0; z <= z1; z++) { put(at(S.x, Y, z), (Y - y) % 4 === 3 || z === z0 || z === z1 ? DARK : METAL); const i = at(S.x - 1, Y, z); put(i, FIELD); strongField3.push(i); }
+  for (const z of [z0 - 1, z1 + 1]) fill3(S.x + 1, y, z, S.x + 1, y + 13, z, DARK);                                                                // its frame, and a red lamp over it
+  fill3(S.x + 1, y + 13, z0 - 1, S.x + 1, y + 14, z1 + 1, (x, Y, z) => Y === y + 14 ? (Math.abs(z - (z0 + z1) / 2) < 2 ? REDP : EMPTY) : DARK);
+  fill3(cx - 2, cy, cz - 5, cx + 3, cy + 1, cz + 6, (x, Y) => Y === cy + 1 ? DARK : METAL);                                                        // the rack
+  for (const c of [cz - 4, cz, cz + 4]) fill3(cx, cy + 2, c, cx + 1, cy + 7, c + 1, (x, Y) => Y === cy + 7 ? DARK : CORE);
+  for (const [x, z, w, d, h] of [[R.x0 + 1, R.z0 + 1, 6, 5, 5], [R.x0 + 1, R.z1 - 6, 5, 6, 4], [R.x1 - 7, R.z0 + 1, 6, 4, 6]])
+    fill3(x, y, z, x + w - 1, y + h - 1, z + d - 1, (a, Y, b) => a === x || a === x + w - 1 || b === z || b === z + d - 1 || Y === y + h - 1 ? ((a + b + Y) % 4 === 0 ? DARK : METAL) : PLASTIC);
 }
 const oculus3 = [];                                           // every cube of the field round the oculus
 
@@ -540,14 +615,14 @@ function shatterSky3() {
 }
 
 // ---- What the page asks for ----
-const opened3 = { leaks: [], silo: false, freight: false, shield: false, oculus: false };
+const opened3 = { leaks: [], silo: false, freight: false, shield: false, oculus: false, trap: false, strong: false };      // silo: the great door of the Stair of the Sun (it was the silo's hatch once)
 function act3(m) {
   if (m.what === 'leak' && LEAKS3[m.n] && !opened3.leaks[m.n]) { opened3.leaks[m.n] = true; openLeak3(LEAKS3[m.n]); }
-  if (m.what === 'silo' && !opened3.silo) {
-    opened3.silo = true;
-    const s = SILO3, top = B3.sand - 1;
-    for (let y = top - 1; y <= top; y++) for (let z = s.z0 - 1; z <= s.z1 + 1; z++) for (let x = s.x0 - 1; x <= s.x1 + 1; x++) { const i = at(x, y, z), t = typeAt(i); if (t === METAL || t === DARK) put(i, EMPTY); }
-  }
+  if (m.what === 'exit' && !opened3.silo) { opened3.silo = true; openExit3(); }
+  // The strongroom: the key drops the field and the shutter goes up. A core is taken from the rack. A core is hung in the laser.
+  if (m.what === 'strong' && !opened3.strong) { opened3.strong = true; for (const i of strongField3) { if (typeAt(i) === FIELD) put(i, EMPTY); if (typeAt(i + 1) === METAL || typeAt(i + 1) === DARK) put(i + 1, EMPTY); } }
+  if (m.what === 'core') { const [cx, cy, cz] = STRONG3.core; for (let y = cy + 2; y <= cy + 7; y++) for (let x = cx; x <= cx + 1; x++) for (let z = cz; z <= cz + 1; z++) if (typeAt(at(x, y, z)) !== EMPTY) put(at(x, y, z), EMPTY); }
+  if (m.what === 'plug') { const [gx, gy, gz] = TUBE3.gun; fill3(gx - 3, gy + 4, gz - 2, gx - 3, gy + 9, gz + 1, (x, y, z) => typeAt(at(x, y, z)) === EMPTY ? CORE : typeAt(at(x, y, z))); }
   // The lift: down lets the sand out of the hopper, up shuts the hopper and opens the chute in the roof over it.
   if (m.what === 'lift') { if (m.up) { setHatch3(false); setChute3(true); } else { setChute3(false); setHatch3(true); } }
   if (m.what === 'freight' && !opened3.freight) { opened3.freight = true; openFreight3(); }
@@ -562,7 +637,7 @@ function levelTick() {
   tubeTick3();
   if (!sky3.gone && tick % 6 === 0 && skyGlass3() < sky3.glass - 12) shatterSky3();      // a few panes out and the whole box goes
 }
-// What the page is told with every picture: which weak points are open, then the silo's hatch, whether the skylight has gone,
+// What the page is told with every picture: which weak points are open, then the great door of the Stair of the Sun, whether the skylight has gone,
 // how much of each lantern's glass is left (0 to 1), then the lift: its height, how full the hopper is (0 to 1), whether the
 // hopper's hatch and the chute over it are open, and whether the bunker's door is. Then the mining laser: whether it runs, how
 // far its tube has got (0 to 1), whether it is through. Then how much of the heart's glass is left, and whether the silo's field is down.
@@ -574,7 +649,8 @@ function marks() { return [LEAKS3.length, ...LEAKS3.map((l, n) => opened3.leaks[
 function buildLevel() {
   clear();
   weakSpot = weakSpot3;
-  opened3.leaks.length = 0; opened3.silo = false; opened3.freight = false; opened3.shield = false; opened3.oculus = false; opened3.trap = false; shield3.length = 0;
+  opened3.leaks.length = 0; opened3.silo = false; opened3.freight = false; opened3.shield = false; opened3.oculus = false; opened3.trap = false; opened3.strong = false; shield3.length = 0;
+  softWall = softWall3; HARD[STONE] = .24;                     // bedrock breaks here, and the builders' stone is half as hard as elsewhere
   Object.assign(tube3, { on: false, t: 0, head: TUBE3.x0 - 1, glazed: false, done: false });
   COMMANDS.act = act3;
   base3();

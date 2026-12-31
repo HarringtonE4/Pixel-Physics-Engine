@@ -1,4 +1,4 @@
-// Level three's own creatures and its one machine: the burrower, the Dredge, the sunback and the bonekite. This file adds their kinds to
+// Level three's own creatures, its one machine and its one officer: the burrower, the Dredge, the sunback, the bonekite and the raider overseer. This file adds their kinds to
 // Enemies and their models to Models; it loads after both and before game.js, as mechs.js does.
 // The burrower lives in loose sand and swims just under its surface: all that shows is a ridge of plates and the sand it
 // throws up. Bullets do nothing to it down there. It makes for whoever walks on its sand, comes up under them with a bite,
@@ -254,6 +254,45 @@ BRAINS.kite = (e, dt, P, dx, dz, far) => {
   e.yaw = turnTo(e.yaw, Math.atan2(e.vx, e.vz), dt * 4);
   if (out && e.sees && e.wait < 0 && far < 55 && G.time > (G.stoopAt || 0)) { e.state = 'windup'; e.clock = .75; G.stoopAt = G.time + 1.6; Sound.screech(far); }      // they take turns
 };
+// ---- The raider overseer ----
+// The raiders' quartermaster under the sand (level two's overseer is a machine of the mechs: this is a man). He keeps the key to
+// the strongroom on his belt. Half as tall again as his raiders, shielded, with a heavy rifle he fires in long bursts; and
+// whoever goes to ground where he cannot see them gets a pair of bombs thrown onto the spot.
+TYPES.warden = {
+  name: 'Raider overseer', hp: 420, shield: 180, armor: 1, speed: 16, half: 2.2, tall: 13.5, step: 3, jump: 42, pace: .5, blob: 3.2, gore: 23, bits: 40, eye: 11.5, col: [.9, .7, .2], head: 1.5,
+  onDie(e) { if (game().wardenDown) game().wardenDown(e); }
+};
+WEAK.warden = 'fire';
+BRAINS.warden = (e, dt, P, dx, dz, far) => {
+  const G = game(), had = e.burst > 0;
+  e.kind = 'slinger'; BRAINS.raider(e, dt, P, dx, dz, far); e.kind = 'warden';
+  if (!had && e.burst > 0) { e.burst = 1.2; e.wait = rand(1.6, 2.4); }                    // a long burst
+  // Bombs: two at a time, onto where the player stands, whether he can see them there or not. The throw is flat (the rooms are
+  // low), and the spot is marked a moment before he lets go.
+  if ((e.lobIn = (e.lobIn === undefined ? 3 : e.lobIn) - dt) < 0 && far < 110 && far > 12 && Math.abs(P.y - e.y) < 22 && !P.dead) {
+    e.lobIn = e.sees ? rand(6, 8) : rand(3.5, 4.5); e.lobs = [];
+    for (let k = 0; k < 2; k++) {
+      const T = clamp(far / 90, .5, .8), wind = .55 + k * .4, to = [P.x + P.vx * .4 + (k ? rand(-7, 7) : 0), P.y, P.z + P.vz * .4 + (k ? rand(-7, 7) : 0)];
+      e.lobs.push({ t: wind, T, to }); G.marks.push({ p: to, r: 5, c: [1, .2, .1], t: wind + T + .1 });
+    }
+  }
+  if (e.lobs) for (let k = e.lobs.length - 1; k >= 0; k--) {
+    const l = e.lobs[k];
+    if ((l.t -= dt) > 0) continue;
+    e.lobs.splice(k, 1);
+    const from = [e.x, e.y + 9, e.z], T = l.T;
+    G.shots.push({ kind: 'bomb', foe: true, x: from[0], y: from[1], z: from[2], vx: (l.to[0] - from[0]) / T, vy: (l.to[1] + 1 - from[1]) / T + 60 * T, vz: (l.to[2] - from[2]) / T, g: 120, life: 5, r: .6, from: e });
+    Sound.thump(far);
+  }
+  Fx.glow([e.x - Math.cos(e.yaw) * 2, e.y + 7, e.z + Math.sin(e.yaw) * 2], 10, [2.2, 1.7, .4]);      // the key at his belt
+};
+{
+  const k = { suit: C.dark, plate: C.khaki, dark: C.dark, trim: C.yellow, mark: C.orange, visor: C.yellow };
+  const m = Models.person(k, set => { set.box(0, -2, 3, 2, 1, 13, C.steel); set.box(0, 2, 5, 2, 2, 9, C.dark); set.box(0, -4, 5, 2, -3, 7, C.dark); set.box(1, 0, 14, 1, 0, 16, C.steel2); set.box(1, 1, 10, 1, 1, 11, C.yellow, 1); set.box(1, 0, 17, 1, 0, 17, C.flame, 1); },
+    set => { set.box(-4, 8, -3, 4, 9, 2, C.khaki); set.box(-5, 7, -2, -5, 9, 2, C.orange); set.box(5, 7, -2, 5, 9, 2, C.orange); set.box(-3, 1, -4, 3, 7, -4, C.maroon); set.box(-3, -6, -4, 3, 0, -4, C.maroon2); set.box(-4, 0, 0, -4, 1, 1, C.yellow, 1); });
+  Models.MODELS.warden = { ...m, U: .58 };
+  Models.RIGS.warden = Models.RIGS.slinger;
+}
 // A spine and ribs, a long tail with a vane, a skull with a long beak, and two wings of skin on finger bones.
 const kwing = s => ({ at: [1 * s, 3, 0], fill: Models.side(s, set => {
   set.box(0, 0, -2, 4, 0, 3, C.pale); set.box(4, 0, -1, 8, 0, 3, C.pale); set.box(8, 0, 1, 11, 0, 3, C.pale);

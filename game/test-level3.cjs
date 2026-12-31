@@ -1,5 +1,5 @@
 // node test-level3.cjs : builds level three, lets it settle, and prints what stands and how long a tick takes.
-// node test-level3.cjs leak : also opens a weak point and the silo's hatch, and says where the sand ends up.
+// node test-level3.cjs leak : also opens a weak point, and says where the sand ends up. Other modes: exit, rock, wall, relay, trap, lift, tube, plasma.
 const S = require('./load3.cjs'), L = S.L3, B = L.BASE3;
 let t = Date.now();
 S.buildLevel();
@@ -41,7 +41,7 @@ if (process.argv[2] === 'wall') {
 if (process.argv[2] === 'relay') {
   // The relays and the field round the oculus.
   const a = mk(), field0 = S.count[33], [x, y, z] = L.RELAYS3[0];
-  S.command({ k: 'smash', x: x + 1, y: y + 17, z: z + 1, r: 5, d: [0, 1, 0], force: .5, chance: 1 }); for (let k = 0; k < 30; k++) S.step();
+  S.command({ k: 'smash', x: x + 1, y: y + L.RELAY_HIGH3 - 4, z: z + 1, r: 5, d: [0, 1, 0], force: .5, chance: 1 }); for (let k = 0; k < 30; k++) S.step();
   const b = mk();
   S.command({ k: 'act', what: 'oculus' }); for (let k = 0; k < 120; k++) S.step();
   const c = mk();
@@ -53,9 +53,66 @@ if (process.argv[2] === 'leak') {
   const l = L.LEAKS3[0], T = L.TERRACE3;
   S.command({ k: 'act', what: 'leak', n: 0 });
   for (let s = 1; s <= 30; s++) { const c = time(60); if (s % 5 === 0) console.log(`leak by the terrace, ${s} s: ${c} | sand is ${top(l.x, l.z, B.roof - 1, B.up) - B.up} high under the hole, ${top(l.x, T.z1 + 1, B.roof - 1, B.up) - B.up} at the terrace's edge (terrace ${T.top - B.up})`); }
-  const s3 = L.SILO3, mx = (s3.x0 + s3.x1) >> 1, mz = (s3.z0 + s3.z1) >> 1;
-  S.command({ k: 'act', what: 'silo' });
-  for (let s = 1; s <= 40; s++) { const c = time(60); if (s % 5 === 0) console.log(`silo, ${s} s: ${c} | sand is ${top(mx, mz, B.sand + 30, B.low) - B.low} high in the middle, ${top(s3.x0, s3.z0, B.sand + 30, B.low) - B.low} in the corner (roof ${B.roof - B.low})`); }
+}
+if (process.argv[2] === 'exit') {
+  // The Stair of the Sun: the great door opens, the sand must lie as a ramp from the floor up to the doorway in the west wall,
+  // the passage and the stairs behind it must stay open, and the door on the dunes must be clear.
+  const top = (x, z, from, to) => { for (let y = from; y >= to; y--) { const t = type(x, y, z); if (t === 4 || t === 1) return y + 1; } return to; };
+  const E = L.EXIT3, R3 = R.stair, [wz0, wz1, wy] = E.way, mx = (R3.x0 + R3.x1) >> 1, mz = (wz0 + wz1) >> 1;
+  const open = (x, y, z) => { for (let b = y; b < y + 9; b++) if (type(x, b, z) !== 0) return false; return true; };
+  console.log(`before: metal ${S.count[23]}, hall floor sand ${sandIn(R3.x0, R3.y0, R3.z0, R3.x1, R3.y1, R3.z1)}, dunes over the out door ${[E.out[0], E.out[1]].map(x => top(x, wz1 + 6, 120, 54)).join(',')} (door sill ${E.top})`);
+  S.command({ k: 'act', what: 'exit' });
+  for (let s = 1; s <= 60; s++) { const c = time(60); if (s % 10 === 0) console.log(`great door, ${s} s: ${c} | awake ${S.awakeBlocks()} | sand in the hall ${sandIn(R3.x0, R3.y0, R3.z0, R3.x1, R3.y1, R3.z1)}`); }
+  const line = []; for (let z = R3.z0; z <= R3.z1; z += 3) line.push(z + ':' + (top(mx, z, R3.y1, R3.y0) - R3.y0));
+  console.log('height of the sand along the hall (z:height, roof 22):', line.join(' '));
+  const sill = [wz0, mz, wz1].map(z => top(R3.x0 + 1, z, R3.y1, R3.y0) - wy), pass = []; for (let x = R3.x0 - 1; x >= E.x0 + 1; x -= 4) pass.push(x + ':' + (top(x, mz, R3.y1, wy - 1) - wy));
+  console.log(`sand against the doorway (above its sill, at z ${wz0}, ${mz}, ${wz1}): ${sill.join(', ')} | along the passage: ${pass.join(' ')}`);
+  let stairs = true; for (let k = 0; k <= E.steps; k++) if (!open(E.x0 - k, wy + k, mz)) { stairs = false; console.log('  step', k, 'is not open'); }
+  let out = true; for (let x = E.out[0]; x <= E.out[1]; x++) for (let z = wz1 + 1; z <= wz1 + 2; z++) if (!open(x, top(x, z, E.top + 8, E.top - 1), z)) out = false;
+  const walk = []; for (let x = E.out[0]; x <= E.out[1]; x += 3) walk.push([wz1, wz1 + 1, wz1 + 2, wz1 + 4, wz1 + 8, wz1 + 14].map(z => top(x, z, 120, 54) - E.top).join(' '));
+  console.log(`stairs open: ${stairs} | door on the dunes open: ${out} | ground from the room out through the door, against the room's floor: ${walk.join(' | ')}`);
+  // Can it be walked? From the hall's floor north of the ramp, up the sand and through the doorway: no step over 3.
+  let y = top(mx, R3.z0 + 3, R3.y1, R3.y0), worst = 0, where = '';
+  const path = []; for (let z = R3.z0 + 3; z <= mz; z++) path.push([mx, z]); for (let x = mx; x >= E.x0 + 1; x--) path.push([x, mz]);
+  for (const [x, z] of path) { const t = top(x, z, Math.min(R3.y1, y + 12), R3.y0); if (t - y > worst) { worst = t - y; where = x + ',' + z; } y = t; }
+  console.log(`walk from the hall's floor up the ramp to the passage: highest step ${worst} at ${where}, ends at height ${y} (sill ${wy})`);
+  const m = mk();
+  console.log(stairs && out && worst <= 3 && y >= wy && y <= wy + 3 && m.silo === 1 && S.awakeBlocks() < 40 ? 'ok   the great door lets the sand in as a ramp, and the doorway, the stairs and the door on the dunes are clear' : 'FAIL');
+}
+if (process.argv[2] === 'rock') {
+  // Bedrock breaks in this level, the builders' stone is half as hard, and what the level needs stays whole.
+  const wall0 = S.count[1], stone0 = S.count[2], C = R.court;
+  // a rifle shot at whatever is first met from a point along d
+  const hit = (x, y, z, d, n) => { for (let k = 0; k < n; k++) { let p = [x, y, z], g = 0; while (type(...p) === 0 && g++ < 60) p = [p[0] + d[0], p[1] + d[1], p[2] + d[2]]; if (!k) console.log('  first shot meets material', type(...p), 'at', p.join(',')); S.command({ k: 'shoot', c: p, d, n: [-d[0], -d[1], -d[2]], power: 1 }); S.step(); S.step(); S.step(); } };
+  // forty rifle hits on one spot of a room's bedrock wall, and forty on old masonry
+  { const t0 = performance.now(); hit(R.kings.x0 + 3, C.y0 + 5, R.kings.z0 + 30, [-1, 0, 0], 40); var shotMs = (performance.now() - t0) / 120; }
+  const rock = wall0 - S.count[1];
+  const q = L.SANDWALLS3[0], qm = (q.from + q.to) >> 1, qy = (q.decks[0] === 'low' ? B.low : B.up) + 5, st = S.count[2];
+  hit(q.along === 'x' ? qm : q.at - q.side * 4, qy, q.along === 'x' ? q.at - q.side * 4 : qm, q.along === 'x' ? [0, 0, q.side] : [q.side, 0, 0], 40);
+  const mason = st - S.count[2];
+  console.log(`forty rifle shots: bedrock lost ${rock} cubes (${shotMs.toFixed(2)} ms a step while shooting), old masonry lost ${st - S.count[2]} cubes`);
+  // what must not break: the map's floor, the lift shaft's wall, the strongroom's shell
+  const w1 = S.count[1], Sh = R.shaft, St = R.strong;
+  S.command({ k: 'boom', x: (C.x0 + C.x1) >> 1, y: 5, z: (R.cistern.z0 + R.cistern.z1) >> 1, r: 6.5, who: 1 }); for (let k = 0; k < 30; k++) S.step();
+  const floor = w1 - S.count[1], w2 = S.count[1];
+  S.command({ k: 'boom', x: St.x1 + 3, y: St.y0 + 5, z: St.z0 + 3, r: 6.5, who: 1 }); for (let k = 0; k < 30; k++) S.step();
+  const shell = [0, 0]; for (let y = St.y0; y <= St.y1; y++) for (let z = St.z0; z <= St.z1; z++) if (type(St.x1 + 1, y, z) !== 1 && (z < L.STRONG3.door[0] - 1 || z > L.STRONG3.door[1] + 1)) shell[0]++;
+  console.log(`a grenade on the lower deck's floor broke ${floor} cubes of bedrock (the floor itself, y under 4, must hold: ${type((C.x0 + C.x1) >> 1, 3, (R.cistern.z0 + R.cistern.z1) >> 1) === 1}); one against the strongroom's wall left ${shell[0]} holes in it`);
+  const [rx, ry, rz] = L.RELAYS3[0], w3 = S.count[1], hh = L.HOUSE3.half + L.HOUSE3.wall;
+  S.command({ k: 'boom', x: rx - hh - 1, y: ry + 4, z: rz, r: 6.5, who: 1 }); for (let k = 0; k < 30; k++) S.step();
+  let house = 0; for (let y = ry; y < ry + 10; y++) for (let z = rz - 6; z <= rz + 6; z++) if (type(rx - L.HOUSE3.half, y, z) === 0) house++;
+  console.log(`a grenade against a relay's blockhouse left ${house} holes in its wall`);
+  shell[1] = house;
+  // a grenade against the roof of a hall: how much comes down and what it costs
+  const K = R.kings, kx = (K.x0 + K.x1) >> 1, kz = (K.z0 + K.z1) >> 1, sand0 = sandIn(K.x0, K.y0, K.z0, K.x1, K.y1, K.z1);
+  let holes = 0;
+  for (let n = 1; n <= 4 && !holes; n++) {
+    S.command({ k: 'boom', x: kx, y: B.roof - 1, z: kz, r: 6.5, who: 1 }); for (let k = 0; k < 20; k++) S.step();
+    for (let x = kx - 8; x <= kx + 8; x++) for (let z = kz - 8; z <= kz + 8; z++) { let thru = true; for (let y = B.roof; y < B.sand; y++) if (type(x, y, z) === 1) thru = false; if (thru) holes++; }
+    console.log(`grenade ${n} against the roof of the Hall of Kings: ${holes} columns of the roof are through`);
+  }
+  let worst = 0; for (let s = 1; s <= 40; s++) { const st = performance.now(); for (let k = 0; k < 60; k++) S.step(); const ms = (performance.now() - st) / 60; worst = Math.max(worst, ms); if (s % 10 === 0) console.log(`  ${s} s after: ${ms.toFixed(2)} ms a step, awake ${S.awakeBlocks()}, sand in the hall ${sandIn(K.x0, K.y0, K.z0, K.x1, K.y1, K.z1) - sand0} more`); }
+  console.log(rock > 10 && mason > 0 && type((C.x0 + C.x1) >> 1, 3, (R.cistern.z0 + R.cistern.z1) >> 1) === 1 && !shell[0] && !shell[1] && holes > 0 && worst < 12 ? `ok   bedrock breaks, the masonry breaks faster, the floor and the strongroom hold, and a breached roof costs at most ${worst.toFixed(1)} ms a step` : 'FAIL');
 }
 if (process.argv[2] === 'trap') {
   // The idol's trap: the hatch over the shrine's door lets go. The door is buried, the side door and the idol's corner stay clear.

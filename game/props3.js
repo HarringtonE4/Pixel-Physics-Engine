@@ -87,8 +87,15 @@ function bar3([kind, x0, z0, x1, z1, deck]) {
       return STONE;
     });
     fill3(x0, y + 8, z0, x1, y + 9, z1, (x, Y, z) => { const a = alongX ? z - z0 : x - x0, w = alongX ? z1 - z0 : x1 - x0; return Y === y + 9 && (a < 2 || a > w - 2) ? EMPTY : STONE; });
-  } else if (kind === 'tank') {                                // a settling tank: stone walls with water in them
-    fill3(x0, y, z0, x1, y + 8, z1, (x, Y, z) => x < x0 + 2 || x > x1 - 2 || z < z0 + 2 || z > z1 - 2 || (alongX ? (x - x0) % 32 < 2 : (z - z0) % 32 < 2) ? STONE : Y < y + 7 ? WATER : EMPTY);
+  } else if (kind === 'tank') {                                // a settling tank: stone walls with water in them, and steps out at both ends of each basin
+    const n = alongX ? x1 - x0 : z1 - z0;
+    fill3(x0, y, z0, x1, y + 8, z1, (x, Y, z) => {
+      const k = alongX ? x - x0 : z - z0, m = k % 32;
+      if (x < x0 + 2 || x > x1 - 2 || z < z0 + 2 || z > z1 - 2 || m < 2) return STONE;
+      const end = Math.min(m - 2, 31 - m, n - 2 - k);          // how far along the basin from its nearer end wall
+      const step = end < 2 ? 6 : end < 4 ? 3 : 0;              // two steps, each three high: the rim is three above the upper one
+      return Y < y + step ? STONE : Y < y + 7 ? WATER : EMPTY;
+    });
   } else if (kind === 'bins') {                                // a row of grain bins, full of what the grain has turned to
     fill3(x0, y, z0, x1, y + 11, z1, (x, Y, z) => {
       const k = alongX ? x - x0 : z - z0, n = alongX ? x1 - x0 : z1 - z0;
@@ -157,7 +164,8 @@ function clear3() {
   for (const x of C.split) for (const z of [C.side, C.sideBack]) add('up', x + 1, z + C.door / 2, 8);
   LANES3.low.push([TUBE3.gun[0] + 8, TUBE3.x1 + 14, TUBE3.z0 - 2, TUBE3.z1 + 2], [TUBE3.x1, SILO3.x0, SILO3.door[0] - 2, SILO3.door[1] + 2], [STAIRS3B.x0 - 10, STAIRS3B.x0 + 26, STAIRS3B.z0 - 2, STAIRS3B.z1 + 2]);
   for (const [x, z] of SHADE3) add('out', x, z, 14);
-  for (const r of RELAYS3) add('out', r[0], r[2], 12);
+  for (const r of RELAYS3) add('out', r[0] + 1, r[2] + 1, 30);
+  add('up', EXIT3.lever[0], EXIT3.lever[2], 7); add('low', LEVEL3.strong[0] + 4, LEVEL3.strong[2], 12); add('out', EXIT3.out[0] + 4, EXIT3.way[1] + 8, 14);
   add('out', IDOL3.trap.x, IDOL3.trap.z, 18);
   for (const q of SANDWALLS3) for (const a of [q.from + 3, (q.from + q.to) / 2, q.to - 3]) q.along === 'x' ? add('out', a, q.at + q.side * 7, 14) : add('out', q.at + q.side * 7, a, 14);    // nothing stands in the sand that feeds old masonry
   add('up', IDOL3.trap.x, IDOL3.trap.z, 9); add('up', IDOL3.x, IDOL3.z - 6, 8); for (const [x, z] of FALLS3) add('out', x, z, 10);

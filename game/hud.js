@@ -241,9 +241,19 @@ function draw(dt, fps) {
       c.fillStyle = TEAL; c.fillRect(cx - wide / 2 * a, y + 12 * S, wide * a, 2 * S);
       label(m.big.toUpperCase(), cx, y, 44, WHITE, 'center', 700);
     }
-    if (m.small) {                                         // a line too long for the screen is broken in two at the space nearest its middle
+    if (m.small) {                                         // a line too long for the screen is broken into as many lines of even length as it needs, at spaces
       font(19); let lines = [m.small];
-      if (c.measureText(m.small).width > W * .88) { const mid = m.small.length / 2; let cut = -1; for (let k = 0; k < m.small.length; k++) if (m.small[k] === ' ' && (cut < 0 || Math.abs(k - mid) < Math.abs(cut - mid))) cut = k; if (cut > 0) lines = [m.small.slice(0, cut), m.small.slice(cut + 1)]; }
+      const full = c.measureText(m.small).width;
+      if (full > W * .88) {
+        lines = []; let rest = m.small;
+        for (let n = Math.ceil(full / (W * .8)); n > 1; n--) {
+          const mid = rest.length / n; let cut = -1;
+          for (let k = 0; k < rest.length; k++) if (rest[k] === ' ' && (cut < 0 || Math.abs(k - mid) < Math.abs(cut - mid))) cut = k;
+          if (cut < 0) break;
+          lines.push(rest.slice(0, cut)); rest = rest.slice(cut + 1);
+        }
+        lines.push(rest);
+      }
       lines.forEach((t, k) => label(t, cx, y + ((m.big ? 36 : 0) + k * 22) * S, 19, m.big ? 'rgba(242,245,247,.9)' : AMBER, 'center'));
     }
     c.globalAlpha = 1;
