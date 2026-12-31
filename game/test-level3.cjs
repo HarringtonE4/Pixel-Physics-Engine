@@ -9,7 +9,7 @@ console.log(show());
 const time = n => { let sum = 0, worst = 0; for (let k = 0; k < n; k++) { const s = performance.now(); S.step(); const d = performance.now() - s; sum += d; worst = Math.max(worst, d); } return 'mean ' + (sum / n).toFixed(2) + ' ms, worst ' + worst.toFixed(1) + ' ms'; };
 const glass = S.count[19], core = S.count[26], metal = S.count[23], stone = S.count[2];
 // The marks the worker sends, by name.
-const mk = () => { const k = S.marks(), a = 1 + k[0], lamps = k[a + 2], o = a + 3 + lamps; return { leaks: k.slice(1, a), silo: k[a], sky: k[a + 1], lamps: k.slice(a + 3, o), lift: k.slice(o, o + 5), tube: k.slice(o + 5, o + 8), heart: k[o + 8], shield: k[o + 9], relays: k.slice(o + 10, o + 12), field: k[o + 12] }; };
+const mk = () => { const k = S.marks(), a = 1 + k[0], lamps = k[a + 2], o = a + 3 + lamps; return { leaks: k.slice(1, a), silo: k[a], sky: k[a + 1], lamps: k.slice(a + 3, o), lift: k.slice(o, o + 5), tube: k.slice(o + 5, o + 8), heart: k[o + 8], shield: k[o + 9], relays: k.slice(o + 10, o + 10 + L.RELAYS3.length), field: k[o + 10 + L.RELAYS3.length] }; };
 console.log('first 300 ticks:', time(300), '| awake blocks', S.awakeBlocks());
 console.log('next 600 ticks:', time(600), '| awake blocks', S.awakeBlocks());
 console.log('quiet 200 ticks:', time(200), '| awake blocks', S.awakeBlocks());
@@ -46,7 +46,7 @@ if (process.argv[2] === 'relay') {
   S.command({ k: 'act', what: 'oculus' }); for (let k = 0; k < 120; k++) S.step();
   const c = mk();
   console.log(`relays ${a.relays} field ${a.field} (${field0} cubes) -> after a hit ${b.relays.map(v => v.toFixed(2))} -> after the command field ${c.field} (${S.count[33]} cubes); oculus glass ${a.sky ? 'gone' : 'whole'}`);
-  console.log(a.relays[0] === 1 && a.relays[1] === 1 && !a.field && b.relays[0] < .8 && b.relays[1] === 1 && c.field === 1 && S.count[33] < field0 - 1000 && !c.sky ? 'ok   the relays are whole, one breaks, and the field round the oculus comes down when told' : 'FAIL');
+  console.log(a.relays.every(v => v === 1) && !a.field && b.relays[0] < .8 && b.relays.slice(1).every(v => v === 1) && c.field === 1 && S.count[33] < field0 - 1000 && !c.sky ? 'ok   the relays are whole, one breaks, and the field round the oculus comes down when told' : 'FAIL');
 }
 if (process.argv[2] === 'leak') {
   const top = (x, z, from, to) => { for (let y = from; y >= to; y--) if (type(x, y, z) === 4) return y + 1; return to; };
@@ -56,6 +56,17 @@ if (process.argv[2] === 'leak') {
   const s3 = L.SILO3, mx = (s3.x0 + s3.x1) >> 1, mz = (s3.z0 + s3.z1) >> 1;
   S.command({ k: 'act', what: 'silo' });
   for (let s = 1; s <= 40; s++) { const c = time(60); if (s % 5 === 0) console.log(`silo, ${s} s: ${c} | sand is ${top(mx, mz, B.sand + 30, B.low) - B.low} high in the middle, ${top(s3.x0, s3.z0, B.sand + 30, B.low) - B.low} in the corner (roof ${B.roof - B.low})`); }
+}
+if (process.argv[2] === 'trap') {
+  // The idol's trap: the hatch over the shrine's door lets go. The door is buried, the side door and the idol's corner stay clear.
+  const top = (x, z, from, to) => { for (let y = from; y >= to; y--) if (type(x, y, z) === 4) return y + 1; return to; };
+  const I = L.IDOL3, C = L.CELLS3, door = C.back[C.back.length - 1], sx = C.split[C.split.length - 1], before = sandIn(300, B.up, 383, 339, B.roof - 1, 430);
+  S.command({ k: 'act', what: 'trap' });
+  let line = '';
+  for (let s = 1; s <= 40; s++) { const c = time(60); if (s % 10 === 0) line = `${s} s: ${c} | sand ${top(I.trap.x, I.trap.z, B.roof - 1, B.up) - B.up} high under the hatch, ${top(door + 4, C.mid + 3, B.roof - 1, B.up) - B.up} at the door (door 13 high), ${top(sx + 4, C.sideBack + 4, B.roof - 1, B.up) - B.up} at the side door, ${top(I.x, I.z - 5, B.roof - 1, B.up) - B.up} in front of the idol | awake ${S.awakeBlocks()}`, console.log(line); }
+  const after = sandIn(300, B.up, 383, 339, B.roof - 1, 430), atDoor = top(door + 4, C.mid + 3, B.roof - 1, B.up) - B.up, side = top(sx + 4, C.sideBack + 4, B.roof - 1, B.up) - B.up, idol = top(I.x, I.z - 5, B.roof - 1, B.up) - B.up;
+  console.log(`sand in the shrine ${before} -> ${after}`);
+  console.log(atDoor >= 9 && side <= 2 && idol <= 3 && S.awakeBlocks() < 40 ? 'ok   the trap buries the shrine\'s door, the side door stays clear, and the sand comes to rest' : 'FAIL');
 }
 if (process.argv[2] === 'lift') {
   // The lift: let the sand out of the hopper and a body standing on the platform rides down; fill the hopper and it rides up.

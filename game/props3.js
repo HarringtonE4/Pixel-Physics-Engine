@@ -158,6 +158,9 @@ function clear3() {
   LANES3.low.push([TUBE3.gun[0] + 8, TUBE3.x1 + 14, TUBE3.z0 - 2, TUBE3.z1 + 2], [TUBE3.x1, SILO3.x0, SILO3.door[0] - 2, SILO3.door[1] + 2], [STAIRS3B.x0 - 10, STAIRS3B.x0 + 26, STAIRS3B.z0 - 2, STAIRS3B.z1 + 2]);
   for (const [x, z] of SHADE3) add('out', x, z, 14);
   for (const r of RELAYS3) add('out', r[0], r[2], 12);
+  add('out', IDOL3.trap.x, IDOL3.trap.z, 18);
+  for (const q of SANDWALLS3) for (const a of [q.from + 3, (q.from + q.to) / 2, q.to - 3]) q.along === 'x' ? add('out', a, q.at + q.side * 7, 14) : add('out', q.at + q.side * 7, a, 14);    // nothing stands in the sand that feeds old masonry
+  add('up', IDOL3.trap.x, IDOL3.trap.z, 9); add('up', IDOL3.x, IDOL3.z - 6, 8); for (const [x, z] of FALLS3) add('out', x, z, 10);
   add('out', LEVEL3.skylight[0], LEVEL3.skylight[2], 26); add('out', LEVEL3.tower[0], LEVEL3.tower[2], 40); add('out', BIN3.chute[0], BIN3.chute[1], 30);
   add('out', (FREIGHT3.door[0] + FREIGHT3.door[1]) / 2, FREIGHT3.door[2] + 8, 14); add('out', GATE3.x, GATE3.z + 4, 16);
 }
@@ -212,6 +215,8 @@ function props3() {
   for (const k of KINGS3) king3(...k);
   cells3();
   scales3(186, 248);
+  // The idol of the sun on its stand, in the shrine at the back of the cells.
+  { const x = IDOL3.x, z = IDOL3.z; fill3(x - 2, up, z - 2, x + 3, up + 1, z + 3, STONE); fill3(x - 1, up + 2, z - 1, x + 2, up + 4, z + 2, STONE); fill3(x, up + 5, z, x + 1, up + 7, z + 1, CORE); fill3(x, up + 8, z, x + 1, up + 8, z + 1, STONE); put3.push([x - 2, z - 2, x + 3, z + 3, up]); }
   const n = [], room = (kinds, count, r, y, deck, seed) => scatter3(kinds, count, r.x0, r.x1, r.z0, r.z1, y, deck, seed);
   n.push(room(['stump', 'stump', 'fallen', 'statue', 'statue', 'urn', 'urn', 'brazier', 'slab', 'crate', 'crates', 'barricade'], 18, R3.sun, up, 'up', 11));
   n.push(room(['statue', 'urn', 'urn', 'stump', 'fallen', 'sarcophagus', 'slab', 'crate', 'barricade'], 13, R3.kings, up, 'up', 12));

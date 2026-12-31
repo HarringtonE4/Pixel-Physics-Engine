@@ -181,7 +181,7 @@ function base3() {
   }
 
   // The oculus over the Hall of the Sun: a hole in the roof with a glass box standing over it, up through the sand into the
-  // daylight. The raiders have put a field round the box: it stands until both relays are broken.
+  // daylight. The raiders have put a field round the box: it stands until every relay is broken.
   const k = SKY3;
   air3(k.x0, B3.roof - 2, k.z0, k.x1, top, k.z1);
   fill3(k.x0 - 2, B3.sand, k.z0 - 2, k.x1 + 2, k.top, k.z1 + 2, (x, y, z) => {
@@ -230,6 +230,11 @@ function base3() {
   // What the centuries have done: old masonry with the desert behind it, doorways the builders walled up, and the sand that
   // has already found its way in.
   for (const q of SANDWALLS3) sandwall3(q);
+  // Where the roof cracked long ago: the crack, full of sand from the dunes, and the heap under it up to the roof.
+  for (const [x, z] of FALLS3) { air3(x, B3.roof, z, x + 1, top, z + 1); fill3(x, B3.roof, z, x + 1, top, z + 1, SAND); }
+  // The shrine's trap: a hatch like any other in the roof, with no lever. And the idol on its stand.
+  { const t = IDOL3.trap, r = t.r; air3(t.x - r, B3.roof - 2, t.z - r, t.x + r, top - 2, t.z + r); air3(t.x - r - 1, top - 1, t.z - r - 1, t.x + r + 1, top, t.z + r + 1);
+    fill3(t.x - r - 1, top - 1, t.z - r - 1, t.x + r + 1, top, t.z + r + 1, (x, y, z) => (x - t.x) % 4 === 0 || (z - t.z) % 4 === 0 ? DARK : STONE); }
   for (const [x0, y0, z0, x1, y1, z1] of BLOCKED3) { air3(x0, y0, z0, x1, y1, z1); if (x1 - x0 < z1 - z0) fill3(x0 + 1, y0, z0, x1 - 1, y1, z1, STONE); else fill3(x0, y0, z0 + 1, x1, y1, z1 - 1, STONE); }
 }
 // What the builders put up to hold the roof: beams of rock across every room of the temple, and a pilaster against the wall
@@ -385,11 +390,18 @@ function surface3() {
     fill3(x - r, SHADE3_Y, z - r, x + r - 1, SHADE3_Y + 1, z + r - 1, (a, y, b) => (a - x + r) % 6 === 0 || (b - z + r) % 6 === 0 ? DARK : METAL);
   }
   // Hoodoos: thin rocks that stand out of the dunes.
-  for (const [x, z, r, h] of [[176, 214, 6, 10], [326, 236, 7, 13], [350, 150, 6, 9], [210, 370, 7, 12], [380, 370, 6, 10], [128, 198, 5, 8]]) {
+  for (const [x, z, r, h] of HOODOOS3) {
     for (let y = B3.sand; y < B3.dune + h; y++) {
       const up = Math.max(0, y - B3.dune) / h, rr = r * (1 - up * up * .7) + 1.5 * Math.sin(y * .9);
       for (let dz = -r - 2; dz <= r + 2; dz++) for (let dx = -r - 2; dx <= r + 2; dx++) if (Math.hypot(dx, dz * 1.2) + hash3(x + dx, z + dz, y >> 2) * 1.5 < rr) rock3(x + dx, y, z + dz, x + dx, y, z + dz);
     }
+  }
+  // Arches: two legs and a stone across them. The sun is high, so the strip under the stone is shade.
+  for (const [x, z, way, long, h] of ARCHES3) {
+    const half = long >> 1, top = B3.dune + h;
+    for (const e of [-half - 5, half + 1]) way === 'x' ? rock3(x + e, B3.sand, z - 3, x + e + 4, top + 4, z + 3) : rock3(x - 3, B3.sand, z + e, x + 3, top + 4, z + e + 4);
+    way === 'x' ? rock3(x - half - 7, top, z - 4, x + half + 7, top + 4, z + 4) : rock3(x - 4, top, z - half - 7, x + 4, top + 4, z + half + 7);
+    for (let k = -half - 7; k <= half + 7; k++) if (hash3(x + k, z, 91) > .6) way === 'x' ? rock3(x + k, top + 5, z - 3, x + k, top + 5, z + 3) : rock3(x - 3, top + 5, z + k, x + 3, top + 5, z + k);      // a ragged top
   }
 }
 
@@ -541,6 +553,7 @@ function act3(m) {
   if (m.what === 'freight' && !opened3.freight) { opened3.freight = true; openFreight3(); }
   if (m.what === 'laser' && !tube3.done) tube3.on = !!m.on;
   if (m.what === 'door' && DOORS3[m.n]) openDoor3(DOORS3[m.n]);
+  if (m.what === 'trap' && !opened3.trap) { opened3.trap = true; const t = IDOL3.trap, r = t.r + 1; for (let y = B3.sand - 2; y < B3.sand; y++) for (let z = t.z - r; z <= t.z + r; z++) for (let x = t.x - r; x <= t.x + r; x++) { const i = at(x, y, z), u = typeAt(i); if (u !== EMPTY && u !== WALL) put(i, EMPTY); } }
   if (m.what === 'oculus' && !opened3.oculus) { opened3.oculus = true; for (const i of oculus3) if (typeAt(i) === FIELD) put(i, EMPTY); }
   if (m.what === 'shield' && !opened3.shield) { opened3.shield = true; for (const i of shield3) if (typeAt(i) === FIELD) put(i, EMPTY); }
 }
@@ -561,7 +574,7 @@ function marks() { return [LEAKS3.length, ...LEAKS3.map((l, n) => opened3.leaks[
 function buildLevel() {
   clear();
   weakSpot = weakSpot3;
-  opened3.leaks.length = 0; opened3.silo = false; opened3.freight = false; opened3.shield = false; opened3.oculus = false; shield3.length = 0;
+  opened3.leaks.length = 0; opened3.silo = false; opened3.freight = false; opened3.shield = false; opened3.oculus = false; opened3.trap = false; shield3.length = 0;
   Object.assign(tube3, { on: false, t: 0, head: TUBE3.x0 - 1, glazed: false, done: false });
   COMMANDS.act = act3;
   base3();
@@ -570,6 +583,7 @@ function buildLevel() {
   const lying = propsOut3();
   desert3();
   for (const [x, z, y, h] of DRIFTS3) drift3(x, z, y, h);
+  for (const [x, z] of FALLS3) drift3(x + 1, z + 1, B3.up, B3.roof - B3.up);
   if (typeof process !== 'undefined' && process.env && process.env.PROPS3) console.log('pieces put down by room:', stood.join(', '), '| on the dunes:', lying);
   sky3.glass = skyGlass3(); sky3.gone = false;
   solidsChanged = true;

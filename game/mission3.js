@@ -9,7 +9,7 @@ const R3x = ROOMS3.deep.x0;                                    // everything eas
 const F3 = FROM3;                                              // the height to look down from to find each deck's floor
 
 const STAGES = [
-  { id: 'relays', title: 'Break the two field relays', hint: 'The raiders live in an old temple under the sand, out of the sun. Its roof window, the oculus, stands out of the dunes in the north-east, but a field is wrapped round it. Two relays feed the field: one on the mesa in the north, up a ramp of sand, and one behind the temple gate in the south. Break the glass on each. Keep to the sun shelters on the way.' },
+  { id: 'relays', title: 'Break the three field relays', hint: 'The raiders live in an old temple under the sand, out of the sun. Its roof window, the oculus, stands out of the dunes in the north-east, but a field is wrapped round it. Three relays feed the field: one on the mesa in the north, up a ramp of sand; one behind the temple gate in the south; one on the mesa in the east. Break the glass on each, in any order. Keep to the shade on the way: the raiders\' shelters, and the arches of rock.' },
   { id: 'in', title: 'Break the oculus', hint: 'The field is down. The oculus is a box of glass standing out of the sand between four needles of rock. Break the glass and the sand round it pours in after it: drop into the Hall of the Sun, where the heap breaks the fall.' },
   { id: 'lift', title: 'Find the lift', hint: 'Whatever holds the ship down is deeper in. The lift is in the west wall of the Great Court, south-west of here. Nothing in this place runs straight: fallen columns and roof falls lie across every room. Go round by the Gallery of Kings, or through the priests\' cells, or over the top on sand. Red levers open hatches in the roof, and the old masonry in the outer walls has the desert behind it.' },
   { id: 'down', title: 'Ride the lift down', hint: 'The lift hangs against a hopper of sand. Its lever lets the sand out of the hopper, and the platform sinks as the hopper empties. Pull it by the door or standing on the platform.' },
@@ -28,11 +28,23 @@ const POSTS = POSTS3.map(([what, x, z, group, deck, hold]) => [what, x, z, group
 const CACHES = CACHES3.map(([kind, x, z, deck]) => [kind, x, z, F3[deck]]);
 const CHECKS = CHECKS3.map(([x, z, name, deck, y]) => [x, z, name, F3[deck], y]);
 
+// What each room was to the builders and is to the raiders: said once, on the way in.
+const ROOM_NOTES = {
+  sun: ['The Hall of the Sun', 'Once a day the oculus threw the sun onto this floor, between the columns. The raiders keep a watch under it.'],
+  kings: ['The Gallery of Kings', 'The builders\' kings in stone, and one of their columns across the floor. Only the watch comes here now.'],
+  court: ['The Great Court', 'The temple\'s market, and now the raiders\'. A roof fall cuts it in two: the lift is on the far side.'],
+  cells: ['The priests\' cells', 'Where the priests slept, the raiders sleep. The passage is blocked by a roof fall: the way on is through the cells themselves.'],
+  foot: ['The Weighing Hall', 'What came down the lift for the god was weighed here, and the scales still hang. The raiders use it for freight.'],
+  crypt: ['The Crypt', 'The builders\' dead, in three long tombs. The raiders keep out of it, but their guard rooms open onto it.'],
+  cistern: ['The Cistern', 'The temple\'s water, still standing in its settling tanks. The raiders\' mining laser is between the two.'],
+  stores: ['The Granary', 'Rows of grain bins, full of what the grain has turned to. The raiders keep their fuel among them.'],
+  deep: ['The Sanctum', 'The holy of holies, the height of both decks. The raiders have built their silo in the middle of it.']
+};
 // What the worker last said.
 const unseen = () => ({ leaks: [], silo: 0, sky: 0, lamps: [], lift: B.up, bin: 1, hatch: 0, chute: 0, freight: 0, tubeOn: 0, tube: 0, tubeDone: 0, heart: 1, shield: 0, relays: RELAYS3.map(() => 1), field: 0 }), seen = unseen();
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, inside: false, atLift: false, below: false, pulled: LEAKS3.map(() => false), pulledAt: LEAKS3.map(() => 0), dredge: 0, silo: false, skyGone: false, heat: 0, sun: false, gasp: 0, out: LANTERNS3.map(() => false), sparks: [],
-  liftT: 0, relay: RELAYS3.map(() => false), relays: false, doors: DOORS3.map(() => false), beams: [], buried: LEAKS3.map(() => false), started: false, laser: false, guard: 1, wave: 0, waves: 0, tube: false, shield: false, heart: false, up: false, tried: false, freight: false, coil: false, fitted: false, hold: 0, endIn: 0, checks: CHECKS.map(() => false), secrets: SECRETS3.map(() => false), trips: 0, choked: false, carried: false, hum: 0 });
+  liftT: 0, rooms: {}, trap: false, relay: RELAYS3.map(() => false), relays: false, doors: DOORS3.map(() => false), beams: [], buried: LEAKS3.map(() => false), started: false, laser: false, guard: 1, wave: 0, waves: 0, tube: false, shield: false, heart: false, up: false, tried: false, freight: false, coil: false, fitted: false, hold: 0, endIn: 0, checks: CHECKS.map(() => false), secrets: SECRETS3.map(() => false), trips: 0, choked: false, carried: false, hum: 0 });
 // A new journey (the level entered, or begun again after going down) forgets what the worker said about the last map: the snare's
 // heart, the skylight and the lanterns are whole again until the new map says otherwise.
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Object.assign(seen, unseen()); look(); } return M; };
@@ -229,10 +241,11 @@ const mission = {
       Fx.burst(mid, 60, { c: [.6, .9, 1], c2: [1, 1, 1], speed: 38, up: 12, life: .9, size: .28 }); Fx.light(mid, 80, [1.4, 2.2, 2.6], .6);
       Sound.hit('glass', far * .25); Sound.zap(far * .3); Sound.boom(4, far); G.shake = Math.max(G.shake, far < 60 ? .5 : .15);
       m.sparks.push({ p: mid, t: rand(3, 5), next: 0 });
+      const left = RELAYS3.map((q, k) => k).filter(k => !m.relay[k]);
       if (both) { m.relays = true; cmd({ k: 'act', what: 'oculus' }); Sound.door(); say('The field is down', 'Nothing guards the oculus now. It stands out of the sand in the north-east, between four needles of rock.', 6); }
-      else say('One relay down', 'The field round the oculus still stands on the other: ' + (n ? 'on the mesa in the north, up the ramp of sand.' : 'behind the temple gate in the south.'), 6);
+      else say(left.length === 1 ? 'One relay left' : 'A relay is down', 'The field round the oculus still stands. ' + (left.length === 1 ? 'The last relay is ' : 'The nearest of the others is ') + RELAY_NAMES3[left.sort((a, b) => Math.hypot(RELAYS3[a][0] - P.x, RELAYS3[a][2] - P.z) - Math.hypot(RELAYS3[b][0] - P.x, RELAYS3[b][2] - P.z))[0]] + '.', 6);
     });
-    if (!m.relays && !m.fieldTip && Math.hypot(P.x - L.skylight[0], P.z - L.skylight[2]) < 40 && P.y >= B.sand) { m.fieldTip = true; say('A field', 'Nothing gets through it. Two relays feed it: the mesa in the north, and the temple gate in the south.', 6); }
+    if (!m.relays && !m.fieldTip && Math.hypot(P.x - L.skylight[0], P.z - L.skylight[2]) < 40 && P.y >= B.sand) { m.fieldTip = true; say('A field', 'Nothing gets through it. Three relays feed it: the mesa in the north, the temple gate in the south, and the mesa in the east.', 6); }
     if (seen.sky && !m.skyGone) {                              // the oculus has shattered: the desert goes in after it
       m.skyGone = true;
       const far = Math.hypot(P.x - L.skylight[0], P.z - L.skylight[2]);
@@ -249,11 +262,21 @@ const mission = {
     if (G.enemies.some(e => e.type === 'burrower' && !e.idle && e.far < 60)) tipOnce('burrower', 'Burrower', 'It swims under loose sand, where bullets cannot reach it, and comes up under whoever walks there. After it bites it lies in the open for a few seconds: hit it then. A blast or the kinetic pulse throws it out of the sand. It cannot follow onto rock.');
     if (G.enemies.some(e => e.type === 'kite' && !e.idle && e.far < 70)) tipOnce('kite', 'Bonekite', 'A glider of the dunes, bleached white by the sun. It circles overhead, hangs for a moment with a screech, and then stoops in a straight line. Step aside as it comes and it goes past, or into the sand, where it lies stunned. It will not follow you under the ground. It burns like paper.');
     if (G.enemies.some(e => e.type === 'sunback' && !e.idle && e.far < 80)) tipOnce('sunback', 'Sunback', 'A lizard of the dunes, on nobody\'s side. It goes for the warmest thing it can see: a flame thrower first, then whoever has been longest in the sun. Keep your suit cool in the shade and it would sooner eat a raider.');
+    for (const k in ROOM_NOTES) {                              // each room is named, with what it is for, the first time the player stands in it
+      if (G.msg && G.msg.t < G.msg.dur) break;                 // not over something that is still being said
+      const R = ROOMS3[k];
+      if (m.rooms[k] || P.x < R.x0 + 3 || P.x > R.x1 - 3 || P.z < R.z0 + 3 || P.z > R.z1 - 3 || P.y < R.y0 - 1 || P.y > R.y1 || !P.ground) continue;
+      m.rooms[k] = true; say(ROOM_NOTES[k][0], ROOM_NOTES[k][1], 6);
+    }
     SECRETS3.forEach(([x, y, z, r, name, loot], k) => {
       if (m.secrets[k] || Math.hypot(P.x - x, P.z - z) > r || Math.abs(P.y - y) > 8) return;
       m.secrets[k] = true; Sound.ui();
       say('Secret found', name + '. ' + m.secrets.filter(Boolean).length + ' of ' + SECRETS3.length + '.', 4);
       loot.forEach((kind, n) => G.drop(kind, x + (n ? 3 : -3), y + 1, z));
+      if (k === 2 && !m.trap) {                                // the idol: the builders' trap goes off, a hatch in the roof over the shrine's door
+        m.trap = true; cmd({ k: 'act', what: 'trap' }); Sound.door(); Sound.boom(4, 30); G.shake = Math.max(G.shake, .6);
+        say('The idol of the sun', 'Something shifts under the stand, and the roof over the door lets go. The builders did not mean it to leave this room: but the walls between cells are only masonry, and there is a side door.', 8);
+      }
     });
     // ---- The Dredge ----
     // Sand falling on its back chokes it: under a hatch that is still pouring it stands and coughs, and can be hurt.
@@ -335,7 +358,7 @@ const mission = {
     const head = [P.x, P.y + P.tall - 1, P.z], s = G.sun;
     m.sun = P.y >= B.sand - 2 && !P.dead && World.sees(head, [head[0] + s[0] * 60, head[1] + s[1] * 60, head[2] + s[2] * 60]);
     m.heat = Math.max(0, Math.min(1, m.heat + (m.sun ? dt / 12 : -dt / 4)));
-    if (m.sun && m.heat > .45) tipOnce('sun', 'The sun', 'Out here your suit takes about twelve seconds of sun before it starts to burn. Shade cools it again. The sun is high, so only something overhead will do: the raiders\' sun shelters, the lintel of the temple gate, or the temple itself.');
+    if (m.sun && m.heat > .45) tipOnce('sun', 'The sun', 'Out here your suit takes about twelve seconds of sun before it starts to burn. Shade cools it again. The sun is high, so only something overhead will do: the raiders\' sun shelters, an arch of rock, the lintel of the temple gate, or the temple itself.');
     if (m.heat >= 1 && m.sun) { G.hurt(15 * dt, null, 'sun'); if ((m.gasp -= dt) < 0) { m.gasp = 1.1; Sound.hurt(); } }
     // ---- Lanterns ----
     for (let n = 0; n < LANTERNS3.length; n++) if (!m.out[n] && seen.lamps[n] < .8) breakLantern(n, m, P);

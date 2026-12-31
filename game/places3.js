@@ -50,10 +50,11 @@ const GALLERY3 = 16;                                                    // how w
 // its walls are. Its roof is a hatch with the dunes lying on it.
 const SILO3 = { x0: 411, x1: 438, z0: 242, z1: 269, wall: 4, door: [250, 261, 17] };      // door: z from, to, and its highest cube of air (west wall)
 // The oculus over the Hall of the Sun: the hole in the roof, and the highest cube of the glass box that stands over it.
-// A field stands round the box until the two relays that feed it are broken.
+// A field stands round the box until the relays that feed it are broken.
 const SKY3 = { x0: 276, x1: 295, z0: 125, z1: 144, top: 91, deep: 13 };      // deep: how much of the sand round it can follow the glass in
-// The field relays on the dunes: a mast with a lit head in a glass case. x, z, and the first cube of air where it stands.
-const RELAYS3 = [[190, 94, 72], [286, 79, 452]];                        // on the north mesa, and behind the temple gate in the south
+// The field relays on the dunes, one toward each side of the basin: a mast with a lit head in a glass case. x, z, and the first cube of air where it stands.
+const RELAYS3 = [[190, 94, 72], [286, 79, 452], [404, 100, 88]];        // on the north mesa, behind the temple gate in the south, and on the east mesa
+const RELAY_NAMES3 = ['on the mesa in the north, up its ramp of sand', 'behind the temple gate in the south', 'on the mesa in the east, up the ramp on its south side'];
 // Weak points in the roof: x, z of the middle, half the width of the hole, and where the lever that opens it stands (x, y, z).
 const LEAKS3 = [
   { x: 228, z: 222, r: 3, lever: [250, 28, 238] },        // by the terrace in the Great Court: its sand makes the ramp up
@@ -102,20 +103,32 @@ const MESAS3 = [[190, 72, 30, 20, 94], [404, 96, 22, 26, 100], [92, 150, 20, 24,
 // The temple gate in the south: two towers with a stone across them, and the row of column tops that runs north from it over
 // the temple's long axis. x of the gap's middle, the z of the towers, and the first cube of air on top of them.
 const GATE3 = { x: 286, z: 436, top: 102 };
+// Arches of rock on the dunes: the only natural shade. x, z of the middle, 'x' or 'z' for the way the stone across the top runs,
+// how long it is, and how high its underside is over the plain.
+const ARCHES3 = [[206, 322, 'x', 22, 14], [262, 388, 'z', 20, 13], [212, 204, 'x', 20, 15], [342, 158, 'z', 22, 14], [366, 216, 'x', 20, 13], [362, 330, 'z', 22, 15], [150, 214, 'z', 18, 12], [372, 96, 'x', 18, 13], [228, 100, 'z', 18, 13]];
+// Thin rocks that stand out of the dunes: x, z, how thick at the foot, how high over the plain.
+const HOODOOS3 = [[176, 214, 6, 10], [326, 236, 7, 13], [350, 176, 6, 9], [210, 370, 7, 12], [380, 370, 6, 10], [128, 198, 5, 8], [440, 330, 6, 11], [100, 440, 5, 9], [300, 56, 6, 10], [250, 470, 5, 9], [456, 150, 6, 12]];
 // Heaps of sand on the dunes: x, z, how high above the plain, and how steep (1: as steep as sand lies; .5: a long low dune).
-const DUNES3 = [[190, 96, 19, 1], [150, 250, 12, .5], [330, 310, 14, .5], [200, 440, 10, .5], [440, 180, 11, .5], [360, 110, 9, .5], [70, 420, 12, .5], [404, 124, 24, 1]];
+const DUNES3 = [[190, 96, 19, 1], [150, 250, 12, .5], [330, 310, 14, .5], [200, 440, 10, .5], [440, 180, 11, .5], [360, 110, 9, .5], [70, 420, 12, .5], [404, 124, 24, 1],
+  [120, 112, 16, .4], [384, 334, 15, .4], [330, 58, 14, .4], [226, 330, 10, .35], [456, 420, 12, .4]];
 // Sand that lay in the temple before anybody opened anything: x, z, the floor it lies on, and how high the heap is.
 const DRIFTS3 = [
-  [286, 135, 28, 7], [336, 84, 28, 9], [236, 186, 28, 6], [300, 112, 28, 3],                               // the Hall of the Sun: under the oculus's cracked rim, and in the corners
-  [144, 84, 28, 10], [224, 150, 28, 5], [176, 186, 28, 4],                                                 // the Gallery of Kings
+  [286, 135, 28, 7], [236, 186, 28, 8], [300, 112, 28, 4], [336, 186, 28, 6],                               // the Hall of the Sun: under the oculus's cracked rim, and in the corners
+  [224, 136, 28, 6], [176, 186, 28, 6], [144, 186, 28, 7],                                                 // the Gallery of Kings
   [336, 198, 28, 8], [144, 296, 28, 7], [240, 297, 28, 5], [220, 198, 28, 4],                              // the Great Court
-  [144, 426, 28, 9], [336, 310, 28, 6], [250, 426, 28, 5],                                                 // the cells
+  [336, 310, 28, 8], [250, 426, 28, 7], [336, 426, 28, 6],                                                 // the cells
   [200, 198, 4, 5], [144, 296, 4, 4],                                                                      // the Weighing Hall
   [336, 84, 4, 9], [144, 84, 4, 6], [230, 186, 4, 5], [300, 84, 4, 4],                                     // the Crypt
   [212, 198, 4, 6], [212, 296, 4, 5],                                                                      // the Cistern
   [336, 426, 4, 9], [144, 426, 4, 6], [240, 310, 4, 4],                                                    // the Granary
   [374, 154, 4, 10], [475, 356, 4, 12], [475, 154, 4, 7]                                                   // the Sanctum
 ];
+// Where the roof has let go long since: a crack in it with the desert above, and under the crack a heap of sand that reaches
+// the roof. Take sand from the heap and more comes down. x, z of the crack (upper deck).
+const FALLS3 = [[143, 83], [336, 83], [143, 416]];
+// The idol in the shrine at the back of the cells, and the builders' trap for whoever goes up to it: a hatch in the roof over
+// the shrine's door. x, z of the idol's stand; the hatch (x, z of the middle, half its width).
+const IDOL3 = { x: 320, z: 420, trap: { x: 330, z: 391, r: 3 } };
 // Old masonry with the desert behind it: a stretch of an outer wall built of stone blocks where the rest is living rock. Break
 // it and the sand behind comes in, and goes on coming from the dunes above. along: 'x' for a north or south wall, 'z' for an
 // east or west one. at: the first cube of the room's air beside it. from, to: along the wall. side: -1 if the sand is on the
@@ -123,7 +136,7 @@ const DRIFTS3 = [
 const SANDWALLS3 = [
   { along: 'x', at: 80, side: -1, from: 252, to: 275, decks: ['up'] },         // the Hall of the Sun, north wall
   { along: 'z', at: 339, side: 1, from: 110, to: 133, decks: ['up'] },         // the Hall of the Sun, east wall
-  { along: 'x', at: 80, side: -1, from: 196, to: 219, decks: ['up', 'low'] },  // the Gallery of Kings, and the Crypt under it
+  { along: 'z', at: 140, side: -1, from: 142, to: 165, decks: ['up', 'low'] }, // the Gallery of Kings, west wall between two kings, and the Crypt under it
   { along: 'z', at: 339, side: 1, from: 200, to: 223, decks: ['up'] },         // the Great Court, east wall
   { along: 'x', at: 430, side: 1, from: 228, to: 251, decks: ['up'] },         // the cells, south wall
   { along: 'x', at: 430, side: 1, from: 180, to: 203, decks: ['low'] },        // the Granary, south wall
@@ -201,11 +214,12 @@ const POSTS3 = [
   ['slinger', 282, 350, 'camp', 'sun'], ['slinger', 290, 342, 'camp', 'sun'], ['pyro', 286, 316, 'camp', 'out'], ['turret', 286, 372, 'camp', 'out', 1],
   ['slinger', 242, 178, 'sun2', 'sun', 1], ['sniper', 236, 172, 'sun2', 'sun', 1],
   ['sniper', 176, 68, 'mesa', 'out', 1], ['slinger', 202, 80, 'mesa', 'out'], ['slinger', 190, 86, 'mesa', 'out'],
+  ['slinger', 396, 112, 'mesa2', 'out'], ['sniper', 414, 82, 'mesa2', 'out', 1], ['slinger', 404, 150, 'mesa2', 'out'],
   // Burrowers in the open sand, bonekites overhead, sunbacks basking well away from any shade.
   ['burrower', 150, 384, 'dune1', 'out'], ['burrower', 252, 302, 'dune2', 'out'], ['burrower', 322, 296, 'dune2', 'out'], ['burrower', 232, 122, 'dune3', 'out'], ['burrower', 330, 96, 'dune3', 'out'],
   ['burrower', 384, 300, 'dune4', 'out'], ['burrower', 204, 250, 'dune4', 'out'], ['burrower', 334, 256, 'plug', 'low'],
-  ['kite', 200, 380, 'kite1', 'out'], ['kite', 214, 392, 'kite1', 'out'], ['kite', 196, 120, 'kite2', 'out'], ['kite', 360, 220, 'kite3', 'out'], ['kite', 372, 232, 'kite3', 'out'], ['kite', 150, 290, 'kite4', 'out'], ['kite', 136, 262, 'kite4', 'out'],
-  ['sunback', 340, 400, 'bask1', 'out'], ['sunback', 140, 180, 'bask2', 'out'],
+  ['kite', 200, 380, 'kite1', 'out'], ['kite', 214, 392, 'kite1', 'out'], ['kite', 196, 120, 'kite2', 'out'], ['kite', 420, 104, 'kite5', 'out'], ['kite', 388, 96, 'kite5', 'out'], ['kite', 360, 220, 'kite3', 'out'], ['kite', 372, 232, 'kite3', 'out'], ['kite', 150, 290, 'kite4', 'out'], ['kite', 136, 262, 'kite4', 'out'],
+  ['sunback', 340, 400, 'bask1', 'out'], ['sunback', 140, 180, 'bask2', 'out'], ['sunback', 436, 176, 'bask3', 'out'],
   // The Hall of the Sun: the watch under the oculus.
   ['slinger', 252, 140, 'sky', 'up'], ['slinger', 318, 124, 'sky', 'up'], ['pyro', 276, 178, 'sky', 'up'],
   // The Gallery of Kings.
@@ -215,7 +229,7 @@ const POSTS3 = [
   ['sniper', 232, 204, 'terrace', 'up', 1], ['slinger', 212, 204, 'terrace', 'up'],
   ['slinger', 160, 226, 'door', 'up'], ['pyro', 172, 282, 'door', 'up'], ['turret', 158, 256, 'door', 'up', 1],
   // The cells.
-  ['slinger', 200, 350, 'cells', 'up'], ['slinger', 240, 356, 'cells', 'up'], ['pyro', 280, 350, 'cells', 'up'], ['slinger', 160, 410, 'cells2', 'up'], ['sniper', 320, 352, 'cells2', 'up', 1],
+  ['slinger', 200, 350, 'cells', 'up'], ['slinger', 240, 356, 'cells', 'up'], ['pyro', 280, 350, 'cells', 'up'], ['slinger', 168, 398, 'cells2', 'up'], ['sniper', 320, 352, 'cells2', 'up', 1],
   // The undercroft.
   ['slinger', 184, 216, 'foot', 'low'], ['slinger', 190, 284, 'foot', 'low'],
   ['slinger', 176, 100, 'crypt', 'low'], ['pyro', 216, 170, 'crypt', 'low'], ['slinger', 270, 124, 'crypt', 'low'],
@@ -229,13 +243,13 @@ const POSTS3 = [
 // What lies about: kind, x, z, deck.
 const CACHES3 = [
   ['medkit', 70, 312, 'ship'], ['ammo', 172, 346, 'sun'], ['medkit', 286, 344, 'sun'], ['plasma', 240, 174, 'sun'], ['ammo', 366, 262, 'sun'], ['medkit', 176, 290, 'sun'],
-  ['ammo', 322, 150, 'up'], ['medkit', 150, 152, 'up'], ['arc', 250, 204, 'up'], ['medkit', 150, 290, 'up'], ['ammo', 160, 396, 'up'], ['bomber', 320, 410, 'up'], ['medkit', 240, 350, 'up'],
+  ['ammo', 322, 150, 'up'], ['medkit', 150, 152, 'up'], ['arc', 250, 204, 'up'], ['medkit', 150, 290, 'up'], ['ammo', 160, 396, 'up'], ['bomber', 280, 410, 'up'], ['medkit', 240, 350, 'up'],
   ['medkit', 196, 290, 'low'], ['ammo', 270, 100, 'low'], ['plasma', 222, 206, 'low'], ['ammo', 222, 290, 'low'], ['medkit', 320, 320, 'low'], ['ammo', 176, 420, 'low'],
   ['medkit', 376, 300, 'low'], ['ammo', 470, 256, 'low'], ['medkit', 406, 140, 'ctl'], ['bomber', 444, 140, 'ctl'], ['ammo', 60, 256, 'vault'], ['medkit', 30, 238, 'vault']
 ];
 // Places noted in passing, for the end screen: x, z, name, deck, and about how high the player stands there.
-const CHECKS3 = [[190, 84, 'the north mesa', 'out', 94], [286, 446, 'the temple gate', 'out', 79], [286, 150, 'the Hall of the Sun', 'up', 28], [152, 256, 'the lift', 'up', 28], [152, 256, 'the Weighing Hall', 'low', 4],
+const CHECKS3 = [[190, 84, 'the north mesa', 'out', 94], [286, 446, 'the temple gate', 'out', 79], [404, 104, 'the east mesa', 'out', 100], [286, 150, 'the Hall of the Sun', 'up', 28], [152, 256, 'the lift', 'up', 28], [152, 256, 'the Weighing Hall', 'low', 4],
   [284, 240, 'the mining laser', 'low', 4], [392, 256, 'the Sanctum', 'low', 4], [425, 126, 'the control room', 'ctl', 28], [425, 290, 'the dunes over the silo', 'out', 80], [88, 330, 'the Meridian', 'ship', SHIP3.floor + 3], [52, 256, 'the vault', 'vault', 4]];
 // Secrets: x, y, z, how near, its name, what is there.
 const SECRETS3 = [[204, 40, 204, 7, 'The quartermaster\'s shelf, up on the terrace of the Great Court', ['bomber', 'medkit']], [326, 4, 176, 8, 'A king\'s burial chamber, behind the last tomb of the Crypt', ['freezer', 'ammo']],
-  [404, 100, 92, 9, 'The lookout\'s nest on top of the east mesa', ['arc', 'medkit']]];
+  [IDOL3.x + 1, 28, IDOL3.z - 4, 6, 'The idol of the sun, in the shrine at the back of the cells', ['arc', 'medkit']]];
