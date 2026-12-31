@@ -121,6 +121,7 @@ const TIPS = {
   brute: ['Brute', 'It walks through anything. Sidestep the charge, then shoot it while it gets its breath back.']
 };
 const MOST_ALIVE = 34;
+const MECH_STAGE = { id: 'mech', title: 'Destroy the siege mech', hint: 'The rescue ship will not land while it stands.' };
 // ---- Other levels ----
 // Level one is written into this file. Any other level is a "mission" that its own file adds to GAME.missions: the files its map is
 // built from, its places, its lists (stages, posts and so on), and what it does where level one does something of its own.
@@ -280,12 +281,13 @@ function finish(won) {
   const found = G.secrets.filter(Boolean).length, mins = G.time / 60, quiet = G.alarm.state !== 'spent';
   const points = (mins < 15 ? 2 : mins < 25 ? 1 : 0) + (G.downs === 0 ? 2 : G.downs <= 2 ? 1 : 0) + found + (burned === NEST_N ? 1 : 0) + (quiet ? 1 : 0), rating = points >= 8 ? 'S' : points >= 6 ? 'A' : points >= 4 ? 'B' : 'C';
   $('endTitle').textContent = won ? 'Level one complete: rating ' + rating : 'You are down';
-  $('endText').textContent = won ? `The rescue ship has you. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Times down: ${G.downs}. Secrets found: ${found} of ${SECRETS.length}. Nests destroyed: ${burned} of ${NEST_N}. The alarm ${quiet ? 'never got through' : 'got through'}. The siege mech ${G.mechDead ? 'destroyed' : 'left standing'}.`
-    : `You got as far as ${G.check ? G.check[2] : 'the ship'}. Kills ${G.kills}. Time ${clock(G.time)}.`;
+  $('endText').textContent = won ? `The rescue ship has you. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Secrets found: ${found} of ${SECRETS.length}. Nests destroyed: ${burned} of ${NEST_N}. The alarm ${quiet ? 'never got through' : 'got through'}. The siege mech ${G.mechDead ? 'destroyed' : 'left standing'}.`
+    : `You got as far as ${G.check ? G.check[2] : 'the ship'}. Kills ${G.kills}. Time ${clock(G.time)}. The mission starts again from the beginning.`;
   if (G.mission) [$('endTitle').textContent, $('endText').textContent] = G.mission.ending(won, clock);
   $('next').hidden = !(won && MISSIONS[G.levelNo + 1] && !MISSIONS[G.levelNo + 1].draft);
-  $('retry').hidden = won;
-  $('retry').textContent = 'Back to ' + (G.check ? G.check[2] : 'the ship');
+  // Going down ends the mission: there is no coming back at a checkpoint, only the mission from its start, on a fresh map.
+  $('retry').hidden = true;
+  $('again').textContent = won ? 'Start over' : 'Restart the mission'; $('again').classList.toggle('quiet', won);
   setTimeout(() => { show('end'); if (locked) document.exitPointerLock(); }, won ? 2500 : 1800);
 }
 const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -308,6 +310,7 @@ function revive() {
   G.shots.length = 0; G.dirs.length = 0; G.msg = null; G.shake = 0;
   for (let k = G.enemies.length - 1; k >= 0; k--) {
     const e = G.enemies[k];
+    if (G.rescue && e === G.rescue.mech && !e.dead) continue;       // the siege mech stays where it is, with the damage it has taken: the ship is still waiting on it
     if (!e.post || e.born2) { G.enemies.splice(k, 1); continue; }
     if (e.idle) continue;
     e.idle = true; e.hear = null; e.wakeIn = undefined; e.x = e.post.x; e.z = e.post.z; e.y = World.floorAt(e.x, e.z, e.post.from || MAPH - 4, e.tall) + (e.T.fly ? 14 : 0); e.hp = e.top; e.shield = e.topShield; e.stun = 0; e.burn = 0;
@@ -1046,7 +1049,10 @@ function rescueStep(dt) {
     if (R.mechPod) { say('Siege mech', 'Its pod is coming down. The ship will not land under its guns.', 6); Sound.alarm(); }
   }
   if (R.mechPod && R.mechPod.mech) R.mech = R.mechPod.mech;
+  if (R.mech && !R.mech.dead && !G.enemies.includes(R.mech)) R.mech.dead = true;       // gone some other way than by being killed: the ship must not wait on a mech that is not there
   R.held = !!R.mechPod && !(R.mech && R.mech.dead) && !R.landed;
+  // While the ship is waiting on the mech the player is told so, and told again now and then.
+  if (R.held && R.mech && (R.nag = (R.nag || 0) - dt) < 0) { R.nag = 25; say('Destroy the siege mech', 'The rescue ship will not land while it stands. Follow the marker to it. Acid, a blast or the kinetic pulse strips its armour.', 7); }
   if (R.held) R.t = Math.min(R.t, RESCUE.eta - RESCUE.down - 3);
   const left = RESCUE.eta - R.t;
   if (!R.landed) {
@@ -1163,6 +1169,12 @@ function director(dt) {
     : S.id === 'beacon' ? { p: [k[0], k[1] + 4, k[2]], label: 'Beacon' } : { p: [LEVEL.landing[0], k[1] + 2, LEVEL.landing[1] + (S.id === 'board' ? 16 : 0)], label: S.id === 'board' ? 'Rescue ship' : 'Landing pad' };
   // A place that has to be found shows on the compass only, until the player is near enough to see it.
   if (G.goal && G.goal.find && Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z) > 110) G.goal.vague = true;
+  // The siege mech: while it stands the ship will not land, so it is the objective, and the marker is on it.
+  { const R = G.rescue;
+    if (R && R.held && !G.mission) {
+      G.stageNow = MECH_STAGE;
+      G.goal = R.mech ? { p: [R.mech.x, R.mech.y + 27, R.mech.z], label: 'Siege mech' } : { p: [R.mechPod.x, R.mechPod.y + 12, R.mechPod.z], label: 'Siege mech' };
+    } }
   if (G.rescue && G.rescue.aboard) G.goal = null;
   rescueStep(dt); podStep(dt);
   G.gen.hit = Math.max(0, G.gen.hit - dt);
@@ -1186,7 +1198,7 @@ function director(dt) {
     if (Math.hypot(x - P.x, z - P.z) < 18) o.reached = true;
     if (!o.reached || G.enemies.some(e => !e.idle && e.far < 45)) continue;
     o.done = true; G.check = o.c;
-    if (G.time > 2) say('', 'Checkpoint: ' + name, 2.5);
+    // (The place is only remembered for the end screen now: nobody comes back at a checkpoint.)
   }
   if (G.mission) { G.mission.tick(dt, P); return; }           // everything below belongs to level one
   G.pylon.forEach((p, n) => { p.hit = Math.max(0, p.hit - dt); if (p.hp > 0 && G.marksNow && G.marksNow[NEST_N + n] !== undefined && G.marksNow[NEST_N + n] < .85) hitPylon(n, 999); });      // its core has shifted or broken: what it stood on gave way, or something fell on it

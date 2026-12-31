@@ -188,6 +188,7 @@ function draw(dt, fps) {
     label(down ? 'RESCUE SHIP ON THE PAD' : G.rescue.held ? 'RESCUE SHIP HOLDING OFF' : 'RESCUE SHIP  ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), rx, ry + 2 * S, 18, down ? TEAL : G.rescue.held ? RED : AMBER, 'right', 700);
     if (!down) bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - left / G.RESCUE.eta, AMBER);
     ry += (down ? 22 : 34) * S;
+    if (G.rescue.held) { label('until the siege mech is destroyed', rx, ry - 6 * S, 13, RED, 'right', 600); ry += 16 * S; }
   }
   if (G.gen.hp > 0 && G.gen.hp < G.gen.top && (G.gen.hit > 0 || Math.hypot(P.x - LEVEL.generator[0], P.z - LEVEL.generator[2]) < 60)) {
     label('GENERATOR', rx, ry, 14, G.gen.hit > 0 ? RED : 'rgba(242,245,247,.8)', 'right');

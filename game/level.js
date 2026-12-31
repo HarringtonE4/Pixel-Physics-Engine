@@ -237,18 +237,20 @@ function clearOf(x, z, r) {                                  // is this spot fre
   return x > 8 && z > 8 && x < W - 9 && z < D - 9;
 }
 function tree(x, z, k, sap = false, need = 0) {
-  const wide = sap || hash2(x, z, 11) < .3 ? 3 : 2, base = topAt(x, z), tall = Math.min(56 - base, Math.max(need, Math.round(18 + 13 * hash2(x, z, 12)))), round = hash2(x, z, 13) < .28;
+  const wide = sap || hash2(x, z, 11) < .3 ? 3 : 2, base = topAt(x, z), tall = Math.min(56 - base, Math.max(need, Math.round(27 + 15 * hash2(x, z, 12)))), round = hash2(x, z, 13) < .28;
   const mine = new Set();
   for (let a = -1; a <= wide; a++) for (let b = -1; b <= wide; b++) firm(x + a, z + b);
   for (let a = 0; a < wide; a++) for (let b = 0; b < wide; b++)                                    // rooted two cubes deep in bedrock, so only cutting it fells it
     for (let y = Math.max(1, topAt(x + a, z + b) - 2); y < base + tall; y++) { hollow(at(x + a, y, z + b), WOOD); mine.add(at(x + a, y, z + b)); }
-  if (sap) {                                                 // a sap tree: fuel up the middle of the trunk, and a collar of leaves low down to know it by
+  if (sap) {                                                 // a sap tree: fuel up the middle of the trunk, and two collars of leaves just over head height to know it by
     for (let y = base + 1; y < base + 11; y++) put(at(x + 1, y, z + 1), OIL);
-    for (let a = -1; a <= 3; a++) for (let b = -1; b <= 3; b++) if ((a < 0 || a > 2) !== (b < 0 || b > 2)) for (const y of [base + 4, base + 8]) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) { put(i, LEAF); mine.add(i); } }
+    for (let a = -1; a <= 3; a++) for (let b = -1; b <= 3; b++) if ((a < 0 || a > 2) !== (b < 0 || b > 2)) for (const y of [base + 12, base + 15]) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) { put(i, LEAF); mine.add(i); } }
   }
   // Leaves grow outward from the trunk, so every one of them hangs on to the tree.
-  const from = base + (round ? Math.round(tall * .5) : 6 + Math.round(4 * hash2(x, z, 14))), to = base + tall + 2, cx = x + wide / 2 - .5, cz = z + wide / 2 - .5;
-  const reach = y => round ? Math.sqrt(Math.max(0, 1 - ((y - (from + to) / 2) / ((to - from) / 2)) ** 2)) * (tall * .28 + 2) : (1 - (y - from) / (to - from)) * (4.2 + wide) * ((y - from) % 5 < 3 ? 1 : .7) + .9;
+  // The crown starts well above head height (the player stands 9 tall, and the camera looks from a little higher): there is room to
+  // walk and to see under every tree, and the trunks are the only cover.
+  const from = base + Math.min(tall - 9, round ? Math.max(16, tall - 13) : 15 + Math.round(4 * hash2(x, z, 14))), to = base + tall + 2, cx = x + wide / 2 - .5, cz = z + wide / 2 - .5;
+  const reach = y => round ? Math.sqrt(Math.max(0, 1 - ((y - (from + to) / 2) / ((to - from) / 2)) ** 2)) * Math.min(9.4, tall * .2 + 2.6) : (1 - (y - from) / (to - from)) * (4.2 + wide) * ((y - from) % 5 < 3 ? 1 : .7) + .9;
   const list = [];
   for (let y = from; y < base + tall; y++) list.push(at(x, y, z));
   for (let h = 0; h < list.length; h++) for (let j = 0; j < 6; j++) {
