@@ -29,8 +29,16 @@ const LEAKS3 = [
   { x: 240, z: 128, r: 3, lever: [240, 44, 150] },
   { x: 420, z: 170, r: 3, lever: [404, 44, 170] },
   { x: 660, z: 128, r: 3, lever: [640, 4, 128] },         // over the floor of the Engine Deep, 76 below
-  { x: 860, z: 90, r: 4, lever: [840, 4, 100] }
+  { x: 860, z: 90, r: 4, lever: [840, 4, 100] },
+  { x: 700, z: 84, r: 3, lever: [684, 4, 100] },          // two more over the Dredge's ground, either side of the way to the silo
+  { x: 700, z: 172, r: 3, lever: [684, 4, 156] }
 ];
+// Guard rooms: small rooms cut into the walls of the Cistern, each behind a metal shutter. The raiders who come for the mining
+// laser come out of these: the room turns a corner at the back, and they come round it. x: the middle of the door. y: the first cube of air over its floor. side: -1 in the north wall, 1 in the south.
+const DOORS3 = [{ x: 330, y: BASE3.low, side: -1 }, { x: 330, y: BASE3.low, side: 1 }, { x: 236, y: BASE3.low, side: -1 }];
+const doorWall3 = d => d.side < 0 ? BASE3.z0 - 1 : BASE3.z1 + 1;      // the z of the shutter
+// Where the k-th raider stands inside guard room d before the shutter goes up: x, z.
+const doorSpot3 = (d, k) => [d.x + 11 + (k % 3) * 4, doorWall3(d) + d.side * (9 + (k > 2 ? 2 : 0))];      // round the corner at the back, out of sight of the door
 // The barracks terrace along the north wall of the Lantern Hall: x from, to, the last z of it, and the first cube of air over it.
 const TERRACE3 = { x0: 300, x1: 379, z1: 63, top: 70 };
 // The lift in the shaft: a platform against the east wall, between the doors of the two decks. It hangs against a hopper of sand
@@ -55,7 +63,7 @@ const LIFTPOSTS3 = [[143, BASE3.up, 108], [143, BASE3.low, 108], [121, BASE3.up,
 // The stairs up to the gallery in the Engine Deep, beside its north side: they go up eastwards from x0.
 const STAIRS3B = { x0: 600, z0: 60, z1: 71 };
 // Sun shelters on the dunes: a metal roof on four posts, where the raiders' sentries stand out of the sun. x, z of the middle.
-const SHADE3 = [[160, 128], [250, 116], [340, 138], [420, 120], [560, 128], [655, 118], [73, 128]];      // the last one stands at the Meridian's bow
+const SHADE3 = [[160, 128], [250, 116], [340, 138], [420, 120], [560, 128], [655, 118]];
 const SHADE3_HALF = 9, SHADE3_Y = 123;                              // half its width, and the first cube of its roof
 // Lanterns: a post with a lit head. x, z, and the first cube of air where it stands.
 const LANTERNS3 = [];
@@ -65,9 +73,17 @@ for (let x = 600; x <= 920; x += 80) for (const z of [76, 180]) LANTERNS3.push([
 for (let x = 620; x <= 900; x += 140) for (const z of [48, 207]) LANTERNS3.push([x, BASE3.up, z]);
 LANTERNS3.push([110, BASE3.low, 110], [110, BASE3.low, 145], [50, BASE3.low, 128], [980, BASE3.up, 128]);
 
+// The Meridian: the bow of the ship of level two, bridge and all, lying on the dunes at the west end with the rest of her under
+// the cliff behind. It is that level's bridge cube for cube, moved by dx, dy, dz: x0, x1 are its first cube and the one past its
+// last, zc its centre line, floor the first cube of air over the deck and roof the first cube of the roof (level two's 12 and 30).
+// door: the breach in her north side, facing the bunker (x from, to). gap: the hole in the front window (z from, to).
+const SHIP3 = { x0: 4, x1: 124, zc: 168, dx: -876, dy: 92, dz: 40, floor: 104, roof: 122, door: [56, 65], gap: [160, 175] };
+const shipHalf3 = x => x - SHIP3.dx < 900 ? 48 : Math.round(48 - (x - SHIP3.dx - 900) * 26 / 100);      // half her width at x, as level two has it
+const inShip3 = (x, z) => x >= SHIP3.x0 && x < SHIP3.x1 && z >= SHIP3.zc - shipHalf3(x) && z < SHIP3.zc + shipHalf3(x);
+
 const LEVEL3 = {
-  start: [78, 110, 128], yaw: Math.PI / 2,                 // on the dunes beside the ship, facing east
-  ship: { x0: 10, x1: 58, z0: 114, z1: 141, y: 108 },      // what shows of the Meridian, held down on the sand
+  start: [98, SHIP3.floor + 3, 168], yaw: Math.PI / 2,     // at the Meridian's helm, facing the front window and the dunes beyond it
+  ship: { x0: SHIP3.x0, x1: SHIP3.x1 - 1, z0: SHIP3.zc - 48, z1: SHIP3.zc + 47, y: SHIP3.floor },
   skylight: [(SKY3.x0 + SKY3.x1 + 1) / 2, SKY3.top, (SKY3.z0 + SKY3.z1 + 1) / 2],
   siloLever: [SILO3.x1 - 2, BASE3.low, 128],
   tower: [(SILO3.x0 + SILO3.x1 + 1) / 2, 124, (SILO3.z0 + SILO3.z1 + 1) / 2],
@@ -75,7 +91,7 @@ const LEVEL3 = {
   lens: [464, BASE3.low + 6.5, 128.5],                     // where its beam leaves it
   control: [990, BASE3.up, 128],                           // the lever in the control room that drops the silo's shield
   heart: [HEART3[0] + 3, BASE3.low + 9, HEART3[2] + 3],    // the middle of the snare's heart
-  ramp: [64, 108, 128],                                    // by the Meridian's bow: where she is started from
+  ramp: [100, SHIP3.floor + 3, 168],                       // the helm on its dais: where she is started from
   coil: [36, BASE3.low, 128],                              // the drive coil, in the salvage vault
   // Names level one's code still looks for. Nothing of theirs is here, so they sit where nothing can reach them.
   cell: [-99, -99, -99], generator: [-99, -99, -99], console: [-99, -99, -99], winch: [-99, -99, -99], locker: [-99, -99, -99], alarm: [-99, -99, -99], nest: [],
