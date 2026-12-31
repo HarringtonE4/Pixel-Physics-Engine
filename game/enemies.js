@@ -128,6 +128,39 @@ function go(e, dt, tx, tz, speed, field = G.field, face = true) {
 const stand = (e, dt) => { World.move(e, dt, 0, 0, 0, false); e.swing = mix(e.swing, 0, Math.min(1, dt * 8)); };
 const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 const front = (e, ahead, up) => [e.x + Math.sin(e.yaw) * ahead, e.y + up, e.z + Math.cos(e.yaw) * ahead];
+// The acid walker's spray. It takes aim for a moment, and a green line shows where. Then it hoses a stream of acid that follows
+// its target, more slowly than the target can run. Where the stream lands it burns whoever stands there, and it leaves a pool
+// every few cubes: a dish of acid on soil, a splash of it on anything else.
+const SPRAY_FAR = 64, SPRAY_AIMS = .8, SPRAY_LASTS = 2.4, SPRAY_FOLLOWS = 24, SPRAY_HURTS = 2, POOL_EVERY = 7, SOIL = new Set([4, 20, 21, 22, 27, 31, 37]);
+function acidPool(p) {
+  const y = World.floorAt(p[0], p[2], Math.min(MAPH - 4, Math.floor(p[1]) + 3), 2);
+  if (SOIL.has(World.mat(Math.floor(p[0]), y - 1, Math.floor(p[2])))) G.cmds.push({ k: 'pool', x: p[0], y, z: p[2] });
+  else G.cmds.push({ k: 'fill', x: p[0], y: y + 1.2, z: p[2], r: 2.2, t: ACID });
+}
+function acidSpray(e, dt, P, far) {
+  e.act += dt;
+  const live = e.act >= SPRAY_AIMS;
+  const ax = P.x - e.at[0], az = P.z - e.at[2], al = Math.hypot(ax, az), step = Math.min(al, (live ? SPRAY_FOLLOWS : 60) * dt);
+  if (al > .01) { e.at[0] += ax / al * step; e.at[2] += az / al * step; }
+  e.at[1] = mix(e.at[1], P.y, Math.min(1, dt * 6));
+  e.yaw = turnTo(e.yaw, Math.atan2(e.at[0] - e.x, e.at[2] - e.z), dt * 5); e.aim = mix(e.aim, .15, Math.min(1, dt * 4));
+  // Where the stream ends: at its aim, or on whatever stands in the way.
+  const m = Models.point('spitter', e, 2, [0, 0, 10]), to = [e.at[0], e.at[1] + Math.min(4, (P.tall || 8) * .5), e.at[2]];      // at the middle of its target, so that a rise in the ground between them does not stop it short
+  const d = [to[0] - m[0], to[1] - m[1], to[2] - m[2]], l = Math.hypot(d[0], d[1], d[2]) || 1, u = [d[0] / l, d[1] / l, d[2] / l], hit = World.ray(m, u, l + 2);
+  const end = hit && hit.t < l - 1 ? [m[0] + u[0] * (hit.t - .5), m[1] + u[1] * (hit.t - .5), m[2] + u[2] * (hit.t - .5)] : to;
+  if (!live) { if (Math.sin(e.act * 40) > -.3) Fx.beam(m, end, [.5, 1, .1], .12, 1.5); }
+  else if ((e.tick -= dt) <= 0) {
+    e.tick = .1;
+    G.cmds.push({ k: 'spray', from: m, to: [end[0] + rand(-1, 1), end[1], end[2] + rand(-1, 1)], t: ACID, n: 6, arc: 0, seed: G.tick });
+    Fx.burst(m, 3, { c: GREEN, speed: 14, dir: u, life: .35, size: .3 }); Fx.burst(end, 4, { c: GREEN, speed: 10, up: 6, life: .4, size: .28 });
+    const M = G.player, on = q => end[1] > q.y - 3 && end[1] < q.y + q.tall + 2;
+    if (!M.dead && Math.hypot(M.x - end[0], M.z - end[2]) < 3.2 && on(M)) G.hurt(SPRAY_HURTS, e, 'acid');
+    for (const q of G.enemies) if (q !== e && !q.dead && Math.hypot(q.x - end[0], q.z - end[2]) < 2.4 + q.half && on(q)) damage(q, SPRAY_HURTS, null, null, 'acid', e);
+    if (e.act > SPRAY_AIMS + .3 && (!e.pooled || Math.hypot(end[0] - e.pooled[0], end[2] - e.pooled[2]) > POOL_EVERY)) { acidPool(end); e.pooled = end; }
+    if ((e.hiss = (e.hiss || 0) - .1) <= 0) { e.hiss = .5; Sound.spit(far); Fx.light(m, 14, [.8, 2, .2], .2); }
+  }
+  if (e.act >= SPRAY_AIMS + SPRAY_LASTS) { e.act = 0; e.state = 'move'; e.wait = rand(3.2, 4.4); }
+}
 // Breaks what is in front of it. only: the hardest thing it can break.
 function batter(e, r, only, chance, force = .5, push = 0) {
   const p = front(e, e.half + r * .5, e.tall * .45);
@@ -315,7 +348,7 @@ const BRAINS = {
     }
   },
 
-  // A walking tank of acid. It lobs a gout at the player or at the ship, and the acid eats whatever it lands on.
+  // A walking tank of acid. From far off it lobs a gout, and the acid eats whatever it lands on. Nearer, and in sight, it sprays (see acidSpray).
   // Bullets mostly glance off its hull: shoot the glowing tank on its back.
   spitter(e, dt, P, dx, dz, far) {
     const shipFar = 999;
@@ -325,12 +358,14 @@ const BRAINS = {
       else { stand(e, dt); e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 1.5); }
       if (before * Math.sin(e.walk) < 0) { Sound.stomp(far); if (far < 60) G.shake = Math.max(G.shake, .25 * (1 - far / 60)); }
       if (e.wait < 0 && (far < 125 || shipFar < 100)) {
-        e.state = 'fire'; e.act = .01; e.fired = false; e.marked = false;
-        e.at = [P.x + P.vx * .8, P.y, P.z + P.vz * .8];
+        // Near, and in sight: the spray. Far off, or with something in the way: the gout, thrown over it.
+        if (far < SPRAY_FAR && far > 9 && e.sees) { e.state = 'spray'; e.act = 0; e.tick = 0; e.pooled = null; e.at = [P.x, P.y, P.z]; Sound.screech(far); }
+        else { e.state = 'fire'; e.act = .01; e.fired = false; e.marked = false; e.at = [P.x + (P.vx || 0) * .8, P.y, P.z + (P.vz || 0) * .8]; }
       }
       return;
     }
     stand(e, dt);
+    if (e.state === 'spray') { acidSpray(e, dt, P, far); return; }
     const tx = e.at[0] - e.x, tz = e.at[2] - e.z;
     e.yaw = turnTo(e.yaw, Math.atan2(tx, tz), dt * 3); e.aim = mix(e.aim, .45, Math.min(1, dt * 4));
     if (!e.marked) { e.marked = true; G.marks.push({ p: e.at, r: 6.5, c: [.5, 1, .1], t: 2.6 }); }

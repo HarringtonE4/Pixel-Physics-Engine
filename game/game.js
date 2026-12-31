@@ -71,6 +71,9 @@ const POSTS = [
   ['turret', 946, 84, 'fort', { dome: true, hold: true }], ['turret', 946, 96, 'fort', { dome: true, hold: true }], ['turret', 978, 112, 'fort', { dome: true, hold: true }],
   ['sniper', 952, 66, 'fort', { dome: true, hold: true }], ['pyro', 956, 108, 'fort', { dome: true }], ['slinger', 972, 120, 'fort', { dome: true }], ['pyro', 974, 60, 'fort', { dome: true }]
 ];
+// Level one's land stands LIFT cubes over where its heights were first written (see "Raising the land" in level.js).
+for (const p of POSTS) if (p[4] && p[4].from) p[4].from += LIFT;
+const lift1 = () => G.mission ? 0 : LIFT;                  // the same for a height written in code that every level runs
 // Enemies that come out of the ground when the player walks into a place: x, z, how near, how many, what.
 const AMBUSHES = [[400, 100, 14, 4, 'skitter'], [770, 140, 16, 5, 'skitter']];
 // Supplies lying about. Melters (acid) and arc casters lie along the road, an arc caster near each stretch of water; the freezer and the bomber are in the camp.
@@ -116,7 +119,7 @@ const TIPS = {
   raider: ['Raiders', 'Shielded, and good shots. Sometimes they drop a gun: ' + Keys.short('gun2') + ' takes it in hand. Fire does double damage to them.'],
   pyro: ['Raider, flame thrower', 'Short range, and it sets the ground alight. The tanks on its back go up when it dies: kill it from a distance, or among its friends.'],
   sniper: ['Raider, laser sniper', 'A thin red line means it has you. The line stops moving just before the beam: that is the moment to step aside or get behind something.'],
-  spitter: ['Acid walker', 'Bullets glance off its hull. Shoot the glowing tank on its back and stay out of the acid.'],
+  spitter: ['Acid walker', 'Bullets glance off its hull: shoot the glowing tank on its back. Near you it hoses acid, and a green line shows where first. The stream turns slower than you run, and leaves pools.'],
   drone: ['Wasps', 'They circle and sting in threes. Shoot them down, or get under a roof. Electricity drops them, and their sting runs through water.'],
   brute: ['Brute', 'It walks through anything. Sidestep the charge, then shoot it while it gets its breath back.']
 };
@@ -405,7 +408,7 @@ function restart() {
 function revive() {
   const P = G.player, c = G.check || [LEVEL.start[0], LEVEL.start[2], 'the ship'], had = { alt: P.alt, nades: P.nades, oil: P.oil };
   G.player = Object.assign(newPlayer(), { x: c[0], z: c[1], alt: had.alt, nades: Math.max(2, had.nades), oil: Math.max(1, had.oil || 0) });
-  G.player.y = c === G.check ? World.floorAt(c[0], c[1], c[3] || 40, 9) : LEVEL.start[1];
+  G.player.y = c === G.check ? World.floorAt(c[0], c[1], c[3] || 40 + lift1(), 9) : LEVEL.start[1];
   G.shots.length = 0; G.dirs.length = 0; G.msg = null; G.shake = 0;
   for (let k = G.enemies.length - 1; k >= 0; k--) {
     const e = G.enemies[k];
@@ -682,13 +685,14 @@ function grenade(oil) {
   if (oil) P.oil--; else P.nades--;
   P.nadeWait = .8;
   const m = muzzle(), f = cam.f;
-  G.shots.push({ kind: oil ? 'oil' : 'grenade', foe: false, x: m[0], y: m[1] + 1, z: m[2], vx: f[0] * 88 + P.vx * .5, vy: f[1] * 88 + 24, vz: f[2] * 88 + P.vz * .5, g: 115, life: oil ? 4 : 1.7, r: .5 });
+  G.shots.push({ kind: oil ? 'oil' : 'grenade', foe: false, x: m[0], y: m[1] + 1, z: m[2], vx: f[0] * 88 + P.vx * .5, vy: f[1] * 88 + 24, vz: f[2] * 88 + P.vz * .5, g: 115, life: 4, r: .5 });      // long enough for the highest throw to come down: it goes off where it lands, not in the air
   Sound.throwIt();
 }
 // The kinetic pulse is the marshal's blow at arm's length: a cone of force straight out from the chest. It throws back and hurts
 // whatever stands in front, breaks wood and stone, and digs loose earth from the height of the feet upward, never under them.
 // A hot gun adds to it: an overheated one sears what the pulse strikes, sets it alight, and is cool again.
 const PULSE_EVERY = 1.1;
+const PICK_REACH = 5.25;      // how near a gun, a medkit or a box on the ground is taken (sideways; 1.9 times as far up or down)
 function melee() {
   const P = G.player;
   if (P.dead || P.melee > 0) return;
@@ -869,7 +873,7 @@ function playerStep(dt) {
   if (P.ground && moved > .05 && stride * Math.sin(P.walk) < 0) Sound.step(SOUNDS[World.mat(Math.floor(P.x), Math.floor(P.y - .5), Math.floor(P.z))] || 'dirt');
   P.face = turnTo(P.face, P.sprint && l > .1 ? Math.atan2(gx, gz) : P.yaw, dt * 12);
   if (P.fell) { if (P.fell > 78) G.hurt((P.fell - 78) * .9, null, 'fall'); P.fell = 0; }
-  if (P.y < .9) { P.y = World.floorAt(P.x, P.z, 14, P.tall); P.vy = 0; }
+  if (P.y < .9) { P.y = World.floorAt(P.x, P.z, 14 + lift1(), P.tall); P.vy = 0; }
 
   // The gun: every shot heats it. Let go and it cools; overheat and it locks until it has vented.
   P.kick = Math.max(0, P.kick - dt * 9); P.aim = P.pitch; P.quiet += dt; P.cool -= dt;
@@ -906,7 +910,7 @@ function playerStep(dt) {
     const p = G.pickups[k];
     p.t += dt;
     if (p.y > 1 && !World.feel(Math.floor(p.x), Math.floor(p.y - .2), Math.floor(p.z))) p.y -= 20 * dt;
-    if (Math.hypot(p.x - P.x, p.z - P.z) > 4.2 || Math.abs(p.y - P.y - 3) > 8) continue;
+    if (Math.hypot(p.x - P.x, p.z - P.z) > PICK_REACH || Math.abs(p.y - P.y - 3) > PICK_REACH * 1.9) continue;
     if (p.kind === 'medkit') { if (P.hp >= 100) continue; P.hp = Math.min(100, P.hp + 45); say('', 'Health restored', 2); }
     else if (ALTS[p.kind]) {
       const A = ALTS[p.kind];
@@ -953,12 +957,7 @@ function shotsStep(dt) {
     if (who || (hit && t <= l + .3)) {
       const at = [o[0] + d[0] * Math.max(0, t - .4), o[1] + d[1] * Math.max(0, t - .4), o[2] + d[2] * Math.max(0, t - .4)];
       s.x = at[0]; s.y = at[1]; s.z = at[2];
-      if ((s.kind === 'grenade' || s.kind === 'pod') && !who) {            // these bounce, or settle
-        const n = hit.n, into = s.vx * n[0] + s.vy * n[1] + s.vz * n[2];
-        if (s.kind === 'pod') { gone = true; land(s, at, d, hit, null); }
-        else if (gone) land(s, at, d, hit, null);                          // its time ran out while it lay on the ground: it still goes off
-        else { s.vx = (s.vx - 1.5 * into * n[0]) * .55; s.vy = (s.vy - 1.5 * into * n[1]) * .55; s.vz = (s.vz - 1.5 * into * n[2]) * .55; if (Math.abs(into) > 20) Sound.hit('metal', Math.hypot(at[0] - P.x, at[2] - P.z)); }
-      } else { gone = true; land(s, at, d, hit, who); }
+      gone = true; land(s, at, d, hit, who);                               // everything goes off, bursts or lands where it first touches: a grenade too
     } else { s.x += step[0]; s.y += step[1]; s.z += step[2]; if (gone) land(s, [s.x, s.y, s.z], d, null, null); }
     if (s.x < 1 || s.z < 1 || s.x > MAPW - 1 || s.z > MAPD - 1 || s.y < 0 || s.y > 400) gone = true;
     if (gone) { G.shots.splice(k, 1); continue; }
@@ -1107,7 +1106,7 @@ const WAVES = [
 function callRescue() {
   const [x, z] = LEVEL.landing;
   G.rescue = { t: 0, wave: 0, next: 5, landed: false, aboard: false, up: 0, dust: 0 };
-  G.ship = { x, z, y: 0, ground: World.floorAt(x, z, 30, 4), yaw: Math.PI, t: 0, air: 1, lean: 0, ramp: 0, shown: false };
+  G.ship = { x, z, y: 0, ground: World.floorAt(x, z, 30 + lift1(), 4), yaw: Math.PI, t: 0, air: 1, lean: 0, ramp: 0, shown: false };
   G.check = [LEVEL.console[0] - 9, LEVEL.console[2], 'the beacon'];
   // Whoever is still at a post nearby comes too, a few at a time; posts too far away to matter are stood down to make room.
   for (let k = G.enemies.length - 1; k >= 0; k--) { const e = G.enemies[k]; if (!e.idle) continue; if (Math.hypot(e.x - x, e.z - z) > 150) G.enemies.splice(k, 1); else e.wakeIn = rand(3, 30); }
@@ -1130,9 +1129,9 @@ function podSpot(lo, hi, room) {
     if (Math.hypot(x - lx, z - lz) < 15 + room || Math.hypot(x - bx, z - bz) < 9 + room || Math.hypot(x - P.x, z - P.z) < near + room) return false;
     if (Math.abs(x - lx) < 7 + room && z > lz && z < lz + 30) return false;                                                         // the way up the ship's ramp
     if (G.pods.some(p => Math.hypot(x - p.x, z - p.z) < room + p.room + 3)) return false;
-    const y = World.floorAt(x, z, 34, 4);
+    const y = World.floorAt(x, z, 34 + lift1(), 4);
     if (y > 15) return false;
-    for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room], [room * .7, room * .7], [-room * .7, -room * .7], [room * .7, -room * .7], [-room * .7, room * .7]]) if (Math.abs(World.floorAt(x + a, z + b, 34, 4) - y) > 2) return false;
+    for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room], [room * .7, room * .7], [-room * .7, -room * .7], [room * .7, -room * .7], [-room * .7, room * .7]]) if (Math.abs(World.floorAt(x + a, z + b, 34 + lift1(), 4) - y) > 2) return false;
     return true;
   };
   for (let n = 0; n < 44; n++) {
@@ -1145,7 +1144,7 @@ function podSpot(lo, hi, room) {
 function dropPod(crew, far) {
   const big = crew === 'mech', room = big ? 9 : 4, at = big ? podSpot(30, 46, room) : far ? podSpot(48, 70, room) : podSpot(20, 38, room);
   if (!at) return null;
-  const y = World.floorAt(at[0], at[1], 34, 4), pod = { x: at[0], z: at[1], y, t: 0, crew, big, room, state: 0, yaw: 0, burn: 1, from: [rand(-50, 50), rand(-50, 50)], py: y + POD.high, px: at[0], pz: at[1] };
+  const y = World.floorAt(at[0], at[1], 34 + lift1(), 4), pod = { x: at[0], z: at[1], y, t: 0, crew, big, room, state: 0, yaw: 0, burn: 1, from: [rand(-50, 50), rand(-50, 50)], py: y + POD.high, px: at[0], pz: at[1] };
   G.pods.push(pod);
   G.marks.push({ p: [pod.x, y, pod.z], r: big ? 11 : 5.5, c: [1, .22, .1], t: POD.fall + (big ? .8 : 0) });
   return pod;
@@ -1334,13 +1333,13 @@ function director(dt) {
   const S = STAGES[G.stage], c = LEVEL.cell, g = LEVEL.generator, k = LEVEL.console;
   const b1 = LEVEL.bore, b2 = LEVEL.bore2;
   G.goal = G.mission ? G.mission.goal(S, P) : S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' }
-    : S.id === 'nest' ? { p: [LEVEL.nest[FIRST_NEST][0], 16, LEVEL.nest[FIRST_NEST][1]], label: 'Skitter nest' }
-    : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10, b1[1]], label: 'The worm bore', find: true } : { p: [LEVEL.out[0], 12, LEVEL.out[1]], label: 'Way out' })
+    : S.id === 'nest' ? { p: [LEVEL.nest[FIRST_NEST][0], 16 + LIFT, LEVEL.nest[FIRST_NEST][1]], label: 'Skitter nest' }
+    : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10 + LIFT, b1[1]], label: 'The worm bore', find: true } : { p: [LEVEL.out[0], 12 + LIFT, LEVEL.out[1]], label: 'Way out' })
     : S.id === 'cell' ? { p: [LEVEL.pod[0], c[1] + 8, LEVEL.pod[1]], label: 'Cargo pod', find: true }
     : S.id === 'gorge' ? (G.bridged ? { p: [LEVEL.span[0], GORGE.west + 6, LEVEL.span[1]], label: 'Drawbridge' } : { p: [LEVEL.winch[0], LEVEL.winch[1] + 12, LEVEL.winch[2] + 8], label: 'Winch house', find: true })
     : S.id === 'gate' ? { p: [g[0], g[1] + 10, g[2]], label: 'Generator', find: true }
     : S.id === 'pylons' ? pylonGoal(P)
-    : S.id === 'pass2' ? (P.x < b2[0] + 6 ? { p: [b2[0] + 4, 10, b2[1]], label: 'The last bore', find: true } : { p: [LEVEL.out2[0], 12, LEVEL.out2[1]], label: 'Way out' })
+    : S.id === 'pass2' ? (P.x < b2[0] + 6 ? { p: [b2[0] + 4, 10 + LIFT, b2[1]], label: 'The last bore', find: true } : { p: [LEVEL.out2[0], 12 + LIFT, LEVEL.out2[1]], label: 'Way out' })
     : S.id === 'beacon' ? { p: [k[0], k[1] + 4, k[2]], label: 'Beacon' } : { p: [LEVEL.landing[0], k[1] + 2, LEVEL.landing[1] + (S.id === 'board' ? 16 : 0)], label: S.id === 'board' ? 'Rescue ship' : 'Landing pad' };
   // A place that has to be found shows on the compass only, until the player is near enough to see it.
   if (G.goal && G.goal.find && Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z) > 110) G.goal.vague = true;
@@ -1364,7 +1363,7 @@ function director(dt) {
     const type = RAIDERS.has(what) ? 'raider' : what;
     Enemies.spawn(type, RAIDERS.has(what) ? what : null, x, z, { x, z, group, hold: more && more.hold, nest: more ? more.nest : undefined, from: more && more.from, top: more && more.top });
   }
-  if (!G.cachesOut) { G.cachesOut = true; for (const [kind, x, z, from] of CACHES) G.pickups.push({ kind, x, y: World.floorAt(x, z, from || 40, 4) + 1, z, t: rand(6) }); }
+  if (!G.cachesOut) { G.cachesOut = true; for (const [kind, x, z, from] of CACHES) G.pickups.push({ kind, x, y: World.floorAt(x, z, from || 40 + lift1(), 4) + 1, z, t: rand(6) }); }
   for (const o of G.ambushes) { const [x, z, r, n, what] = o.a; if (!o.done && Math.hypot(x - P.x, z - P.z) < r) { o.done = true; ambush(P.x, P.z, n, what); } }
   // Checkpoints are taken in passing, when nothing is on the player's heels.
   for (const o of G.checks) {
@@ -1412,7 +1411,7 @@ function director(dt) {
       n.alive = false;
       const dead = G.nest.filter(m => !m.alive).length;
       say(NESTS[n.kind].name + ' destroyed', dead === NEST_N ? 'That was the last of the nests.' : dead + ' of ' + NEST_N + '. The others will keep hatching.', 4);
-      Sound.pickup(); G.drop(dead % 2 ? 'ammo' : 'medkit', n.x + 11, World.floorAt(n.x + 11, n.z, 40, 4) + 1, n.z);
+      Sound.pickup(); G.drop(dead % 2 ? 'ammo' : 'medkit', n.x + 11, World.floorAt(n.x + 11, n.z, 40 + lift1(), 4) + 1, n.z);
       for (const e of G.enemies) if (e.post && e.post.nest === i && e.idle) e.wakeIn = rand(.2, 1.5);
       return;
     }
