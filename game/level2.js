@@ -97,11 +97,15 @@ const THINGS = {
 function lightPost(x, z, y = FL, high = 10) {
   fillBox(x - 1, y, z - 1, x + 3, y, z + 3, DARK);
   fillBox(x, y + 1, z, x + 2, y + high, z + 2, CORE);
+  LIGHTS.push([x, y + 1, z, x + 2, y + high, z + 2]);
   fillBox(x, y + high + 1, z, x + 2, y + high + 1, z + 2, DARK);
 }
 // Things the game watches: boxes of one material, and how much of it is left. [x0, y0, z0, x1, y1, z1, material, cubes at the start]
 const TARGETS = [];
 const watch = (x0, y0, z0, x1, y1, z1, t) => TARGETS.push([x0, y0, z0, x1, y1, z1, t, 0]) - 1;
+// Things built of lit core: the lights, the relays, the emitters, the reactor. One that is badly damaged but not yet dead is live:
+// the page is told which (see marks), and makes it arc. LIGHTS: the boxes of the lights, watched last of all. CORES: what is watched.
+const LIGHTS = [], CORES = [], LIVE_UNDER = .72, DEAD_UNDER = .12;
 const held = ([x0, y0, z0, x1, y1, z1, t]) => { let n = 0; for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (typeAt(at(x, y, z)) === t) n++; return n; };
 
 // ---- The hull ----
@@ -594,7 +598,7 @@ function breachTick() {
   // A few bays are looked at each tick. Six cubes of hole, right through, is a breach.
   for (let n = 0; n < 6 && BAYS.length; n++) {
     const b = BAYS[bayAt = (bayAt + 1) % BAYS.length];
-    if (b.vent) continue;
+    if (b.vent || b.docked) continue;
     let holes = 0, sx = 0, sy = 0, sz = 0;
     bayHoles(b, (cells, x, y, z) => { if (passable(cells[0]) && passable(cells[1])) { holes++; sx += x; sy += y; sz += z; } });
     if (holes < 6) continue;
@@ -642,10 +646,64 @@ function breachTick() {
   }
 }
 
+// ---- The raiders' cutter ----
+// A small ship that sets down on the garden's glass roof, on the beams round one pane, and docks: a collar under its belly seals
+// against the glass, and the raiders cut the glass out inside the collar. The hole opens into the cutter, not into space, so the
+// garden keeps its air. While it comes down it is drawn as bedrock (nothing falls, nothing can hit it); landed, it is hull plate.
+// Every cube of it, as [x, y, z, material], h cubes above where it lands.
+function cutterCells(h) {
+  const [bx, bz] = LEVEL.cutter, out = [], y0 = RF + 2 + h;
+  const x0 = bx - 2, x1 = bx + 19, z0 = bz + 2, z1 = bz + 15, hx0 = bx + 6, hx1 = bx + 11, hz0 = bz + 6, hz1 = bz + 11;
+  for (const x of [bx, bx + 1, bx + 16, bx + 17]) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y0 + 1; y++) out.push([x, y, z, DARK]);       // skids, on the roof beams
+  for (let x = hx0 - 1; x <= hx1 + 1; x++) for (let z = hz0 - 1; z <= hz1 + 1; z++) if (x < hx0 || x > hx1 || z < hz0 || z > hz1) for (let y = y0; y <= y0 + 1; y++) out.push([x, y, z, DARK]);   // the collar
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = y0 + 2; y <= y0 + 9; y++) {
+    const a = x - x0, b = z - z0, c = y - y0 - 2, nose = Math.max(0, a - 17);                  // the nose draws in
+    if (b < nose || b > 13 - nose) continue;
+    const skin = a === 0 || a === 21 || b === nose || b === 13 - nose || c === 0 || c === 7;
+    if (!skin) { if (c === 6 && a % 7 === 3 && (b === 6 || b === 7)) out.push([x, y, z, CORE]); continue; }      // lamps under its roof
+    if (c === 0 && x >= hx0 && x <= hx1 && z >= hz0 && z <= hz1) continue;                      // the hatch in its floor
+    let t = HULL;
+    if (a === 0 && c > 1 && c < 6 && b > 2 && b < 11 && (b + c) % 2 === 0) t = CORE;              // engines, in the stern
+    else if (a > 16 && c > 2 && c < 6) t = GLASS;                                               // the cockpit
+    else if (a % 5 === 0 || c === 7 && (b === 0 || b === 13)) t = DARK;
+    else if (c === 4) t = REDP;                                                                 // the raiders' stripe
+    out.push([x, y, z, t]);
+  }
+  return out;
+}
+let cutterStage = -1, cutterAt = null, hatchWanted = false;
+const CUTTER_HIGH = 20;                                         // how far up it first shows (the map's lid is not far above that)
+function cutterTick() {
+  if (cutterStage < 0 || tick % 8) return;
+  if (cutterAt) for (const i of cutterAt) hollow(i, EMPTY);                                      // only what it drew itself
+  const h = CUTTER_HIGH - cutterStage, cells = cutterCells(Math.max(0, h));
+  if (h > 0) {
+    cutterAt = [];
+    for (const [x, y, z] of cells) { const i = at(x, y, z); if (typeAt(i) === EMPTY) { cell[i] = WALL; count[WALL]++; count[EMPTY]--; wake(i); cutterAt.push(i); } }      // nothing rests on it, so no search for loose pieces
+    cutterStage++; return;
+  }
+  for (const [x, y, z, t] of cells) if (passable(at(x, y, z))) put(at(x, y, z), t);              // down: now it is a thing of plate, standing on the beams
+  cutterStage = -1; cutterAt = null; solidsChanged = true;
+  const [bx, bz] = LEVEL.cutter;
+  for (const b of BAYS) if (b.kind === 1 && b.x0 === bx + 3 && b.z0 === bz + 3) b.docked = true;      // this pane no longer opens on space
+  if (hatchWanted) cutterHatch();
+}
+// The glass inside the collar is cut out, and falls into the garden.
+function cutterHatch() {
+  const [bx, bz] = LEVEL.cutter;
+  if (!BAYS.some(b => b.docked)) { hatchWanted = true; return; }                                 // not down yet: it is done the moment it docks
+  hatchWanted = false;
+  for (let x = bx + 6; x <= bx + 11; x++) for (let z = bz + 6; z <= bz + 11; z++) for (let y = RF; y <= RF + 1; y++) {
+    const i = at(x, y, z);
+    if (typeAt(i) !== GLASS) continue;
+    if ((x + z) % 2 === 0) fling(i, GLASS, 0, -.3, 0); else put(i, EMPTY);
+  }
+}
+
 // ---- What the ship does as time passes ----
 let sweepAt = 0;
 function levelTick() {
-  rampTick(); gantryTick(); breachTick(); steamTick();
+  rampTick(); gantryTick(); breachTick(); steamTick(); cutterTick();
   for (let k = opening.length - 1; k >= 0; k--) {                           // fields that are going down, a row every other tick
     if (tick % 2) break;
     const f = opening[k].cells;
@@ -686,6 +744,8 @@ function beamCut({ c: [X, Y, Z], d = [0, 0, 0], r = 1.2 }) {
 // Things the page asks for by name: { k: 'act', what, ... }.
 function levelAct(m) {
   if (m.what === 'cut') beamCut(m);
+  if (m.what === 'dock' && cutterStage < 0 && !BAYS.some(b => b.docked)) cutterStage = 0;
+  if (m.what === 'hatch') cutterHatch();
   if (m.what === 'field') (m.up ? raiseField : dropField)(m.name);
   if (m.what === 'take') { const [x0, y0, z0, x1, y1, z1, t] = TARGETS[m.n]; for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (typeAt(at(x, y, z)) === t) put(at(x, y, z), EMPTY); }
 }
@@ -693,24 +753,38 @@ function levelAct(m) {
 function buildLevel() {
   clear();
   weakSpot = weakSpot2;
-  CLIMBED.length = 0; TARGETS.length = 0; VENTS.length = 0; opening.length = 0; gantryStage = -1; sweepAt = 0; bayAt = 0; mouthOpen = false;
+  CLIMBED.length = 0; TARGETS.length = 0; LIGHTS.length = 0; VENTS.length = 0; opening.length = 0; gantryStage = -1; sweepAt = 0; bayAt = 0; mouthOpen = false; cutterStage = -1; cutterAt = null; hatchWanted = false;
   for (const k in FIELDS) delete FIELDS[k];
   FIELDS.mouth = [];
   COMMANDS.act = levelAct;
   hullShell(); crossWalls(); raiseField('mouth');
   hangar(); cargo(); garden(); cut(); engineering(); foundry(); bridge();
   power();                                                                  // after everything else: the page counts on the order of what is watched
+  for (const [x, y, z] of LEVEL.cells) watch(x + 1, y + 1, z + 1, x + 1, y + 4, z + 1, CORE);          // the rod in each cell (WATCH2.rods)
+  CORES.length = 0;
+  for (const n of [...WATCH2.emitters, ...WATCH2.relays]) CORES.push(n);
+  CORES.push(watch(657, 5, 126, 662, RF - 3, 131, CORE));                                             // the reactor
+  for (const b of LIGHTS) CORES.push(watch(...b, CORE));
   findBays();
   for (const t of TARGETS) t[7] = Math.max(1, held(t));
   solidsChanged = true;
 }
 // What the page is told with every picture: how much is left of each thing watched (0 to 1), then every hole the ship is losing
-// air through: room, x, y, z, and how much longer (0 to 1).
+// air through: room, x, y, z, and how much longer (0 to 1). Then how far the gantry has run, and the live cores.
 function marks() {
   const out = [TARGETS.length];
   for (const t of TARGETS) out.push(held(t) / t[7]);
   out.push(VENTS.length);
   for (const v of VENTS) out.push(v.room, v.x, v.y, v.z, v.left / VENT_TICKS);
   out.push(gantryStage < 0 ? -1 : S2.cut[0] + gantryStage);
+  // Then the cores that are live: which one (its place among the things watched), its middle, its top, its foot, half its width, how much is left.
+  const live = [];
+  for (const n of CORES) {
+    const left = out[1 + n];
+    if (left >= LIVE_UNDER || left < DEAD_UNDER) continue;
+    const [x0, y0, z0, x1, y1, z1] = TARGETS[n];
+    live.push(n, (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2, (z0 + z1 + 1) / 2, y1 + 1, y0, (x1 - x0 + 1) / 2, left);
+  }
+  out.push(live.length / 8, ...live);
   return out;
 }
