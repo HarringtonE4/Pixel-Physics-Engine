@@ -14,6 +14,8 @@ uniform vec4 lamp[${MOST_LAMPS}];uniform vec3 lampCol[${MOST_LAMPS}];uniform int
 // The part over 1 is how hard the air glows as the ship starts to skim it. ptime: seconds, for the planet to turn by.
 // space -1: the desert of level three. A white sun over dunes, and under the roof of the buried base (below the height called under)
 // hardly any light from the sky at all: what is seen there is lit by lanterns, glowing cubes and the sun through holes in the roof.
+// space -2: the ice asteroid of level four. No air: a black sky full of stars and tumbling rocks, a small hard sun. Bedrock from the
+// height called under upward is glacier ice, and below it dark rock, where the mine is and little light reaches.
 uniform float space,ptime,under;
 float lightY=1e3;                                              // how high the thing being lit is: set before skyLight is asked
 float h21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
@@ -53,8 +55,22 @@ vec3 spaceSky(vec3 rd){
   return col;
 }
 vec3 fogOf(vec3 rd);
-bool desert(){return space<-.5;}
-float fogk(){return space>.5?.0009:desert()?(eye.y<under?.0016:.0021):.0028;}
+bool desert(){return space<-.5&&space>-1.5;}
+bool frost(){return space<-1.5;}
+float fogk(){return space>.5?.0009:desert()?(eye.y<under?.0016:.0021):frost()?.0011:.0028;}
+vec3 frostSky(vec3 rd){
+  vec3 col=vec3(.004,.006,.012);
+  vec3 g=rd*170.,c=floor(g);float h=h31(c);
+  if(h>.9945){vec3 f=abs(fract(g)-.5);col+=vec3(.75,.85,1.)*step(max(f.x,max(f.y,f.z)),.22)*(.35+.65*fract(h*917.));}
+  col+=vec3(.035,.045,.07)*exp(-abs(dot(rd,normalize(vec3(.3,.8,-.52))))*5.);            // the dust of the field, in a band across the sky
+  // The field: rocks near and far, each a square as the stars are, drifting slowly.
+  for(int k=0;k<2;k++){
+    float sc=k==0?9.:23.;vec3 q=rd*sc+vec3(ptime*(k==0?.004:.007),0.,ptime*.003)+float(k)*31.7,qc=floor(q);float r=h31(qc+3.1);
+    if(r>.86){vec3 f=abs(fract(q)-.5);float size=.10+.26*fract(r*57.);if(max(f.x,max(f.y,f.z))<size){float lit=.25+.75*max(0.,dot(normalize(fract(q)-.5+rd*.4),SUN));col=mix(vec3(.16,.15,.15),vec3(.55,.6,.68),fract(r*91.))*(.25+.75*lit)*(k==0?1.:.7);}}
+  }
+  float s=max(dot(rd,SUN),0.);col+=vec3(1.,.96,.9)*(smoothstep(.9994,.9997,s)*7.+pow(s,1200.)*1.5+pow(s,60.)*.08);
+  return col;
+}
 vec3 desertSky(vec3 rd){
   float h=rd.y;
   vec3 col=mix(vec3(.99,.86,.64),vec3(.42,.62,.84),smoothstep(-.02,.45,h));
@@ -69,6 +85,7 @@ vec3 desertSky(vec3 rd){
 vec3 sky(vec3 rd){
   if(space>.5)return spaceSky(rd);
   if(desert())return desertSky(rd);
+  if(frost())return frostSky(rd);
   float h=rd.y;
   vec3 col=mix(vec3(.96,.74,.55),vec3(.27,.45,.63),smoothstep(-.05,.5,h));
   col=mix(col,vec3(.09,.19,.37),smoothstep(.35,1.,h)*.7);
@@ -81,12 +98,12 @@ vec3 sky(vec3 rd){
   if(h<0.)col=mix(col,vec3(.12,.17,.13),smoothstep(0.,-.12,h));
   return col;
 }
-vec3 fogOf(vec3 rd){if(desert())return eye.y<under?vec3(.035,.028,.02):mix(vec3(.93,.79,.58),desertSky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*(space<2.?max(space-1.,0.):0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
+vec3 fogOf(vec3 rd){if(frost())return eye.y<under?vec3(.012,.014,.02):vec3(.035,.05,.075);if(desert())return eye.y<under?vec3(.035,.028,.02):mix(vec3(.93,.79,.58),desertSky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*(space<2.?max(space-1.,0.):0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
 vec3 haze(vec3 col,vec3 rd,float far){float k=1.-exp(-far*fogk());return mix(col,fogOf(rd),k);}
 // The light that comes from everywhere, and the colour that glowing cubes throw. Aboard the ship both are cooler and the first is dimmer.
-vec3 skyLight(vec3 n){if(desert())return mix(vec3(.06,.053,.05)+n.y*vec3(.026,.023,.02),vec3(.50,.47,.45)+n.y*vec3(.14,.12,.09)+n.x*.04,smoothstep(under-1.,under+4.,lightY));return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+(space<2.?max(space-1.,0.)*vec3(.16,.05,.0):clamp(space-2.,0.,1.)*vec3(.10,.15,.28)):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
+vec3 skyLight(vec3 n){if(frost())return mix(vec3(.075,.085,.105)+n.y*vec3(.02,.024,.03),vec3(.30,.36,.47)+n.y*vec3(.10,.12,.15)+n.x*.03,smoothstep(under-6.,under+3.,lightY));if(desert())return mix(vec3(.06,.053,.05)+n.y*vec3(.026,.023,.02),vec3(.50,.47,.45)+n.y*vec3(.14,.12,.09)+n.x*.04,smoothstep(under-1.,under+4.,lightY));return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+(space<2.?max(space-1.,0.)*vec3(.16,.05,.0):clamp(space-2.,0.,1.)*vec3(.10,.15,.28)):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
 vec3 glowLight(){return space>.5?vec3(2.3,2.4,2.7):vec3(3.4,1.9,.9);}
-vec3 sunCol(){return desert()?vec3(1.4,1.22,.95):vec3(1.05,.88,.66);}
+vec3 sunCol(){return desert()?vec3(1.4,1.22,.95):frost()?vec3(1.3,1.27,1.2):vec3(1.05,.88,.66);}
 vec3 lampLight(vec3 p,vec3 n){
   vec3 sum=vec3(0);
   for(int i=0;i<${MOST_LAMPS};i++){if(i>=lamps)break;vec3 d=lamp[i].xyz-p;float l=length(d),k=max(0.,1.-l/lamp[i].w);sum+=lampCol[i]*k*k*(.35+.65*max(dot(n,d/max(l,.01)),0.));}
@@ -184,6 +201,14 @@ void main(){
                 base*=h>.5?vec3(1.3,.6,.4):h>.2?vec3(.6,.8,.85):vec3(1.25,1.05,.6);
               }
             }
+          }
+          else if(m==1&&frost()){
+            float h=fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);
+            if(c.y>=int(under)){                                               // glacier: blue ice in faint layers, white where it faces the sky
+              float band=.5+.5*sin(float(c.y)*.9+float(c.x+c.z)*.11);
+              base=mix(vec3(.42,.63,.86),vec3(.70,.85,.97),.55*band+.45*h);
+              if(n.y>0.)base=mix(base,vec3(.90,.94,.98),.55+.25*h);
+            }else base=vec3(.20,.21,.25)*(.8+.4*h);                             // the rock under it
           }
           else if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
           base=light(base,p,n,c);

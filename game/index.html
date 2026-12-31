@@ -58,7 +58,7 @@ input[type=range]{accent-color:var(--teal);width:130px}
     <div class="keys"></div>
     <div class="keyrow"><span class="keyhelp"></span><button type="button" class="quiet resetkeys">Reset keys</button></div>
     <div class="row"><button id="go" disabled>Loading the forest</button>
-      <span class="pick" role="group" aria-label="Level"><button class="quiet on" data-level="1">Level 1</button><button class="quiet" data-level="2">Level 2</button><button class="quiet" data-level="3">Level 3</button></span>
+      <span class="pick" role="group" aria-label="Level"><button class="quiet on" data-level="1">Level 1</button><button class="quiet" data-level="2">Level 2</button><button class="quiet" data-level="3">Level 3</button><button class="quiet" data-level="4">Level 4</button></span>
       <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span></div>
   </div>
 </div>
@@ -89,17 +89,18 @@ input[type=range]{accent-color:var(--teal);width:130px}
 <div id="note" hidden></div>
 
 <script>
-// Which level to show when the page opens. Level three's map is twice as high as the others, and the picture is set up for one
+// Which level to show when the page opens. The maps of levels three and four are twice as high as the others, and the picture is set up for one
 // height only, so changing to or from it loads the page again. The level asked for waits in the window's name across that.
 var ARRIVE = null;
 try { if (window.name.indexOf('ironwood:') === 0) ARRIVE = JSON.parse(window.name.slice(9)); } catch (e) {}
-if (!ARRIVE && /^#level3\b/.test(location.hash)) ARRIVE = { level: 3 };
+if (!ARRIVE && /^#level[34]\b/.test(location.hash)) ARRIVE = { level: +location.hash.charAt(6) };
 window.name = '';
-var TALL = !!(ARRIVE && ARRIVE.level === 3);
+var TALL = !!(ARRIVE && (ARRIVE.level === 3 || ARRIVE.level === 4));
 </script>
 <script src="level.js"></script>
 <script src="places2.js"></script>
 <script src="places3.js"></script>
+<script src="places4.js"></script>
 <script src="world.js"></script>
 <script src="models.js"></script>
 <script src="render.js"></script>
@@ -110,9 +111,11 @@ var TALL = !!(ARRIVE && ARRIVE.level === 3);
 <script src="hud.js"></script>
 <script src="mechs.js"></script>
 <script src="dwellers3.js"></script>
+<script src="dwellers4.js"></script>
 <script src="game.js"></script>
 <script src="mission2.js"></script>
 <script src="mission3.js"></script>
+<script src="mission4.js"></script>
 <script>GAME.arrive(ARRIVE);</script>
 </body>
 </html>

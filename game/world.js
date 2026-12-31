@@ -3,7 +3,7 @@
 const World = (() => {
 const W = MAPW, H = MAPH, D = MAPD, UP = W * D;
 // What a cube is to a body: 0 = it passes through, 1 = loose grains, 2 = solid, 3 = liquid. One entry per material of sim.js.
-const FEEL = Uint8Array.of(0, 2, 2, 2, 1, 1, 2, 0, 3, 3, 3, 3, 2, 0, 0, 0, 3, 2, 2, 2, 1, 3, 1, 2, 2, 2, 2, 2, 0, 2, 2, 2, 0, 2, 2, 2, 2, 2);
+const FEEL = Uint8Array.of(0, 2, 2, 2, 1, 1, 2, 0, 3, 3, 3, 3, 2, 0, 0, 0, 3, 2, 2, 2, 1, 3, 1, 2, 2, 2, 2, 2, 0, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2, 1);
 const FLYING = 255;                                   // the shade of a cube in flight: it holds nobody up
 let vox = null;
 const w = { W, H, D, FEEL, get vox() { return vox; }, set vox(v) { vox = v; } };
@@ -128,7 +128,7 @@ function along(b, axis, d) {
 }
 // One short step. gx, gz: the way it wants to go (up to length 1). speed in cubes a second. jump: start a jump if it stands.
 // Returns true if it was stopped by something.
-const GRAVITY = 162;
+w.gravity = 162;                                       // a level on a small world sets this lower
 w.move = (b, dt, gx, gz, speed, jump) => {
   unstick(b, dt);
   let wet = 0, mud = 0;
@@ -140,7 +140,7 @@ w.move = (b, dt, gx, gz, speed, jump) => {
   const a = along(b, 0, b.vx * dt), c = along(b, 1, b.vz * dt);
   if (jump && b.ground && b.jump) { b.vy = b.jump; b.ground = false; }
   if (b.wet > .55) b.vy += ((jump ? 22 : (b.wet - .7) * 40) - b.vy) * Math.min(1, dt * 6);
-  else b.vy = Math.max(-110, b.vy - GRAVITY * dt);
+  else b.vy = Math.max(-110, b.vy - w.gravity * dt);
   const was = b.ground, y = b.y + b.vy * dt;
   b.ground = false;
   if (touches(b, b.x, b.y, b.z)) return !(a && c);

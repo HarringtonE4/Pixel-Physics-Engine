@@ -11,7 +11,7 @@ const MATS = [['empty', '#000000'], ['wall', '#5a5560'], ['stone', '#9a948f'], [
   ['gunpowder', '#3f3d45'], ['ice', '#b9e4f5', .3], ['plant', '#4da344'], ['water', '#2f86d8', .11], ['oil', '#6b4312', .5],
   ['lava', '#ff6a1a'], ['acid', '#9cf02e', .35], ['ember', '#e8431f'], ['fire', '#ffae2b', .8], ['smoke', '#6d6670', .2],
   ['steam', '#eef3f5', .13], ['burning oil', '#ff8a1c'], ['TNT', '#c8342b'], ['lit TNT', '#ff5a4a'], ['glass', '#d6eef2', .05], ['dirt', '#8a5a34'], ['mud', '#553420'], ['wet sand', '#a57f3c'],
-  ['metal', '#8b939e'], ['plastic', '#3a86c4'], ['hull', '#cfd3d9'], ['core', '#40d8ff'], ['turf', '#6a9a3a'], ['gore', '#8a2358'], ['red plastic', '#d2402f'], ['dark metal', '#3b404b'], ['earth', '#6f4d30'], ['leaf', '#3f8a35'], ['field', '#5ff0ff', .45], ['brood', '#c9d04a'], ['husk', '#b39a5e'], ['bone', '#e6dcc2'], ['crust', '#4a5326'],
+  ['metal', '#8b939e'], ['plastic', '#3a86c4'], ['hull', '#cfd3d9'], ['core', '#40d8ff'], ['turf', '#6a9a3a'], ['gore', '#8a2358'], ['red plastic', '#d2402f'], ['dark metal', '#3b404b'], ['earth', '#6f4d30'], ['leaf', '#3f8a35'], ['field', '#5ff0ff', .45], ['brood', '#c9d04a'], ['husk', '#b39a5e'], ['bone', '#e6dcc2'], ['crust', '#4a5326'], ['acid ice', '#b6e36a', .3], ['snow', '#f1f5f9'],
 ].map(([name, h, see = 0]) => ({ name, rgb: hex(h), see }));
 const PAL = new Float32Array(160);
 MATS.forEach((m, i) => PAL.set([...m.rgb, m.see], i * 4));
@@ -327,11 +327,12 @@ function setLevel(n, carry) {
   // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
   if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
     try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, set: { vol: Sound.volume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
-    try { history.replaceState(null, '', M && M.tall ? '#level3' : location.pathname + location.search); } catch (e) {}
+    try { history.replaceState(null, '', M && M.tall ? '#level' + n : location.pathname + location.search); } catch (e) {}
     $('go').disabled = true; $('go').textContent = 'Loading';
     location.reload();
     return;
   }
+  if (M && M.tall) try { history.replaceState(null, '', '#level' + n); } catch (e) {}
   if (G.mission && G.mission.leave) G.mission.leave();
   G.mission = M; G.levelNo = M ? n : 1; G.carry = carry || null;
   for (const k in LISTS) LISTS[k].splice(0, LISTS[k].length, ...(from[k] || []));

@@ -6,21 +6,21 @@ const W = MAPW, H = MAPH, D = MAPD, N = W * H * D, UP = W * D;
 const XB = Math.log2(W), YS = XB + Math.log2(D), XM = W - 1, ZM = D - 1;          // x = i & XM, z = i >> XB & ZM, y = i >> YS
 const NAMES = ['empty', 'wall', 'stone', 'wood', 'sand', 'gunpowder', 'ice', 'plant', 'water', 'oil',
   'lava', 'acid', 'ember', 'fire', 'smoke', 'steam', 'burning oil', 'TNT', 'lit TNT', 'glass', 'dirt', 'mud', 'wet sand',
-  'metal', 'plastic', 'hull', 'core', 'turf', 'gore', 'red plastic', 'dark metal', 'earth', 'leaf', 'field', 'brood', 'husk', 'bone', 'crust'];
-const [EMPTY, WALL, STONE, WOOD, SAND, GUN, ICE, PLANT, WATER, OIL, LAVA, ACID, EMBER, FIRE, SMOKE, STEAM, BURNOIL, TNT, LIT, GLASS, DIRT, MUD, WETSAND, METAL, PLASTIC, HULL, CORE, TURF, GORE, REDP, DARK, EARTH, LEAF, FIELD, COMB, HUSK, BONE, CRUST] = NAMES.keys();
+  'metal', 'plastic', 'hull', 'core', 'turf', 'gore', 'red plastic', 'dark metal', 'earth', 'leaf', 'field', 'brood', 'husk', 'bone', 'crust', 'acid ice', 'snow'];
+const [EMPTY, WALL, STONE, WOOD, SAND, GUN, ICE, PLANT, WATER, OIL, LAVA, ACID, EMBER, FIRE, SMOKE, STEAM, BURNOIL, TNT, LIT, GLASS, DIRT, MUD, WETSAND, METAL, PLASTIC, HULL, CORE, TURF, GORE, REDP, DARK, EARTH, LEAF, FIELD, COMB, HUSK, BONE, CRUST, ACIDICE, SNOW] = NAMES.keys();
 // Field is the energy gate: nothing marks it. Brood is the inside of a nest mound: it burns. Husk is the dry skin of one: it burns faster still.
 // Bone is what the worm left: it stands like stone, but breaks, chips and dissolves more easily.
 // Turf and earth are the ground: they stay where they are, like the wall, but can be dug, blasted and dissolved. Leaves are a plant that does not grow.
 
 // One entry per material, in the order above.
 const FIXED = 100;
-const DENSITY = Int8Array.of(0, FIXED, FIXED, FIXED, 6, 5, FIXED, FIXED, 3, 2, 4, 3, FIXED, -1, -2, -2, 2, FIXED, FIXED, FIXED, 6, 5, 6, FIXED, FIXED, FIXED, FIXED, FIXED, 5, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED);
+const DENSITY = Int8Array.of(0, FIXED, FIXED, FIXED, 6, 5, FIXED, FIXED, 3, 2, 4, 3, FIXED, -1, -2, -2, 2, FIXED, FIXED, FIXED, 6, 5, 6, FIXED, FIXED, FIXED, FIXED, FIXED, 5, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, 6);
 const STILL = 0, POWDER = 1, LIQUID = 2, TIMED = 3, GROWS = 4;
-const KIND = Uint8Array.of(0, 0, 0, 0, 1, 1, 0, 4, 2, 2, 2, 2, 3, 3, 3, 3, 3, 0, 3, 0, 1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-const BURN = Uint8Array.of(0, 0, 0, 2, 0, 60, 0, 5, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 5, 0, 25, 30, 0, 0);     // % per tick beside heat
-const MELT = Uint8Array.of(0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-const DISSOLVE = Uint8Array.of(0, 0, 3, 8, 4, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 4, 4, 4, 1, 0, 1, 2, 4, 12, 0, 1, 4, 15, 0, 12, 12, 7, 0);
-const GLOW = Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 1, 6, 12, 0, 0, 10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 9, 3, 0, 0, 0);
+const KIND = Uint8Array.of(0, 0, 0, 0, 1, 1, 0, 4, 2, 2, 2, 2, 3, 3, 3, 3, 3, 0, 3, 0, 1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+const BURN = Uint8Array.of(0, 0, 0, 2, 0, 60, 0, 5, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 5, 0, 25, 30, 0, 0, 0, 0);     // % per tick beside heat
+const MELT = Uint8Array.of(0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 30, 30);
+const DISSOLVE = Uint8Array.of(0, 0, 3, 8, 4, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 4, 4, 4, 1, 0, 1, 2, 4, 12, 0, 1, 4, 15, 0, 12, 12, 7, 0, 0, 8);
+const GLOW = Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 1, 6, 12, 0, 0, 10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 9, 3, 0, 0, 0, 1, 0);
 
 const REACH = 8;      // how far a liquid looks sideways for a drop
 const BUDGET = 20;    // sideways wandering moves a liquid gets after each fall
@@ -44,6 +44,7 @@ let awake = new Uint8Array(CHUNKS), next = new Uint8Array(CHUNKS);
 // since they were last looked through.
 const solidIn = new Uint8Array(CHUNKS), recount = new Uint8Array(CHUNKS).fill(1);
 let tick = 0, now = 0, skipResting = true;
+let cold = null;                                           // a frozen level sets this: { at(i): may water freeze here, ice(i): is this cube of bedrock glacier ice, melt: % a tick beside heat }
 let epoch = 0;                                             // which building of the level this is, as the page counts them
 const stamped = new Int32Array(BW * BD * CH * 3);
 
@@ -121,8 +122,8 @@ function retireStamps() {
 // Solid cubes that share a face are one piece. A piece with no cube standing on the floor is a chunk:
 // it drops one cube a tick until something solid or a powder stops it, and floats if it is light enough.
 
-const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0);
-const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, .8, .6, 4, 0);   // compare with DENSITY of the liquids
+const SOLID = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0);
+const WEIGHT = Float32Array.of(0, 0, 7, 2, 0, 0, 2.6, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 5, 5, 6, 0, 0, 0, 9, .9, 7, 8, 0, 0, .9, 9, 0, .5, 0, .8, .6, 4, 0, 2.6, 0);   // compare with DENSITY of the liquids
 const WELD = 30;                       // ticks a landed chunk rests before it joins what it touches
 const piece = new Uint16Array(N);      // 0 = at rest; a moving chunk has its own number, so it slides past walls instead of sticking
 const seen = new Uint32Array(N), queue = new Int32Array(N);
@@ -332,7 +333,7 @@ function shift(c, old, dir) {
 const SMALLEST = 8, LARGEST = 9000;    // cubes in a body; anything else drops straight down
 const MOST_BODIES = 80;
 const GRAVITY = .045;                  // cubes per tick, per tick
-const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, .6, .6, .8, 0);   // landing speed that shatters it
+const BREAKS_AT = Float32Array.of(0, 0, 1.25, 2.1, 0, 0, .7, 9, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 9, 9, .6, 0, 0, 0, 9, 3.5, 9, 9, 0, 0, 3.5, 9, 0, 9, 0, .6, .6, .8, 0, .7, 0);   // landing speed that shatters it
 const D26 = []; for (const y of [-UP, 0, UP]) for (const z of [-W, 0, W]) for (const x of [-1, 0, 1]) if (x || y || z) D26.push(x + y + z);
 let bodies = [];
 const bodyById = new Map(), calm = new Map(), kicks = new Map();   // calm: pieces that tumbled and came to rest
@@ -866,7 +867,7 @@ function pressBody(from) {
 const FUSE = 45;                      // ticks from lighting TNT to the bang
 const MAX_DEBRIS = 5000;
 // How much of a blast's strength each cube it passes through uses up.
-const TOUGH = Float32Array.of(0, 1e9, 1.5, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 3.5, .4, 2.6, 3, 1, .3, .4, 3.5, 1, .3, 1e9, .5, .4, .75, 1);
+const TOUGH = Float32Array.of(0, 1e9, 1.5, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 3.5, .4, 2.6, 3, 1, .3, .4, 3.5, 1, .3, 1e9, .5, .4, .75, 1, 1, 1);
 let booms = [], debris = [], bangs = 0;
 
 // Gunpowder in the open burns like a fuse. Packed on nearly all sides, it goes off.
@@ -944,7 +945,7 @@ function blast({ x: X, y: Y, z: Z, r: R, gun, who = 0 }) {
     if (!e) continue;
     const i = at(bx + x, by + y, bz + z), r = rnd(i, 41 + bangs % 7), chance = r % 100;
     let t = typeAt(i);
-    if (t === WALL) { if (!crumbles(i)) continue; unwall(i); t = STONE; broke = true; if (chance >= 25) { put(i, chance < 60 ? SMOKE : EMPTY); continue; } }      // bedrock that can break: a quarter of it flies as stone
+    if (t === WALL) { if (!crumbles(i)) continue; unwall(i); t = cold !== null && cold.ice(i) ? ICE : STONE; broke = true; if (chance >= 25) { put(i, chance < 60 ? SMOKE : EMPTY); continue; } }      // bedrock that can break: a quarter of it flies as stone
     if (SOLID[t]) broke = true;
     let after = e > .3 && chance < (gun ? 6 : 45) ? FIRE : chance < 60 ? SMOKE : EMPTY, thrown = 0;
     switch (t) {
@@ -1088,8 +1089,26 @@ function update(i, t) {
         return;
       }
       if (t === ACID && dissolve(i)) return;
+      if (cold !== null && t === WATER && chills(i)) return;
       flow(i, t);
   }
+}
+
+// In the cold (a level says where) open water freezes from its edges inward: a cube with air over it and ice beside it turns to ice
+// in a second or two, and one lying on ice in a quarter of a minute. Water under a lid of ice stays water.
+function chills(i) {
+  const up = cell[i + UP] & 255;
+  if (up !== EMPTY && up !== STEAM && up !== SMOKE) return false;
+  if (lighter(i - UP, DENSITY[WATER]) || roomBeside(i, DENSITY[WATER])) return false;      // running water does not freeze
+  const icy = n => { const u = cell[n] & 255; return u === ICE || (u === WALL && cold.ice(n)); };
+  if (!(icy(i - UP) || icy(i + 1) || icy(i - 1) || icy(i + W) || icy(i - W)) || !cold.at(i)) return false;
+  wake(i);
+  const r = rnd(i, 71), j = 1 + r % 5;
+  const n = i + D6[j];
+  if (!icy(n) || (r >>> 8) % (j === 1 ? 180 : 18)) return false;
+  // Against the glacier it becomes part of the glacier, which never falls or floats away. Against clear ice it is clear ice.
+  if ((cell[n] & 255) === WALL) { count[WATER]--; count[WALL]++; cell[i] = WALL; wake(i); } else put(i, ICE);
+  return true;
 }
 
 // Mud sticks to dirt it touches. Half of the next layer of mud sticks too, and the rest slides on.
@@ -1268,10 +1287,11 @@ function heat(i, t) {
     const n = i + D6[j], u = typeAt(n);
     if (u === WATER && t !== BURNOIL) { put(n, STEAM); put(i, t === LAVA ? STONE : SMOKE); return true; }
     if (u === MUD || u === WETSAND) { wake(i); if (rnd(n, 64) % 100 < 3) put(n, u === MUD ? DIRT : SAND); continue; }        // heat dries it
+    if (u === WALL && cold !== null && cold.ice(n)) { wake(i); if (rnd(n, 10 + j) % 100 < cold.melt) { unwall(n); put(n, WATER); } continue; }      // glacier ice
     if (!BURN[u] && !MELT[u]) continue;
     wake(i);
     const r = rnd(n, 10 + j);
-    if (r % 100 < MELT[u]) put(n, WATER);
+    if (r % 100 < MELT[u]) put(n, u === ACIDICE ? ACID : WATER);
     else if (r % 100 < BURN[u]) {
       if (u === OIL || u === PLASTIC || u === REDP) put(n, BURNOIL);
       else if (u === LEAF) put(n, FIRE);                     // leaves flare up and are gone
@@ -1438,7 +1458,7 @@ function shove([X, Y, Z, half = 1.9, tall = 8]) {
 
 let events = [];                       // blasts since the page last heard, so it can hurt, shake and sound
 // How well a material stands up to a hit: 1 never breaks, 0 always does.
-const HARD = Float32Array.of(0, 1, .62, .3, 0, 0, .35, 0, 0, 0, 0, 0, .2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .95, 0, .9, .93, .25, 0, 0, .95, .25, 0, 1, .2, .2, .4, .25);
+const HARD = Float32Array.of(0, 1, .62, .3, 0, 0, .35, 0, 0, 0, 0, 0, .2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .95, 0, .9, .93, .25, 0, 0, .95, .25, 0, 1, .2, .2, .4, .25, .35, 0);
 const inside = (x, y, z) => x >= 1 && y >= 1 && z >= 1 && x < W - 1 && y < H - 1 && z < D - 1;
 // Bedrock never breaks, unless a level says that some of it can (level three's temple is cut from it). softWall(i): may this
 // cube of bedrock break? It is then as hard as SOFT_HARD to a blow and as SOFT_TOUGH to a blast. It still never falls.
@@ -1491,7 +1511,7 @@ function smash({ x, y, z, r = 1.3, d = [0, 1, 0], force = .4, chance = 1, only =
     const q = rnd(i, 83 + tick % 17);
     if (q % 1000 >= chance * (1 - far / (r + .5)) * (1 - hard) * 1000) continue;
     broke++;
-    if (rock) { unwall(i); if (q >>> 26 & 1) { put(i, SMOKE); continue; } t = STONE; }      // bedrock: half goes to dust, the rest flies as stone
+    if (rock) { unwall(i); if (q >>> 26 & 1) { put(i, SMOKE); continue; } t = cold !== null && cold.ice(i) ? ICE : STONE; }      // bedrock: half goes to dust, the rest flies as stone
     const wild = b => ((q >>> b & 63) - 31.5) / 110;
     if ((q >>> 26 & 3) === 0 && KIND[t] !== LIQUID) put(i, t === STONE || t === BONE ? SMOKE : EMPTY);       // some just crumble to dust
     else fling(i, t === EARTH || t === TURF ? DIRT : t, d[0] * force + wild(8), Math.abs(d[1] * force) * .5 + .12 + Math.abs(wild(14)), d[2] * force + wild(20));
@@ -1541,7 +1561,9 @@ function shatterGlass(x, y, z, r, d) {
 function burn({ c: [x, y, z], n = [0, 1, 0] }) {
   if (!inside(x, y, z)) return;
   const i = at(x, y, z), t = typeAt(i), r = rnd(i, 84 + tick % 11);
-  if (t === ICE) put(i, WATER);
+  if (t === WALL && cold !== null && cold.ice(i)) { unwall(i); put(i, WATER); }
+  else if (t === ICE || t === SNOW) put(i, WATER);
+  else if (t === ACIDICE) put(i, ACID);
   else if (t === WATER) put(i, STEAM);
   else if (t === OIL || t === PLASTIC || t === REDP) put(i, BURNOIL);
   else if (t === TNT) put(i, LIT, FUSE);

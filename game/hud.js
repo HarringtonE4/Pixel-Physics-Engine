@@ -10,7 +10,8 @@ const TRAITS = { 1: ['Bedrock', 'nothing breaks it'], 2: ['Stone', 'chips slowly
   23: ['Metal', 'bullets spark off it'], 24: ['Plastic', 'bullets go through, fire melts it'], 25: ['Hull plate', 'holds against bullets'], 26: ['Reactor', 'keep this whole'], 27: ['Turf', 'blasts dig it out'],
   29: ['Fuel barrel', 'shoot it and stand back'], 30: ['Metal', 'bullets spark off it'], 31: ['Earth', 'blasts dig it out'], 32: ['Leaves', 'burn fast, hide nothing from a beam'],
   33: ['Energy field', 'nothing gets through while it has power'], 34: ['Brood', 'the inside of a nest: it burns'], 35: ['Husk', 'the dry skin of a nest: it catches fire easily'],
-  36: ['Bone', 'breaks more easily than stone, and acid eats it'], 37: ['Acid crust', 'ground the acid has baked hard: acid eats it only slowly'] };
+  36: ['Bone', 'breaks more easily than stone, and acid eats it'], 37: ['Acid crust', 'ground the acid has baked hard: acid eats it only slowly'],
+  38: ['Frozen acid', 'harmless while it is cold: warm it and it runs as acid'], 39: ['Snow', 'slides like sand and melts to water'] };
 const font = (px, bold = 600) => { c.font = `${bold} ${Math.round(px * S)}px Rajdhani, "Segoe UI", system-ui, sans-serif`; };
 const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 

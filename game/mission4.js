@@ -1,0 +1,467 @@
+// Level four: Pale Anchor, an asteroid of ice in the middle of a field of them. The Meridian came out of level three's desert
+// with her coolant boiled away, and ice is water: she has put down by an old ice mine to fill her tanks. The mine's works are
+// dead, so the marshal has to go out and wake them: heat, then power, then water, and then the pipe back to the ship.
+// This file is the level's "mission": its stages, who lives where, and what it does each frame. The map itself is built by
+// level4.js in the worker; places4.js says where things are. The pull here is a quarter of the other levels'.
+(() => {
+const { G, say, tipOnce } = GAME;
+const L = LEVEL4, B = BASE4, R = ROOMS4;
+const cmd = (...m) => G.cmds.push(...m);
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const GRAVITY = 162 / 4, JUMP = 46, LADEN = 23;                // the pull here; a jump (four times as high as at home); a jump with a load (as high as at home)
+const SKY = MAPH - 4, UP = B.ground + 18, DEEP = B.hollow + 14, HIGH = B.high + 10;      // heights to look down from: anywhere, the open ice, the mine, the plateau
+const EMBER = 15, HOSE = 45;                                   // seconds an ember lives in the open; seconds of water the tanks need
+
+const STAGES = [
+  { id: 'board', title: 'Reach the Ice Works', hint: 'The Meridian has boiled off her coolant, and Pale Anchor is made of water. The miners\' station, the Ice Works, stands at the head of the valley north of the ship: follow the supply pipe up the Run. The board in its yard says what the pumps need. You weigh a quarter of what you should here: a jump goes four times as high.' },
+  { id: 'cage', title: 'Take the ember cage', hint: 'Heat, power, water, in that order. Nothing on this rock burns by itself, and the furnace is cold. The ember cage hangs in the furnace hall, west of the board, and the drum beside it fills a burner.' },
+  { id: 'west', title: 'Melt a way through the Curtain', hint: 'A rock from the field came down beyond the Curtain, the wall of glacier west of the Works, and it is still burning. The wall is too high to jump, even here. There is a crack in its east face: hold the burner on it and the ice runs. A blast holes it too.' },
+  { id: 'core', title: 'Take the burning core', hint: 'The fallen rock lies on an island in a pool of its own meltwater: the Fall. Its core is still alight. Bring the cage to it.' },
+  { id: 'light', title: 'Carry the ember to the furnace', hint: 'Back the way you came, through your own tunnel. The ember lives about fifteen seconds in this cold, less near a rime crawler, and hardly at all in water. Anything that burns feeds it: a patch of flame from the burner will do. If it dies, the rock in the Fall lights it again. Carrying it, you jump no higher than at home.' },
+  { id: 'mine', title: 'Go down into the Hollows', hint: 'Power comes from the old mine under the yard, the Hollows, and its lift went long ago. Watch the sky.' },
+  { id: 'power', title: 'Bridge the cable and throw the breaker', hint: 'The cable in the floor of the gallery is broken in three places. At each break a block of ice lies in a pan: melt it, and the water carries the current across. Then throw the breaker at the east end. Standing water freezes over again, and the crawlers freeze it on purpose. Once the cable is live, so is the water.' },
+  { id: 'acid', title: 'Open the bulkhead', hint: 'Water comes from the Header, the station\'s high tank, and the way up to it is the sump shaft behind the stone bulkhead south of the breaker. Bullets do not mark that stone. The cold store off the north side of the gallery holds blocks of frozen acid: carry one to the bulkhead, set it down against the stone and warm it.' },
+  { id: 'feed', title: 'Open the feed valve', hint: 'Behind the bulkhead is the foot of the sump shaft: sixty cubes of smooth wall. The valve at its foot lets the tank above run into it.' },
+  { id: 'climb', title: 'Ride the water up the shaft', hint: 'The shaft is filling and a shutter has shut its foot. This water kills in a few seconds. Freeze it under you with the freezer and stand on the sheet: ice floats, and each sheet is a stair. At the top, jump for the rim.' },
+  { id: 'dam', title: 'Break the Header\'s dam', hint: 'The Header is the frozen tank on the hill north-east of the shaft. A plug of clear ice in its south wall looks out over the canyon where the crawlers nest. A channel of old pump oil runs along the dam to the plug: an ice fuse. Light its near end and keep to the high ground.' },
+  { id: 'valve', title: 'Open the lake valve', hint: 'The flood has drowned the nests and torn out their wall across the channel. Follow the water down to the Lake. The valve is on the intake tower in the middle of it, and the crawlers\' queen is on the ice between. The ice is thin, and nothing but her brood lasts in that water.' },
+  { id: 'pumps', title: 'Start the pumps', hint: 'Heat, power, water. The pump lever is in the pump house at the Works, east of the board.' },
+  { id: 'thaw', title: 'Thaw the pipe', hint: 'The pumps are pushing against ice: the pipe down the Run has frozen at each of its three joints. Melt or break the collar of ice at every one.' },
+  { id: 'hose', title: 'Fill the tanks', hint: 'Water is at the foot of the Run. The hose lies there, by the ship, and the tanks want forty-five seconds of it. It only runs while you stand by it, and a crawler on it freezes it solid: fire keeps them from freezing anything.' },
+  { id: 'ship', title: 'Take off', hint: 'The tanks are full. Board the Meridian and take the helm.' }
+];
+
+// Who lives where: [what, x, z, group, height to look down from, stands still?]. Crawlers wander by their pits; a sleeper stands in its block.
+const rime = (x, z, group, from = UP) => ['rime', x, z, group, { from }];
+const POSTS = [
+  rime(240, 338, 'run'), rime(272, 320, 'run'), rime(250, 300, 'run'),
+  rime(218, 258, 'yard'), rime(296, 258, 'yard'), rime(262, 226, 'yard'),
+  rime(120, 246, 'west'), rime(104, 222, 'west'), rime(92, 258, 'west'),
+  rime(310, 190, 'mine', DEEP), rime(344, 184, 'mine', DEEP), rime(356, 160, 'mine', DEEP),
+  rime(396, 146, 'nest', B.canyon + 14), rime(424, 166, 'nest', B.canyon + 14), rime(436, 140, 'nest', B.canyon + 14), rime(408, 182, 'nest', B.canyon + 14), rime(388, 172, 'nest', B.canyon + 14), rime(440, 190, 'nest', B.canyon + 14),
+  rime(372, 330, 'lake'), rime(446, 268, 'lake'),
+  ['queen', 436, 296, 'queen', { from: UP, hold: true }],
+  ...SLEEP4.map(([x, y, z], n) => ['sleeper', x, z, n < 4 ? 'curtain' : n < 6 ? 'west' : 'mine', { from: y + 8, hold: true }])
+];
+// What lies about: [kind, x, z, height to look down from].
+const CACHES = [
+  ['medkit', 250, 330, UP], ['ammo', 264, 300, UP], ['burner', 250, 362, UP],
+  ['freezer', 216, 268, UP], ['medkit', 236, 270, UP], ['ammo', 226, 274, UP],
+  ['arc', 298, 230, UP], ['ammo', 276, 228, UP], ['medkit', 240, 236, UP],
+  ['medkit', 122, 236, UP], ['burner', 98, 258, UP], ['ammo', 110, 214, UP],
+  ['burner', 282, 196, DEEP], ['arc', 336, 180, DEEP], ['medkit', 366, 196, DEEP], ['ammo', 368, 150, DEEP], ['burner', 342, 158, DEEP],
+  ['freezer', 351, 210, B.hollow + 10], ['freezer', 358, 217, B.hollow + 10], ['medkit', 360, 210, B.hollow + 10],
+  ['burner', 350, 190, HIGH], ['medkit', 344, 150, HIGH], ['ammo', 352, 120, HIGH],
+  ['bomber', 342, 288, UP], ['medkit', 338, 304, UP], ['ammo', 348, 318, UP], ['burner', 330, 296, UP],
+  ['ammo', 246, 412, UP], ['medkit', 268, 410, UP]
+];
+
+// What each place is, said once on the way in. [name, is the player there?, what it is].
+const inBox = (P, x0, x1, z0, z1) => P.x >= x0 && P.x <= x1 && P.z >= z0 && P.z <= z1;
+const inHouse = (P, h) => inBox(P, h.x0 + 2, h.x1 - 2, h.z0 + 2, h.z1 - 2) && P.y < B.ground + h.high;
+const below = P => P.y < B.roof - 1;
+const PLACE_NOTES = [
+  ['The Run', P => P.y >= B.rock && inBox(P, RUN4.x0 - 6, RUN4.x1 + 6, RUN4.z0, RUN4.z1 - 20), 'The miners\' road, and their supply pipe overhead on its pylons. Crawlers have dug their pits along it.'],
+  ['The Ice Works', P => P.y >= B.rock && inBox(P, YARD4.x0, YARD4.x1, YARD4.z0, YARD4.z1) && !Object.values(HOUSES4).some(h => inHouse(P, h)), 'The station\'s yard: furnace hall to the west, pump house to the east, bunk house to the south. The board stands in the middle.'],
+  ['The furnace hall', P => inHouse(P, HOUSES4.furnace), 'The furnace melted the ice the pumps moved. The ember cage is on its stand, and the fuel drum beside it fills a burner as often as you like.'],
+  ['The pump house', P => inHouse(P, HOUSES4.pumps), 'The pumps that sent meltwater down the pipe to whatever ship was waiting. The lever is on the north wall.'],
+  ['The bunk house', P => inHouse(P, HOUSES4.bunks), 'Where the miners slept. They left in a hurry, and left their stores.'],
+  ['The Curtain', P => P.y >= B.rock && inBox(P, CURTAIN4.x1 + 1, CURTAIN4.x1 + 26, 200, 290), 'A wall of old glacier from one side of the rock to the other. The miners left machines standing in it: they are still there, in the ice.'],
+  ['The Fall', P => Math.hypot(P.x - FALL4.x, P.z - FALL4.z) < FALL4.r + 6, 'Where the rock came down. The pool is its own meltwater, and warm: nothing freezes here while the core burns.'],
+  ['The cable gallery', P => below(P) && inBox(P, R.gallery.x0, R.gallery.x1, R.gallery.z0, R.gallery.z1), 'The mine\'s main gallery. The station\'s power ran along the cable in its floor, from the breaker at the east end.'],
+  ['The cold store', P => below(P) && inBox(P, R.store.x0, R.store.x1, R.store.z0, R.store.z1), 'The miners cut with acid and kept it frozen, in blocks, where it could do no harm.'],
+  ['The sump', P => below(P) && inBox(P, R.sump.x0, R.sump.x1, R.sump.z0, R.shaft.z1), 'The foot of the sump shaft. Meltwater from the Header came down it to the pumps.'],
+  ['The plateau', P => P.y >= B.high - 2 && inBox(P, PLATEAU4.x0, PLATEAU4.x1, PLATEAU4.z0, PLATEAU4.z1), 'The high ice. The Header is on the hill to the north-east, and the canyon under its dam is thick with nests.'],
+  ['The canyon', P => P.y < B.high - 8 && inBox(P, CANYON4.x0, CANYON4.x1, CANYON4.z0, CHANNEL4.z1), 'The crawlers\' nests, under the Header\'s dam.'],
+  ['The Lake', P => Math.hypot(P.x - LAKE4.x, P.z - LAKE4.z) < LAKE4.r + 10, 'The station\'s reservoir, under two cubes of ice. The intake tower in the middle has the valve on top.']
+];
+
+// What the worker last said.
+const unseen = () => ({ lit: 0, core: 0, struck: 0, panWater: [0, 0, 0], panIce: [1, 1, 1], bulk: 1, breached: 0, feed: 0, shaft: 0, plug: 1, wet: 0, wall: 0, joints: [1, 1, 1], pods: SLEEP4.map(() => 1) }), seen = unseen();
+let M = null;                                                  // this journey's own state
+const fresh = () => ({ journey: G.posts, t: 0, board: false, cage: false, west: false, core: false, carry: null, ember: 0, outSaid: false, lit: false, strikeIn: 0, struck: false, below: false, live: false,
+  taken: RACKS4.map(() => false), sets: 0, breached: false, feed: false, top: false, fuse: false, plug: false, flooded: false, boss: null, bossDown: false, valve: false, pumps: false, joint: [false, false, false], thawed: false,
+  hold: HOSE, filled: false, frozen: false, near: false, endIn: 0, cold: 0, rises: [], wave: 0, waves: 0, notes: {}, zap: 0, nag: 0, lakeWave: 12, mineWave: 0, panDone: [false, false, false], woke: 0, drowned: 0 });
+const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Object.assign(seen, unseen()); look(); } return M; };
+const look = () => { Render.space = -2; Render.under = B.rock; World.gravity = GRAVITY; };
+const coldHere = (m, P) => !(!m.core && Math.hypot(P.x - FALL4.x, P.z - FALL4.z) < FALL4.pool + 4) && !(m.lit && Math.abs(P.x - 226) < 12 && Math.abs(P.z - 214) < 12);
+const HOT = new Set([10, 12, 13, 16]);                         // lava, embers, fire, burning oil
+function byFire(P) {
+  const x = Math.floor(P.x), y = Math.floor(P.y), z = Math.floor(P.z);
+  for (let dz = -4; dz <= 4; dz += 2) for (let dx = -4; dx <= 4; dx += 2) for (const dy of [-1, 1, 4]) if (HOT.has(World.mat(x + dx, y + dy, z + dz))) return true;
+  return false;
+}
+const panOk = n => seen.panWater[n] >= .5;
+const PAN_NAMES = ['west', 'middle', 'east'];
+
+// Crawlers do not appear out of the air: they come up out of their pits. The pit is marked for a moment first, and ice flies.
+function rise(m, group, n) {
+  const pits = BURROWS4.filter(b => b[2] === group), P = G.player;
+  pits.sort((a, b) => Math.hypot(a[0] - P.x, a[1] - P.z) - Math.hypot(b[0] - P.x, b[1] - P.z));
+  for (let k = 0; k < n && k < pits.length; k++) {
+    const [x, z] = pits[k], from = group === 'mine' ? B.hollow + 8 : top4(x, z) + 6, y = World.floorAt(x, z, from, 4);
+    m.rises.push({ x, y, z, from, t: 1 + k * .35 });
+    G.marks.push({ p: [x, y + 4, z], r: 4, c: [.6, .9, 1], t: 1 + k * .35 });
+  }
+}
+function rises(m, dt) {
+  for (let k = m.rises.length - 1; k >= 0; k--) {
+    const b = m.rises[k], far = Math.hypot(G.player.x - b.x, G.player.z - b.z);
+    if (Math.random() < dt * 24) Fx.burst([b.x + rand(-2, 2), b.y + 3, b.z + rand(-2, 2)], 2, { c: [.8, .95, 1], speed: 12, up: 14, life: .6, size: .25, glow: 0 });
+    if ((b.t -= dt) > 0) continue;
+    m.rises.splice(k, 1);
+    const e = Enemies.spawn('rime', null, b.x, b.z, { x: b.x, z: b.z, group: 'new', from: b.from });
+    e.born2 = true; Enemies.wake(e, false); e.vy = 30; e.ground = false; e.wait = rand(.3, .9);
+    Fx.burst([b.x, b.y + 4, b.z], 18, { c: [.8, .95, 1], c2: [1, 1, 1], speed: 22, up: 16, life: .7, size: .3, glow: 0 }); Sound.thump(far);
+  }
+}
+const risen = () => G.enemies.filter(e => e.born2 && !e.dead).length + (M ? M.rises.length : 0);
+
+const mission = {
+  files: ['places4.js', 'level4.js', 'sim.js'],
+  tall: true,                                                  // the map is twice as high as levels one and two: the page loads afresh for it
+  PLACES: L, STAGES, POSTS, AMBUSHES: [], CACHES, CHECKS: [], SECRETS: [],
+  lead: 'Level four. The Meridian came off the desert with her coolant boiled away, and she will not jump dry. Pale Anchor is an asteroid of ice with an old ice mine on it, in the middle of a field of rocks: she has put down beside it to fill her tanks. The mine is dead and frozen. Wake it: heat, then power, then water.',
+  loading: 'Loading the ice',
+  intro: ['Pale Anchor', 'A quarter of the pull you are used to: a jump goes four times as high, and you come down slowly. The Ice Works is north, up the valley under the pipe.'],
+  space: -2,
+  orbit: [256, 64, 428, 84, 40],                               // the title screen's camera: round the ship in the Bowl
+  traits: { 1: ['Glacier', 'the asteroid itself: it chips, a blast holes it, and anything hot melts it to water. Under the ice it is rock, which only breaks'], 6: ['Clear ice', 'it shatters, melts and floats'], 2: ['Miners\' stone', 'bullets do not mark it: acid eats it'], 9: ['Pump oil', 'it burns, and fire runs along it'] },
+
+  waits([what, x, z, group], P) {
+    const m = state();
+    if (group === 'run' || group === 'yard') return false;
+    if (group === 'curtain') return P.x > CURTAIN4.x1 + 70;
+    if (group === 'west') return !(m.west || P.x < CURTAIN4.x1 + 8);
+    if (group === 'mine') return !m.struck;
+    if (group === 'nest') return !(P.y >= B.high - 4 && P.x > 320 && P.z < 250) && !(P.x > CANYON4.x0 && P.z < CHANNEL4.z1 && P.x < CANYON4.x1);
+    return Math.hypot(P.x - LAKE4.x, P.z - LAKE4.z) > 150 || P.y < B.rock - 2;
+  },
+  enter() {
+    M = null; Object.assign(seen, unseen()); look();
+    mission.tank = G.ALTS.burner.ammo; G.ALTS.burner.ammo = 200;      // a bigger tank here: the burner is this level's tool
+  },
+  leave() { Render.under = 0; World.gravity = 162; if (mission.tank) G.ALTS.burner.ammo = mission.tank; },
+
+  report(w) {
+    const k = w.marks;
+    if (!k || k.length < 19 || w.epoch !== (G.epoch || 0)) return;
+    [seen.lit, seen.core, seen.struck] = k;
+    seen.panWater = k.slice(3, 6); seen.panIce = k.slice(6, 9);
+    [seen.bulk, seen.breached, seen.feed, seen.shaft, seen.plug, seen.wet, seen.wall] = k.slice(9, 16);
+    seen.joints = k.slice(16, 19); seen.pods = k.slice(19, 19 + SLEEP4.length);
+  },
+
+  // A rime crawler asks whether anything is keeping it warm: a live ember carried close by, or the lit furnace.
+  warm(e) {
+    const m = state();
+    return (m.carry === 'ember' && m.ember > 0 && e.far < 9) || (m.lit && Math.hypot(e.x - L.furnace[0], e.z - L.furnace[2]) < 16 && e.y > B.rock);
+  },
+
+  usable(P, near) {
+    const m = state(), at = (v, r = 7) => near(v, r) && Math.abs(P.y - v[1]) < 10;
+    if (at(L.board, 9) && !m.board) return ['board', 'Read the board'];
+    if (at(L.fuel, 8)) return P.alt && P.alt.kind === 'burner' && P.alt.ammo >= G.ALTS.burner.ammo ? null : ['fuel', P.alt && P.alt.kind !== 'burner' ? 'Swap the ' + G.ALTS[P.alt.kind].name + ' for a full burner' : 'Fill a burner from the drum'];
+    if (!m.cage && at(L.cage)) return ['cage', 'Take the ember cage'];
+    if (!m.core && at(L.core, 9)) return m.cage ? ['core', 'Take the burning core'] : ['', 'It would burn through a suit. The Ice Works has an ember cage for this.'];
+    if (m.core && !m.lit && m.carry === 'ember' && m.ember <= 0 && at(L.core, 10)) return ['relight', 'Light the ember again at the rock'];
+    if (!m.lit && at(L.furnace, 8)) return m.carry === 'ember' && m.ember > 0 ? ['furnace', 'Light the furnace'] : ['', m.carry === 'ember' ? 'The ember is dead. The rock in the Fall will light it again.' : 'Cold. It wants a live ember, and nothing on this rock burns by itself.'];
+    if (!m.live && at(L.breaker, 8)) return ['breaker', 'Throw the breaker'];
+    if (m.carry === 'acid') return at(L.bulkhead, 13) && !m.breached ? ['setacid', 'Set the block against the bulkhead'] : ['dropacid', 'Put the block down'];
+    if (!m.breached && !m.carry && below(P) && inBox(P, R.store.x0, R.store.x1, R.store.z0, R.store.z1) && m.taken.some(t => !t)) {
+      const n = RACKS4.findIndex(([x, z], k) => !m.taken[k] && Math.hypot(x + 2 - P.x, z + 2 - P.z) < 9);
+      if (n >= 0) return ['block' + n, 'Take a block of frozen acid'];
+    }
+    if (!m.feed && at(L.feed, 8)) return ['feed', 'Open the feed valve'];
+    if (!m.fuse && at(L.fuse, 9)) return ['fuse', 'Light the ice fuse'];
+    if (!m.valve && near(L.valve, 9) && Math.abs(P.y - L.valve[1]) < 8) return !m.plug ? ['', 'The wheel turns, and nothing comes: the Header\'s dam is still shut.'] : m.boss && !m.boss.dead ? ['', 'Not with the queen on the ice.'] : ['valve', 'Open the lake valve'];
+    if (!m.pumps && at(L.pumps, 8)) {
+      const lack = [!m.lit && 'heat', !m.live && 'power', !m.valve && 'water'].filter(Boolean);
+      return lack.length ? ['', 'The pumps will not start. Still missing: ' + lack.join(', ') + '.'] : ['pumps', 'Start the pumps'];
+    }
+    if (m.filled && near(L.ramp, 11) && Math.abs(P.y - L.ramp[1]) < 10 && !m.endIn) return ['helm', 'Take off'];
+    if (!m.filled && near(L.ramp, 9) && Math.abs(P.y - L.ramp[1]) < 10) return ['', 'She will not jump dry. Her tanks are empty.'];
+    return null;
+  },
+  use(id) {
+    const m = state(), P = G.player;
+    if (id === 'board') {
+      m.board = true; Sound.ui();
+      say('The board', 'PUMPS: NO HEAT. NO POWER. NO WATER. The furnace is cold, the breaker in the mine is open, and the lake valve is shut. Heat first: the ember cage is in the furnace hall, west of here.', 9);
+    } else if (id === 'fuel') {
+      P.alt = { kind: 'burner', ammo: G.ALTS.burner.ammo }; P.gun = 1; Sound.pickup();
+      say('', 'Burner full. The drum fills it as often as you come back.', 3);
+    } else if (id === 'cage') {
+      m.cage = true; m.board = true; Sound.pickup();
+      say('Ember cage', 'It will hold something burning for a little while. The crack in the Curtain is due west of the furnace hall.', 6);
+    } else if (id === 'core' || id === 'relight') {
+      if (id === 'core') { m.core = true; cmd({ k: 'act', what: 'core' }); for (const e of G.enemies) if (e.idle && e.post && e.post.group === 'west') e.wakeIn = rand(.5, 3); rise(m, 'ember', 2); }
+      m.carry = 'ember'; m.ember = 1; m.outSaid = false; Sound.pickup(); Sound.charge(0);
+      say(id === 'core' ? 'The core is in the cage' : 'Alight again', id === 'core' ? 'It is dying already, and the pool is starting to freeze. Back through the tunnel to the furnace.' : 'Go.', 5);
+      tipOnce('ember', 'The ember', 'The bar shows how long it has. Rime crawlers and water kill it quickly. Standing by anything that burns brings it back: lay a patch of flame with the burner when it runs low. A live ember keeps crawlers from freezing or mending while they are near it.');
+    } else if (id === 'furnace') {
+      m.lit = true; m.carry = null; m.strikeIn = 16; cmd({ k: 'act', what: 'furnace' }); Sound.charge(0); Sound.pickup(); Sound.alarm();
+      say('The furnace is lit', 'Heat. And the sky has noticed: a big rock is coming down on the north of the yard. Keep clear of the red ring.', 7);
+    } else if (id === 'breaker') {
+      const dry = [0, 1, 2].filter(n => !panOk(n));
+      if (dry.length) { Sound.zap(0); say('The breaker trips out', 'The cable is dead at the ' + dry.map(n => PAN_NAMES[n]).join(' and the ') + ' break: the pan there is dry, or frozen over. Melt the ice in it.', 6); }
+      else { m.live = true; Sound.zap(0); Sound.charge(0); say('Power', 'The cable is live from end to end, and so is the water in its pans. The bulkhead to the sump is south of here.', 6); }
+    } else if (id.startsWith('block')) {
+      const n = +id.slice(5);
+      m.taken[n] = true; m.carry = 'acid'; cmd({ k: 'act', what: 'take', n }); Sound.pickup();
+      say('Frozen acid', 'Harmless while it is cold. The bulkhead is in the south wall of the gallery, east end. Carrying it, you jump no higher than at home.', 6);
+    } else if (id === 'setacid') {
+      const K = BULKHEAD4, x = K.x0 + 3 + (m.sets % 3) * 4;
+      m.carry = null; m.sets++; cmd({ k: 'act', what: 'set', x, y: B.hollow, z: K.wall[0] - 4 }); Sound.thump(0);
+      say('', 'The block is against the stone. Warm it: the burner, or anything that burns.', 5);
+    } else if (id === 'dropacid') {
+      m.carry = null; cmd({ k: 'act', what: 'set', x: P.x + Math.sin(P.yaw) * 5 - 2, y: Math.floor(P.y), z: P.z + Math.cos(P.yaw) * 5 - 2 }); Sound.thump(0);
+    } else if (id === 'feed') {
+      m.feed = true; cmd({ k: 'act', what: 'feed' }); Sound.door(); Sound.alarm();
+      say('The feed is open', 'The tank is coming down the shaft, and a shutter has shut its foot behind you. Do not stay in the water: freeze it and stand on the ice.', 7);
+    } else if (id === 'fuse') {
+      m.fuse = true; cmd({ k: 'act', what: 'fuse' }); Sound.whoosh(0);
+      say('The fuse is lit', 'The fire is running along the dam to the plug. Stay up here.', 5);
+    } else if (id === 'valve') {
+      m.valve = true; Sound.door(); Sound.pickup();
+      say('The valve is open', 'Water. The lake is running to the pumps. Back to the Ice Works: the lever is in the pump house.', 6);
+    } else if (id === 'pumps') {
+      m.pumps = true; Sound.charge(0); Sound.door();
+      say('The pumps are running', 'And pushing against ice: the pipe has frozen at its three joints down the Run. Thaw each one.', 6);
+    } else if (id === 'helm') {
+      m.endIn = 4; Sound.charge(0); Sound.door(); G.shake = Math.max(G.shake, .8); G.god = true;
+      say('Lift off', 'The Meridian is coming off the ice with full tanks.', 5);
+    }
+    return true;
+  },
+
+  // The stages that are behind the player.
+  done(P) {
+    const m = state();
+    if (!m.carried) {                                          // what was brought from level three
+      m.carried = true;
+      if (G.carry && G.time < 1) { P.alt = G.carry.alt ? { ...G.carry.alt } : null; P.nades = Math.max(P.nades, G.carry.nades || 0); P.oil = Math.max(P.oil, G.carry.oil || 0); G.has.heavy = !!G.carry.heavy; }
+    }
+    if (!G.opened) { G.opened = true; G.intro = false; }
+    if (inBox(P, YARD4.x0, YARD4.x1, YARD4.z0, YARD4.z1 + 6)) m.atWorks = true;
+    if (P.x < CURTAIN4.x0 - 1) m.west = true;
+    if (m.struck && below(P) && inBox(P, R.gallery.x0 - 4, R.gallery.x1 + 4, R.store.z0 - 4, R.shaft.z1 + 4)) m.below = true;
+    if (m.feed && P.y >= B.high - 1 && P.ground) m.top = true;
+    if (m.core) m.west = true;
+    return [m.board || (m.atWorks && m.cage), m.cage, m.west, m.core, m.lit, m.below, m.live, m.breached, m.feed, m.top, m.flooded, m.valve, m.pumps, m.thawed, m.filled];
+  },
+  goal(S, P) {
+    const m = state(), id = S.id, at = (v, label, up = 6) => ({ p: [v[0], v[1] + up, v[2]], label });
+    const westSide = P.x < CURTAIN4.x0;
+    if (id === 'board') return at(L.board, 'Ice Works', 8);
+    if (id === 'cage') return at(L.cage, 'Ember cage');
+    if (id === 'west') return at(L.crack, 'The Curtain', 8);
+    if (id === 'core') return at(L.core, 'Fallen rock', 8);
+    if (id === 'light') return m.carry !== 'ember' || m.ember <= 0 ? at(L.core, 'Light the ember', 8) : westSide ? at([CURTAIN4.x0 - 2, B.ground, 243], 'Your tunnel') : at(L.furnace, 'Furnace');
+    if (id === 'mine') return at(L.strike, m.struck ? 'Way down' : 'Keep clear', m.struck ? 2 : 10);
+    if (id === 'power') {
+      if (!below(P)) return at(L.strike, 'Way down', 2);
+      const dry = [0, 1, 2].filter(n => !panOk(n)).sort((a, b) => Math.abs(PANS4[a].x - P.x) - Math.abs(PANS4[b].x - P.x))[0];
+      return dry === undefined ? at(L.breaker, 'Breaker') : at([PANS4[dry].x, B.hollow, PANS4[dry].z], 'Cable break');
+    }
+    if (id === 'acid') return !below(P) ? at(L.strike, 'Way down', 2) : m.carry === 'acid' || m.sets ? at(L.bulkhead, 'Bulkhead') : at(L.racks, 'Cold store');
+    if (id === 'feed') return at(L.feed, 'Feed valve');
+    if (id === 'climb') return { p: [(R.shaft.x0 + R.shaft.x1 + 1) / 2, B.high + 4, (R.shaft.z0 + R.shaft.z1 + 1) / 2], label: 'Up' };
+    if (id === 'dam') return m.fuse ? { p: [(PLUG4.x0 + PLUG4.x1) / 2, B.high + 4, PLUG4.z1], label: 'The plug' } : at(L.fuse, 'Ice fuse');
+    if (id === 'valve') {
+      if (P.z < CHANNEL4.z1 && P.x > PLATEAU4.x0) return { p: [(CHANNEL4.x0 + CHANNEL4.x1) / 2, B.canyon + 8, CHANNEL4.z1 + 4], label: 'To the Lake' };
+      return m.boss && !m.boss.dead ? { p: [m.boss.x, m.boss.y + m.boss.tall + 4, m.boss.z], label: 'Rime queen' } : at(L.valve, 'Lake valve', 4);
+    }
+    if (id === 'pumps') return at(L.pumps, 'Pump lever');
+    if (id === 'thaw') { const n = [0, 1, 2].filter(k => !m.joint[k]).sort((a, b) => Math.abs(L.joints[a][2] - P.z) - Math.abs(L.joints[b][2] - P.z))[0]; return n === undefined ? null : at(L.joints[n], 'Frozen joint', 4); }
+    if (id === 'hose') return at(L.hose, m.near ? 'Hold here' : 'Hose');
+    if (id === 'ship') return at(L.ramp, 'The Meridian');
+    return null;
+  },
+  note() {
+    const m = state(), id = STAGES[G.stage].id;
+    if (id === 'power') return 'Breaks bridged  ' + [0, 1, 2].filter(panOk).length + ' of 3';
+    if (id === 'thaw') return 'Joints thawed  ' + m.joint.filter(Boolean).length + ' of 3';
+    if (id === 'acid') return 'Bulkhead  ' + Math.round(clamp((seen.bulk - .985) / .015, 0, 1) * 100) + '%';
+    return '';
+  },
+
+  tick(dt, P) {
+    const m = state();
+    m.t += dt;
+    World.gravity = GRAVITY;
+    P.jump = m.carry ? LADEN : JUMP;
+    if (G.phase === 'intro' && Math.hypot(P.x - L.start[0], P.z - L.start[2]) > 30) G.phase = 'out';
+    // ---- Places, named once ----
+    if (!G.msg) for (const [name, there, text] of PLACE_NOTES) if (!m.notes[name] && there(P)) { m.notes[name] = true; say(name, text, 6); break; }
+
+    // ---- The ember ----
+    if (m.carry === 'ember') {
+      const warm = byFire(P) || (!m.lit && Math.hypot(P.x - L.core[0], P.z - L.core[2]) < 9 && m.ember > 0);
+      const crawler = G.enemies.some(e => e.type === 'rime' && !e.dead && !e.idle && !(e.hot > 0) && e.far < 12);
+      const wet = P.wet > .3 && coldHere(m, P);
+      if (warm) m.ember = Math.min(1, m.ember + dt / 1.5);
+      else if (m.ember > 0) m.ember = Math.max(0, m.ember - dt / EMBER * (wet ? 5 : crawler ? 2.5 : 1));
+      if (warm && m.ember > 0) m.outSaid = false;
+      if (m.ember <= 0 && !m.outSaid) { m.outSaid = true; Sound.hurt(); say('The ember is out', 'Anything that burns will light it again: a patch of flame from the burner, or the rock in the Fall.', 6); }
+      const hand = [P.x + Math.sin(P.yaw) * 2, P.y + 6, P.z + Math.cos(P.yaw) * 2];
+      if (m.ember > 0) { Fx.glow(hand, 30 + 20 * m.ember, [2.6, 1.2, .3]); if (Math.random() < dt * 14) Fx.burst(hand, 1, { c: [1, .6, .15], speed: 5, up: 8, life: .5, size: .3, g: -16 }); }
+    } else if (!m.core) Fx.glow([L.core[0], L.core[1] + 4, L.core[2]], 60, [2.6, 1.1, .3]);
+    if (!m.cage) Fx.glow([L.cage[0], L.cage[1] + 5, L.cage[2]], 26, [.5, 1.6, 2]);
+    if (m.carry === 'acid') Fx.glow([P.x + Math.sin(P.yaw) * 2, P.y + 5, P.z + Math.cos(P.yaw) * 2], 22, [.7, 1.8, .3]);
+
+    // ---- The strike ----
+    if (m.strikeIn > 0) {
+      const [sx, sy, sz] = L.strike, far = Math.hypot(P.x - sx, P.z - sz);
+      G.marks.push({ p: [sx, sy, sz], r: STRIKE4.r + 8, c: [1, .2, .1], t: .05 });
+      if (m.strikeIn < 3) { const k = m.strikeIn / 3, from = [sx + 140 * k, sy + 260 * k + 4, sz - 60 * k]; Fx.glow(from, 90, [3, 1.6, .5]); Fx.tracer(from, [from[0] + 14, from[1] + 26, from[2] - 6], [1, .7, .3], .9, .06); }
+      if ((m.strikeIn -= dt) <= 0) {
+        m.strikeIn = 0; m.struck = true; cmd({ k: 'act', what: 'strike' });
+        Sound.boom(9, far * .4); G.shake = Math.max(G.shake, clamp(1.6 - far / 120, .4, 1.2));
+        Fx.burst([sx, sy + 2, sz], 90, { c: [.8, .92, 1], c2: [1, .7, .3], speed: 60, up: 30, life: 1.4, size: .6, glow: 0 }); Fx.light([sx, sy + 6, sz], 160, [3, 2, 1.2], .6);
+        if (far < STRIKE4.r + 10 && P.y > B.rock) { G.hurt(70, null, 'blast'); P.vy = 40; P.ground = false; }
+        for (const e of G.enemies) if (!e.dead && e.y > B.rock && Math.hypot(e.x - sx, e.z - sz) < STRIKE4.r + 10) Enemies.damage(e, 400, null, null, 'blast');
+        say('The roof of the mine is open', 'The rock has gone through the yard into the Hollows. Drop in: it is a long way down and a slow fall, and the rubble is there to land on.', 7);
+      }
+    }
+
+    // ---- The Hollows: the cable ----
+    for (let n = 0; n < 3; n++) if (!m.panDone[n] && panOk(n) && m.struck) {
+      m.panDone[n] = true;
+      const left = [0, 1, 2].filter(k => !panOk(k)).length;
+      say('', left ? 'The ' + PAN_NAMES[n] + ' break is bridged. ' + (left === 1 ? 'One more.' : 'Two more.') : 'All three breaks are bridged. Throw the breaker at the east end before they freeze.', 4);
+      if (risen() < 4) rise(m, 'mine', 1);                   // the noise of water brings them up
+    }
+    if (m.live && (m.zap -= dt) < 0) {                        // the live water: whoever stands in a pan takes the current
+      m.zap = .4;
+      PANS4.forEach((p, n) => {
+        if (seen.panWater[n] < .25) return;
+        const inPan = b => b.y < B.hollow + 2 && b.x >= p.x0 && b.x <= p.x1 + 1 && b.z >= p.z0 && b.z <= p.z1 + 1;
+        for (const e of G.enemies) if (!e.dead && inPan(e)) Enemies.shock(e, 30, 1);
+        if (inPan(P) && !P.dead) { G.hurt(12, null, 'shock'); Sound.zap(0); }
+        if (below(P) && Math.random() < .5) Fx.burst([rand(p.x0, p.x1), B.hollow + .5, rand(p.z0, p.z1)], 3, { c: [1, .95, .4], c2: [.6, .8, 1], speed: 14, up: 8, life: .3, size: .2 });
+      });
+    }
+    // ---- The bulkhead ----
+    if (!m.breached && (seen.bulk < .985 || seen.breached)) {
+      m.breached = true; if (!seen.breached) cmd({ k: 'act', what: 'breach' });
+      const far = Math.hypot(P.x - L.bulkhead[0], P.z - L.bulkhead[2]);
+      Sound.boom(5, far); G.shake = Math.max(G.shake, far < 60 ? .6 : .2);
+      say('The bulkhead is down', 'The acid has had the heart out of the stone. The sump is through there.', 5);
+    }
+
+    // ---- The shaft ----
+    if (m.feed && !m.top && (m.nag -= dt) < 0 && P.wet > .55) { m.nag = 8; say('', 'Out of the water: freeze it under you. ' + (P.alt && P.alt.kind === 'freezer' ? '' : 'There are freezers at the foot of the shaft.'), 4); }
+
+    // ---- The dam and the flood ----
+    if (!m.plug && seen.plug < .6) {
+      m.plug = true;
+      const mid = [(PLUG4.x0 + PLUG4.x1) / 2, PLUG4.y0 + 4, PLUG4.z1], far = Math.hypot(P.x - mid[0], P.z - mid[2]);
+      Sound.boom(8, far * .5); Sound.hit('glass', far * .3); G.shake = Math.max(G.shake, clamp(1.2 - far / 150, .3, 1));
+      Fx.burst(mid, 80, { c: [.8, .95, 1], speed: 50, up: 14, life: 1.2, size: .5, glow: 0 });
+      say('The dam has gone', 'The Header is emptying into the canyon.', 5);
+    }
+    if (m.plug && !m.flooded && seen.wet > .3) {
+      m.flooded = true; cmd({ k: 'act', what: 'wall' });
+      for (const e of G.enemies) {                            // what was in the canyon is drowned where it stood, and frozen there
+        if (e.dead || e.T.fly || e.type === 'queen' || !(e.y < B.high - 10 && inBox(e, CANYON4.x0, CANYON4.x1, CANYON4.z0, CHANNEL4.z1))) continue;
+        m.drowned++; cmd({ k: 'fill', x: e.x, y: e.y + 2, z: e.z, r: 2.6, t: 6 }); Enemies.damage(e, 9999, null, null, 'blast');
+      }
+      say('The canyon is drowned', (m.drowned ? m.drowned + ' of the brood went with it, and the' : 'The') + ' flood has torn out the wall of nest across the channel. Follow the water down to the Lake.', 7);
+    }
+
+    // ---- The Lake and the queen ----
+    if (!m.boss) { m.boss = G.enemies.find(e => e.type === 'queen') || null; }
+    if (m.boss && m.boss.dead && !m.bossDown) { m.bossDown = true; say('The queen is down', 'The valve is on top of the intake tower.', 5); }
+    if (m.boss && !m.boss.dead && !m.boss.idle && (m.lakeWave -= dt) < 0) { m.lakeWave = 16; if (risen() < 4) rise(m, 'lake', 2); }
+    // Cold water: nothing but the crawlers lasts in it.
+    for (const e of G.enemies) {
+      if (e.dead || e.T.fly || e.type === 'rime' || !(e.wet > .45) || !coldHere(m, e)) continue;
+      Enemies.damage(e, (e.T.big ? 55 : 30) * dt, null, null, 'cold');
+      if (e === m.boss) tipOnce('thinice', 'Thin ice', 'She is in the water, and it is killing her. Anything heavy that goes through the ice of the Lake stays there.');
+    }
+    const inCold = !P.dead && P.wet > .55 && coldHere(m, P);
+    m.cold = clamp(m.cold + (inCold ? dt / 3 : -dt / 2), 0, 1);
+    if (inCold && m.cold >= 1) { G.hurt(9 * dt, null, 'cold'); P.chill = Math.max(P.chill, .4); if ((m.gasp = (m.gasp || 0) - dt) < 0) { m.gasp = 1.2; Sound.hurt(); } }
+    if (inCold) tipOnce('cold', 'Cold water', 'A suit holds this water off for about three seconds. After that it kills. Get out, or freeze it and stand on the ice. The pool at the Fall is warm while its core burns.');
+
+    // ---- Sleepers ----
+    for (const e of G.enemies) {
+      if (e.type !== 'sleeper' || e.dead) continue;
+      if (e.pod === undefined && !e.woken) {                  // just put in its block: asleep until the ice is gone
+        e.pod = SLEEP4.findIndex(([x, , z]) => Math.hypot(x - e.x, z - e.z) < 6); e.idle = false; e.asleep = true;
+        if (e.pod < 0) { e.pod = undefined; e.woken = true; e.asleep = false; }
+      }
+      if (e.asleep && e.pod !== undefined) {
+        if (seen.pods[e.pod] < .8 || e.burn > 0 || e.hp < e.top) {
+          e.asleep = false; e.woken = true; e.pod = undefined; e.stun = .9; e.frozen = 0; m.woke++; Sound.growl(e.far);
+          if (e.far < 80) tipOnce('sleeper', 'Sleeper', 'A mining frame the miners left standing in the ice. Melt or break its block and it wakes. It charges in a straight line and hammers what it reaches. Electricity hurts it most, and a burst from the freezer puts it back to sleep for a while.');
+        } else { e.stun = 4; e.frozen = 4; e.vx = e.vz = 0; }
+      } else if (e.frozen > 2.5 && !e.asleep && !e.again) { e.again = true; e.stun = e.frozen = 12; }      // the freezer puts a woken one back to sleep
+      else if (e.again && e.frozen <= 0) e.again = false;
+    }
+    // The freezer only feeds a crawler.
+    for (const e of G.enemies) if (e.type === 'rime' && !e.dead && e.frozen > 0) { e.frozen = 0; e.stun = Math.min(e.stun, .2); e.hp = e.top; tipOnce('rimeice', 'Rime crawler', 'The freezer does it nothing but good. Fire is what it cannot stand.'); }
+    if (G.enemies.some(e => e.type === 'rime' && !e.idle && e.far < 70)) tipOnce('rime', 'Rime crawler', 'It freezes any water it walks over, and mends itself for as long as it is cold. Fire stops both and slows it to a crawl: burning, or anywhere near a flame, it is only a slow skitter.');
+
+    // ---- The pipe ----
+    if (m.pumps && !m.thawed) {
+      for (let n = 0; n < 3; n++) if (!m.joint[n] && seen.joints[n] < .3) {
+        m.joint[n] = true;
+        const left = m.joint.filter(j => !j).length, j = L.joints[n];
+        Sound.door(); Fx.burst(j, 20, { c: [.6, .8, 1], speed: 16, up: 4, life: .8, size: .3, glow: 0 });
+        if (left) { say('', 'That joint is running. ' + (left === 1 ? 'One more.' : 'Two more.'), 3); if (risen() < 4) rise(m, 'run', 2); }
+      }
+      if (m.joint.every(Boolean)) { m.thawed = true; m.wave = 4; say('Water at the ship', 'The pipe is running to its end. The hose is at the foot of the Run: hold it for forty-five seconds.', 6); }
+    }
+    // ---- The hose ----
+    if (m.thawed && !m.filled) {
+      const h = L.hose;
+      m.near = Math.hypot(P.x - h[0], P.z - h[2]) < 16 && Math.abs(P.y - h[1]) < 14 && !P.dead;
+      m.frozen = G.enemies.some(e => e.type === 'rime' && !e.dead && !(e.hot > 0) && Math.hypot(e.x - h[0], e.z - h[2]) < 8);
+      if (m.near && !m.frozen) m.hold -= dt;
+      else if ((m.nag -= dt) < 0) { m.nag = 6; say(m.frozen ? 'The hose is frozen' : 'The hose has stopped', m.frozen ? 'A crawler is on it. Kill it, or put fire near it.' : 'It only runs while you stand by it.', 4); }
+      Fx.glow([h[0], h[1] + 3, h[2]], 40, m.frozen ? [.5, .9, 2.4] : m.near ? [.6, 2, 1.2] : [2.4, 1.4, .3]);
+      if (m.near && (m.wave -= dt) < 0) { m.wave = 9; m.waves++; if (risen() < 6) rise(m, 'ship', 2 + (m.waves % 2)); }
+      if (m.hold <= 0) { m.hold = 0; m.filled = true; Sound.pickup(); Sound.charge(0); say('The tanks are full', 'Get aboard and take the helm.', 5); }
+    }
+    rises(m, dt);
+    if (m.endIn > 0) { m.endIn -= dt; G.shake = Math.max(G.shake, .4); if (m.endIn <= 0) { m.endIn = 0; G.god = false; GAME.finish(true); } }
+    // The furnace's glow through its doorway, and the light of the hearth.
+    if (m.lit && P.y > B.rock && Math.hypot(P.x - L.furnace[0], P.z - L.furnace[2]) < 120) Fx.glow([L.furnace[0], L.furnace[1] + 5, L.furnace[2] - 6], 70, [2.6, 1.3, .4]);
+    const heat = clamp(G.enemies.filter(e => !e.idle && !e.dead && !e.asleep && e.far < 90).length / 5 + (m.strikeIn > 0 || (m.thawed && !m.filled) || (m.feed && !m.top) ? .5 : 0), 0, 1);
+    Sound.music(G.state === 'play', heat);
+  },
+
+  ending(won, clock) {
+    const m = state(), mins = G.time / 60;
+    const points = (mins < 18 ? 2 : mins < 28 ? 1 : 0) + (G.downs === 0 ? 2 : 1) + (m.drowned >= 4 ? 1 : 0) + (m.woke <= 2 ? 1 : 0) + (m.sets <= 1 ? 1 : 0), rating = points >= 6 ? 'S' : points >= 5 ? 'A' : points >= 3 ? 'B' : 'C';
+    return won ? ['Level four complete: rating ' + rating, `The Meridian is off Pale Anchor with full tanks, and the Ice Works is running for whoever comes next. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Crawlers drowned with their nests: ${m.drowned}. Sleepers woken: ${m.woke} of ${SLEEP4.length}. Blocks of acid used: ${m.sets}.`]
+      : ['You are down', `You got as far as "${STAGES[G.stage].title}". Kills ${G.kills}. Time ${clock(G.time)}.`];
+  },
+  hud({ label, bar, S, H, cx, rx, ry, RED, AMBER, TEAL }) {
+    const m = state(), P = G.player;
+    if (m.carry === 'ember') {
+      const col = m.ember <= 0 ? RED : m.ember < .3 ? RED : AMBER;
+      label(m.ember <= 0 ? 'EMBER OUT  FIND FIRE' : 'EMBER', cx, H * .74, 13, col, 'center', 700);
+      bar(cx - 80 * S, H * .74 + 6 * S, 160 * S, 7 * S, m.ember, col);
+    } else if (m.carry === 'acid') label('CARRYING FROZEN ACID', cx, H * .74, 13, TEAL, 'center', 700);
+    if (m.cold > .02) {
+      const y = H * (m.carry ? .79 : .74), col = m.cold >= 1 ? RED : TEAL;
+      label(m.cold >= 1 ? 'FREEZING  GET OUT OF THE WATER' : 'COLD WATER', cx, y, 13, col, 'center', 700);
+      bar(cx - 80 * S, y + 6 * S, 160 * S, 7 * S, m.cold, col);
+    }
+    if (m.boss && !m.boss.dead && !m.boss.idle) {
+      const w = Math.min(cx, 520 * S), y = 64 * S, wet = m.boss.wet > .45;
+      label(wet ? 'RIME QUEEN  IN THE WATER' : 'RIME QUEEN', cx, y - 6 * S, 16, wet ? AMBER : TEAL, 'center', 700); bar(cx - w / 2, y, w, 10 * S, m.boss.hp / m.boss.top, RED);
+    }
+    if (m.strikeIn > 0) { label('IMPACT  0:' + String(Math.ceil(m.strikeIn)).padStart(2, '0'), rx, ry + 2 * S, 18, RED, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.strikeIn / 16, RED); }
+    else if (m.thawed && !m.filled) {
+      label(m.frozen ? 'HOSE FROZEN  CLEAR THE CRAWLERS' : m.near ? 'TANKS  0:' + String(Math.ceil(m.hold)).padStart(2, '0') : 'HOSE STOPPED  STAND BY IT', rx, ry + 2 * S, 18, m.near && !m.frozen ? AMBER : RED, 'right', 700);
+      bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.hold / HOSE, AMBER);
+    } else if (m.feed && !m.top) { label('SHAFT  ' + Math.round(clamp(seen.shaft / (R.shaft.y1 - R.shaft.y0), 0, 1) * 100) + '%', rx, ry + 2 * S, 14, TEAL, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, seen.shaft / (R.shaft.y1 - R.shaft.y0), TEAL); }
+  }
+};
+mission.state = state;
+GAME.missions[4] = mission;
+})();
