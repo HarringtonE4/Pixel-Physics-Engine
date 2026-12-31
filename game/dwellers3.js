@@ -99,6 +99,10 @@ BRAINS.dredge = (e, dt, P, dx, dz, far) => {
     const w = e.wave; w.r += 40 * dt;
     for (let k = 0; k < 32; k++) { const a = k * .19635 + w.r * .03; Fx.cube([w.x + Math.cos(a) * w.r, w.y + .5, w.z + Math.sin(a) * w.r], .55, [1, .55, .15], 1.8); }
     if (!w.hit && Math.abs(Math.hypot(P.x - w.x, P.z - w.z) - w.r) < 2.2 && P.ground && Math.abs(P.y - w.y) < 5 && !P.dead) { w.hit = true; G.hurt(20, e, 'slam'); P.vy = 26; P.ground = false; }
+    for (const q of G.enemies) {                             // the ring throws the raiders it passes under, too
+      if (q === e || q.dead || q.T.big || q.T.fly || !q.ground || q.ringAt === w || Math.abs(Math.hypot(q.x - w.x, q.z - w.z) - w.r) > 2.2 || Math.abs(q.y - w.y) > 5) continue;
+      q.ringAt = w; q.vy = 26; q.ground = false; q.stun = Math.max(q.stun, .6); Enemies.damage(q, 20, null, null, undefined, e);
+    }
     if (w.r > 46) e.wave = null;
   }
   if (e.choke > 0) {

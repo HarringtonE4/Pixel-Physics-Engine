@@ -62,6 +62,7 @@ BRAINS.scrapper = (e, dt, P, dx, dz, far) => {
       G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r: 2.4, d: [e.lx, .1, e.lz], force: .5, chance: 1, only: 2.5 });
       Fx.burst(p, 2, { c: [1, .8, .35], speed: 20, up: 6, life: .3, size: .2 });
     }
+    Enemies.trample(e, e.half + 1, 20, 30, [e.lx, e.lz]);      // and whatever of its own pack is in the way
     if (far < reach + 1 && Math.abs(dy) < 6 && e.bite <= 0 && !P.dead) { e.bite = 1; G.hurt(30, e, 'saw'); P.vx += e.lx * 30; P.vz += e.lz * 30; }
     if ((e.clock -= dt) <= 0 || (Math.hypot(e.x - bx, e.z - bz) < 20 * dt && e.clock < .65)) { e.state = 'rest'; e.clock = rand(.9, 1.3); }
   } else if (e.state === 'rest') {                          // the saw runs down
@@ -115,6 +116,7 @@ BRAINS.overseer = (e, dt, P, dx, dz, far) => {
       // The player is hit when the line passes through them: it runs level, so a crouch under it is enough.
       const along = (P.x - o[0]) * d[0] + (P.z - o[2]) * d[2], off = Math.abs((P.x - o[0]) * d[2] - (P.z - o[2]) * d[0]);
       if (along > 0 && along < t + 1 && off < P.half + .8 && o[1] > P.y && o[1] < P.y + P.tall && !P.dead) G.hurt(40 * dt, e, 'fire');
+      Enemies.beamOthers(e, o, [d[0], 0, d[2]], t, 40 * dt, 'fire', .8);      // and the scrappers it called
       if (e.clock < 0) { e.state = 'rest'; e.clock = e.hp < e.top * .5 ? 1.8 : 3; }
     }
   } else if (e.clock < 0 && e.sees && far < 120) { e.state = 'warn'; e.clock = 1.2; Sound.charge(far); }

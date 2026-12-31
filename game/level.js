@@ -108,6 +108,22 @@ function lay(x, z) {
 }
 const tops = new Uint8Array(MAPW * MAPD), beds = new Uint8Array(MAPW * MAPD), used = new Uint8Array(MAPW * MAPD);       // used: something stands here already
 const topAt = (x, z) => tops[x + z * MAPW];
+// ---- What breaks ----
+// The bedrock has a skin that breaks: the top SKIN cubes of the rock the land was laid with, on hills, ridges and the gorge's rims.
+// Not where something was built on it or dug into it (those stand on rock that holds), not under the gate or the drawbridge's ends,
+// not the map's edge and not the lowest cubes. So a hillside craters and a cliff's top crumbles, but no ridge is tunnelled through.
+const SKIN = 8, bed0 = new Uint8Array(MAPW * MAPD), skin = new Uint8Array(MAPW * MAPD);
+function softWall1(i) { const c = (i & XM) + (i >> XB & ZM) * MAPW, y = i >> YS; return skin[c] === 1 && y >= 3 && y < bed0[c] && y >= bed0[c] - SKIN; }
+function setSkin() {
+  for (let z = 0; z < MAPD; z++) for (let x = 0; x < MAPW; x++) {
+    const c = x + z * MAPW, gd = Math.abs(x - streamX(z));
+    const kept = x < 6 || z < 6 || x > MAPW - 7 || z > MAPD - 7 || used[c] || beds[c] !== bed0[c]
+      || (Math.abs(x - GATE.x) <= 4 && Math.abs(z - GATE.z) <= 24)
+      || (z >= GORGE.bridge - 8 && z <= GORGE.bridge + GORGE.wide + 8 && gd < gorgeHalf(z) + 14);
+    skin[c] = kept ? 0 : 1;
+  }
+  softWall = softWall1; SOFT_HARD = .55; SOFT_TOUGH = 1.6;      // a little softer than stone
+}
 
 function ground() {
   for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
@@ -921,7 +937,7 @@ function plug(x, z) {
 function buildLevel() {
   clear();
   used.fill(0); KEEP.length = 0; TARGETS.length = 0; LOADS.length = 0; GIANTS.length = 0;
-  ground();
+  ground(); bed0.set(beds);
   ship();
   ruins(184, 58);
   wreck(140, 130);
@@ -979,6 +995,7 @@ function buildLevel() {
   // Fire in the notch behind the nose, where the ship came down.
   for (let n = 0; n < 18; n++) { const x = SHIP.x - 14 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
   for (const t of TARGETS) t[7] = Math.max(1, held(t));
+  setSkin();
   solidsChanged = true;
 }
 // How much is left of each thing the game watches, 0 to 1.

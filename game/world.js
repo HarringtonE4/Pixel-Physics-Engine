@@ -42,6 +42,22 @@ function ray(o, d, far = 400, through = null) {
   return null;
 }
 w.ray = ray;
+// What a bullet goes straight through when there are only a few cubes of it: wood, ice, plants, glass, dirt, plastic, turf, earth,
+// leaves, nest, bone and snow (sim.js has the same list, PIERCED).
+w.SOFT = new Set([3, 6, 7, 19, 20, 24, 27, 29, 31, 32, 34, 35, 36, 39]);
+// A line from o along d struck something soft at distance t. How far along the line does it come out into the open again?
+// -1 if that takes more than `most` cubes, or if something hard is in the way.
+w.through = (o, d, t, most = 3) => {
+  if (!vox) return -1;
+  for (let far = t + .05; far <= t + most + .8; far += .2) {
+    const x = Math.floor(o[0] + d[0] * far), y = Math.floor(o[1] + d[1] * far), z = Math.floor(o[2] + d[2] * far);
+    if (x < 1 || y < 1 || z < 1 || x > W - 2 || y > H - 2 || z > D - 2) return -1;
+    const m = vox[(x + z * W + y * UP) * 2];
+    if (THIN.has(m)) return far;
+    if (!w.SOFT.has(m)) return -1;
+  }
+  return -1;
+};
 // Can a be seen from b? Leaves, glass and liquids don't hide anything.
 w.sees = (a, b) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1; return !ray(a, d.map(v => v / l), l - 1, w.SEE); };
 // Where a line meets a box (a body standing at x, y, z). Returns the distance, or -1.
