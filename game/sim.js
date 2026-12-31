@@ -81,7 +81,7 @@ function startLife(t, r) {
     case FIRE: return 8 + r % 22;
     case BURNOIL: return 30 + r % 50;
     case SMOKE: return 60 + r % 160;
-    case STEAM: return 120 + r % 130;
+    case STEAM: return cold !== null ? 10 + r % 14 : 120 + r % 130;      // in the cold it is water again almost at once, close to where it rose
     default: return COHESIVE(t) ? GLIDES : KIND[t] === LIQUID ? BUDGET : 0;
   }
 }
@@ -1101,11 +1101,13 @@ function chills(i) {
   if (up !== EMPTY && up !== STEAM && up !== SMOKE) return false;
   if (lighter(i - UP, DENSITY[WATER]) || roomBeside(i, DENSITY[WATER])) return false;      // running water does not freeze
   const icy = n => { const u = cell[n] & 255; return u === ICE || (u === WALL && cold.ice(n)); };
-  if (!(icy(i - UP) || icy(i + 1) || icy(i - 1) || icy(i + W) || icy(i - W)) || !cold.at(i)) return false;
+  if (!(icy(i - UP) || icy(i + 1) || icy(i - 1) || icy(i + W) || icy(i - W))) return false;
+  const fast = cold.at(i);                                      // 0: too warm here. 1: it freezes. 2: it freezes quickly
+  if (!fast) return false;
   wake(i);
   const r = rnd(i, 71), j = 1 + r % 5;
   const n = i + D6[j];
-  if (!icy(n) || (r >>> 8) % (j === 1 ? 180 : 18)) return false;
+  if (!icy(n) || (r >>> 8) % ((j === 1 ? 10 : 1) * (fast > 1 ? 18 : 60))) return false;
   // Against the glacier it becomes part of the glacier, which never falls or floats away. Against clear ice it is clear ice.
   if ((cell[n] & 255) === WALL) { count[WATER]--; count[WALL]++; cell[i] = WALL; wake(i); } else put(i, ICE);
   return true;
@@ -1287,7 +1289,7 @@ function heat(i, t) {
     const n = i + D6[j], u = typeAt(n);
     if (u === WATER && t !== BURNOIL) { put(n, STEAM); put(i, t === LAVA ? STONE : SMOKE); return true; }
     if (u === MUD || u === WETSAND) { wake(i); if (rnd(n, 64) % 100 < 3) put(n, u === MUD ? DIRT : SAND); continue; }        // heat dries it
-    if (u === WALL && cold !== null && cold.ice(n)) { wake(i); if (rnd(n, 10 + j) % 100 < cold.melt) { unwall(n); put(n, WATER); } continue; }      // glacier ice
+    if (u === WALL && cold !== null && cold.ice(n)) { wake(i); if (rnd(n, 10 + j) % 100 < cold.melt) { unwall(n); if (rnd(n, 77) % 5 === 0) put(n, WATER); } continue; }      // glacier ice
     if (!BURN[u] && !MELT[u]) continue;
     wake(i);
     const r = rnd(n, 10 + j);
@@ -1561,7 +1563,7 @@ function shatterGlass(x, y, z, r, d) {
 function burn({ c: [x, y, z], n = [0, 1, 0] }) {
   if (!inside(x, y, z)) return;
   const i = at(x, y, z), t = typeAt(i), r = rnd(i, 84 + tick % 11);
-  if (t === WALL && cold !== null && cold.ice(i)) { unwall(i); put(i, WATER); }
+  if (t === WALL && cold !== null && cold.ice(i)) { unwall(i); if (rnd(i, 77) % 5 === 0) put(i, WATER); }
   else if (t === ICE || t === SNOW) put(i, WATER);
   else if (t === ACIDICE) put(i, ACID);
   else if (t === WATER) put(i, STEAM);

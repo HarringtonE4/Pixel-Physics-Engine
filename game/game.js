@@ -468,7 +468,10 @@ function fireAlt() {
   A.ammo--; P.kick = .6;
   if (A.kind === 'burner') {
     const reach = Math.min(36, Math.hypot(a.p[0] - m[0], a.p[1] - m[1], a.p[2] - m[2]));
-    G.cmds.push({ k: 'spray', from: [m[0] + d[0] * 1.5, m[1] + d[1] * 1.5, m[2] + d[2] * 1.5], to: [m[0] + d[0] * reach, m[1] + d[1] * reach, m[2] + d[2] * reach], t: 16, n: 4, arc: 0, seed: G.tick + A.ammo });
+    // Pressed up against something, the flame starts at the muzzle itself: there is no room in front of it.
+    const solid = q => World.FEEL[World.mat(Math.floor(q[0]), Math.floor(q[1]), Math.floor(q[2]))] > 0, ahead = [m[0] + d[0] * 1.5, m[1] + d[1] * 1.5, m[2] + d[2] * 1.5];
+    const from = !solid(ahead) ? ahead : !solid(m) ? m : [P.x, P.y + P.tall * .75, P.z], far = Math.max(3, reach);
+    G.cmds.push({ k: 'spray', from, to: [from[0] + d[0] * far, from[1] + d[1] * far, from[2] + d[2] * far], t: 16, n: 4, arc: 0, seed: G.tick + A.ammo });
     Enemies.scorch(m, d, 38, 7);
     Fx.burst(m, 2, { c: [1, .6, .15], c2: [1, .85, .3], speed: 42, dir: d, wide: .18, life: .45, size: .4, g: 8 });
     Fx.glow(m, 14, [2, 1, .3]);

@@ -41,14 +41,14 @@ function softWall4(i) {
   const x = i & XM, z = i >> XB & ZM, y = i >> YS;
   return y >= 4 && x >= KEEP_EDGE4 && z >= KEEP_EDGE4 && x < MAPW - KEEP_EDGE4 && z < MAPD - KEEP_EDGE4;
 }
-// Where water may freeze: everywhere but round something that keeps it warm. The fallen rock warms its crater until its core is
+// Where water may freeze (1, or 2 for quickly): everywhere but round something that keeps it warm (0). The fallen rock warms its crater until its core is
 // taken, and the furnace warms its hearth once it is lit.
 const state4 = { lit: false, core: false, struck: false, breached: false, wall: false, feed: false, plug: false, fuse: 0, hit: 0 };
 function coldAt4(i) {
   const x = i & XM, z = i >> XB & ZM;
-  if (!state4.core && Math.hypot(x - FALL4.x, z - FALL4.z) < FALL4.pool + 4) return false;
-  if (state4.lit && Math.abs(x - 226) < 12 && Math.abs(z - 214) < 12) return false;
-  return true;
+  if (!state4.core && Math.hypot(x - FALL4.x, z - FALL4.z) < FALL4.pool + 4) return 0;
+  if (state4.lit && Math.abs(x - 226) < 12 && Math.abs(z - 214) < 12) return 0;
+  return x >= R4.shaft.x0 && x <= R4.shaft.x1 && z >= R4.shaft.z0 && z <= R4.shaft.z1 ? 2 : 1;      // the sump shaft is the coldest place on the rock
 }
 const COLD4 = { at: coldAt4, ice: i => (i >> YS) >= B4.rock && softWall4(i), melt: 35 };
 
@@ -135,9 +135,9 @@ function hollows4() {
   air4(350, B4.hollow, S.z1 + 1, 360, B4.hollow + 13, G.z0 - 1);                // the cold store's doorway
   air4(K.x0, B4.hollow, K.z0, K.x1, K.y1, K.z1);                                // the doorway to the sump, and the stone across it
   fill4(K.x0, B4.hollow, K.wall[0], K.x1, K.y1, K.wall[1], STONE);
-  // The cable in the floor, with three breaks. At each break a shallow pan, and a block of clear ice lying in it.
+  // The cable in the floor, with three breaks. At each break a pan two cubes deep, and a block of clear ice lying in it.
   fill4(G.x0, B4.hollow - 1, 188, G.x1, B4.hollow - 1, 188, METAL);
-  for (const p of PANS4) { air4(p.x0, B4.hollow - 1, p.z0, p.x1, B4.hollow - 1, p.z1); fill4(p.x - 4, B4.hollow - 1, p.z - 3, p.x + 4, B4.hollow + 3, p.z + 3, ICE); }
+  for (const p of PANS4) { air4(p.x0, B4.hollow - 2, p.z0, p.x1, B4.hollow - 1, p.z1); fill4(p.x - 4, B4.hollow - 2, p.z - 3, p.x + 4, B4.hollow + 3, p.z + 3, ICE); }
   const [bx, by, bz] = LEVEL4.breaker;
   fill4(bx, by - 2, bz, bx + 1, by + 5, bz + 1, (x, y) => y >= by + 4 ? REDP : DARK);
   for (const [x, z] of RACKS4) fill4(x, B4.hollow, z, x + BLOCK4 - 1, B4.hollow + BLOCK4 - 1, z + BLOCK4 - 1, ACIDICE);
@@ -153,7 +153,7 @@ function hollows4() {
 function strike4() {
   const S = STRIKE4, deep = B4.hollow;
   for (let y = B4.roof - 1; y <= B4.ground + 22; y++) {
-    const r = S.r + Math.max(0, y - (B4.rock + 4)) * .9, R = Math.ceil(r);
+    const r = S.r + Math.max(0, y - (B4.rock + 4)) * .45, R = Math.ceil(r);
     for (let z = S.z - R; z <= S.z + R; z++) for (let x = S.x - R; x <= S.x + R; x++) {
       const far = Math.hypot(x - S.x, z - S.z), i = at(x, y, z), t = typeAt(i);
       if (far > r + (rnd(i, 44) % 100) * .012 || t === EMPTY) continue;
@@ -163,8 +163,8 @@ function strike4() {
     }
   }
   // A cone of rubble on the gallery floor under the hole, to land on and to walk off.
-  for (let z = S.z - 11; z <= S.z + 11; z++) for (let x = S.x - 11; x <= S.x + 11; x++) {
-    const high = Math.round(9 - Math.hypot(x - S.x, z - S.z) * .85);
+  for (let z = S.z - 13; z <= S.z + 13; z++) for (let x = S.x - 13; x <= S.x + 13; x++) {
+    const high = Math.round(16 - Math.hypot(x - S.x, z - S.z) * 1.25);      // high enough to jump back out from its top
     for (let y = deep; y < deep + high; y++) { const i = at(x, y, z); if (typeAt(i) === EMPTY) put(i, rnd(i, 46) % 3 ? STONE : ICE); }
   }
   solidsChanged = true;
@@ -193,8 +193,7 @@ function works4() {
   fill4(bx - 3, y - 2, bz, bx + 3, y + 9, bz + 1, (X, Y) => Y < y + 4 ? (Math.abs(X - bx) === 3 ? DARK : -1) : Y === y + 9 || Math.abs(X - bx) === 3 ? DARK : CORE);
   fill4(cx - 1, y - 1, cz - 1, cx + 1, y + 2, cz + 1, DARK);
   fill4(px, y - 2, pz, px + 1, y + 5, pz + 1, (X, Y) => Y >= y + 4 ? REDP : DARK);
-  const [dx, , dz] = LEVEL4.fuel;
-  fill4(dx - 2, y - 1, dz - 2, dx + 2, y + 7, dz + 2, (X, Y, Z) => Math.hypot(X - dx, Z - dz) > 2.3 ? -1 : Y === y + 3 || Y === y + 7 ? DARK : REDP);      // the fuel drum
+  for (const [dx, dy, dz] of [LEVEL4.fuel, LEVEL4.fuel2]) fill4(dx - 2, dy - 1, dz - 2, dx + 2, dy + 7, dz + 2, (X, Y, Z) => Math.hypot(X - dx, Z - dz) > 2.3 ? -1 : Y === dy + 3 || Y === dy + 7 ? DARK : REDP);      // the fuel drums: one here, one in the mine
   // The supply pipe down the Run on its pylons, with a collar of ice round each joint.
   const P = PIPE4;
   fill4(P.x, P.y, P.z0, P.x + 1, P.y + 1, P.z1, METAL);
@@ -235,12 +234,12 @@ function act4(m) {
   if (m.what === 'breach' && !state4.breached) { state4.breached = true; const K = BULKHEAD4; for (let Y = B4.hollow; Y <= K.y1; Y++) for (let Z = K.wall[0]; Z <= K.wall[1]; Z++) for (let X = K.x0; X <= K.x1; X++) { const i = at(X, Y, Z); if (typeAt(i) === STONE) { if (rnd(i, 47) % 5) put(i, SMOKE); else fling(i, STONE, 0, .1, .2 + (rnd(i, 48) % 10) * .02); } } }
   if (m.what === 'take' && RACKS4[m.n]) { const [x, z] = RACKS4[m.n]; for (let Y = B4.hollow; Y < B4.hollow + BLOCK4; Y++) for (let Z = z; Z < z + BLOCK4; Z++) for (let X = x; X < x + BLOCK4; X++) if (typeAt(at(X, Y, Z)) === ACIDICE) put(at(X, Y, Z), EMPTY); }
   if (m.what === 'set') { const X0 = Math.floor(m.x), Y0 = Math.floor(m.y), Z0 = Math.floor(m.z); for (let Y = Y0; Y < Y0 + BLOCK4; Y++) for (let Z = Z0; Z < Z0 + BLOCK4; Z++) for (let X = X0; X < X0 + BLOCK4; X++) if (inside(X, Y, Z) && airy(at(X, Y, Z))) put(at(X, Y, Z), ACIDICE); }
-  // The feed valve: a shutter drops across the foot of the shaft, and the plug high in its wall is drawn. The shaft fills from the top.
+  // The feed valve: a field snaps across the foot of the shaft, and the plug high in its wall is drawn. The shaft fills from the top.
   if (m.what === 'feed' && !state4.feed) {
     state4.feed = true;
     const F = FEED4, S = R4.sump;
     for (let Y = F.y; Y <= F.y + 1; Y++) for (let Z = F.z0; Z <= F.z1; Z++) for (let X = F.plug[0]; X <= F.plug[1]; X++) put(at(X, Y, Z), EMPTY);
-    for (let Y = S.y0; Y <= S.y1; Y++) for (let X = S.x0; X <= S.x1; X++) { const i = at(X, Y, F.gate); if (airy(i) || KIND[typeAt(i)] === LIQUID) put(i, (X + Y) % 6 === 0 ? DARK : METAL); }
+    for (let Y = S.y0; Y <= S.y1; Y++) for (let X = S.x0; X <= S.x1; X++) { const i = at(X, Y, F.gate); if (typeAt(i) !== WALL) put(i, FIELD); }      // a field, which nothing marks: acid from the bulkhead would eat a shutter, and any gap here empties the shaft into the mine
   }
   // The fuse is lit at its near end. The plug, melted thin, goes all at once.
   if (m.what === 'fuse' && !state4.fuse) { const U = FUSE4; state4.fuse = tick; put(at(U.x0, U.y, U.z), BURNOIL); put(at(U.x0 + 1, U.y, U.z), BURNOIL); if (airy(at(U.x0, U.y + 1, U.z))) put(at(U.x0, U.y + 1, U.z), FIRE); }
@@ -275,12 +274,12 @@ function fuse4() {
 }
 // What the page is told with every picture. Counted every few ticks, not for every picture.
 //  0 the furnace is lit   1 the core is taken   2 the strike has landed
-//  3 to 5 how much water lies in each pan (0 to 1)   6 to 8 how much of each pan's ice is left
+//  3 to 5 how much of each pan's floor is under water (0 to 1)   6 to 8 how much of each pan's ice is left
 //  9 how much of the bulkhead's stone is left   10 the bulkhead has gone
 //  11 the feed is open   12 how high the water or ice in the shaft stands (cubes over its floor)
 //  13 how much of the Header's plug is left   14 how much of the canyon's floor is under water or new ice (0 to 1)   15 the wall of nest is gone
 //  16 to 18 how much ice is left on each joint of the pipe   then how much is left of each sleeper's block
-const PAN_ICE4 = 9 * 7 * 5, JOINT_ICE4 = 6 * 6 * 6 - 24, PLUG_ICE4 = (PLUG4.x1 - PLUG4.x0 + 1) * (PLUG4.y1 - PLUG4.y0 + 1) * (PLUG4.z1 - PLUG4.z0 + 1);
+const PAN_ICE4 = 9 * 7 * 6, JOINT_ICE4 = 6 * 6 * 6 - 24, PLUG_ICE4 = (PLUG4.x1 - PLUG4.x0 + 1) * (PLUG4.y1 - PLUG4.y0 + 1) * (PLUG4.z1 - PLUG4.z0 + 1);
 let BULK_STONE4 = 1, told4 = [];
 function tell4() {
   const K = BULKHEAD4, F = FEED4, S = R4.shaft, P = PLUG4, C = CANYON4, sx = (S.x0 + S.x1) >> 1, sz = (S.z0 + S.z1) >> 1;
@@ -289,8 +288,8 @@ function tell4() {
   let wet = 0, spots = 0;
   for (let z = C.z0 + 6; z <= C.z1; z += 12) for (let x = C.x0 + 6; x <= C.x1; x += 12) { const t = typeAt(at(x, B4.canyon, z)), u = typeAt(at(x, B4.canyon + 1, z)); spots++; if (t === WATER || t === ICE || t === WALL || u === WATER) wet++; }
   told4 = [state4.lit ? 1 : 0, state4.core ? 1 : 0, state4.struck ? 1 : 0,
-    ...PANS4.map(p => Math.min(1, count4(p.x0, B4.hollow - 1, p.z0, p.x1, B4.hollow, p.z1, WATER) / 70)),
-    ...PANS4.map(p => count4(p.x - 4, B4.hollow - 1, p.z - 3, p.x + 4, B4.hollow + 3, p.z + 3, ICE) / PAN_ICE4),
+    ...PANS4.map(p => Math.min(1, count4(p.x0, B4.hollow - 2, p.z0, p.x1, B4.hollow - 2, p.z1, WATER) / 99)),
+    ...PANS4.map(p => count4(p.x - 4, B4.hollow - 2, p.z - 3, p.x + 4, B4.hollow + 3, p.z + 3, ICE) / PAN_ICE4),
     count4(K.x0, B4.hollow, K.wall[0], K.x1, K.y1, K.wall[1], STONE) / BULK_STONE4, state4.breached ? 1 : 0,
     state4.feed ? 1 : 0, high,
     count4(P.x0, P.y0, P.z0, P.x1, P.y1, P.z1, ICE) / PLUG_ICE4, wet / spots, state4.wall ? 1 : 0,

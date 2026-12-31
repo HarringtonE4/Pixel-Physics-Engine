@@ -33,7 +33,7 @@ const ROOMS4 = {
   shaft: { x0: 350, x1: 361, z0: 214, z1: 225, y0: 24, y1: 91 },           // the sump's shaft, up to the plateau
   tank: { x0: 365, x1: 377, z0: 204, z1: 232, y0: 96, y1: 121 }            // the feed tank, in a block of ice that stands on the plateau east of the shaft
 };
-const STRIKE4 = { x: 290, z: 188, r: 13 };                                 // where the big rock comes down: over the west end of the gallery
+const STRIKE4 = { x: 277, z: 183, r: 13 };                                 // where the big rock comes down: over the west end of the gallery, clear of the first pan and of the pump house
 const BULKHEAD4 = { x0: 348, x1: 362, z0: 201, z1: 206, y1: 38, wall: [203, 204] };      // the doorway to the sump, and the stone that shuts it
 const FEED4 = { x0: 365, x1: 366, z0: 219, z1: 221, y: 82, top: 95, plug: [362, 364], hill: [362, 379, 200, 236], high: 125, gate: 213 };      // the feed: a well down from the tank's floor to a mouth high in the shaft's east wall, stopped with ice. The block the tank is cut into. The shutter that seals the shaft's foot.
 const PANS4 = [[300, 188], [326, 188], [352, 188]].map(([x, z]) => ({ x0: x - 5, x1: x + 5, z0: z - 4, z1: z + 4, x, z }));      // the three breaks in the cable: a shallow pan in the floor with a block of ice in it
@@ -113,7 +113,8 @@ const LEVEL4 = {
   feed: [352, BASE4.hollow, 224],                                           // the feed valve, at the foot of the shaft
   shaftTop: [355, BASE4.high, 232],                                         // the plateau at the head of the shaft
   fuse: [369, BASE4.high, 116],                                             // the near end of the ice fuse
-  fuel: [212, BASE4.ground, 226],                                           // the fuel drum in the furnace hall
+  fuel2: [268, BASE4.hollow, 196],                                          // and the one in the cable gallery
+  fuel: [239, BASE4.ground, 232],                                           // the fuel drum in the furnace hall
   //                                         // the plateau at the head of the shaft
   plug: [414, BASE4.canyon, 126],                                           // under the Header's plug of ice
   valve: [TOWER4.x, TOWER4.top + 1, TOWER4.z],                              // the valve, on top of the intake tower

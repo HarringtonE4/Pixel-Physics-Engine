@@ -8,21 +8,21 @@ const { G, say, tipOnce } = GAME;
 const L = LEVEL4, B = BASE4, R = ROOMS4;
 const cmd = (...m) => G.cmds.push(...m);
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const GRAVITY = 162 / 4, JUMP = 46, LADEN = 23;                // the pull here; a jump (four times as high as at home); a jump with a load (as high as at home)
+const GRAVITY = 162 / 4;                                       // the pull here: a jump goes four times as high as at home
 const SKY = MAPH - 4, UP = B.ground + 18, DEEP = B.hollow + 14, HIGH = B.high + 10;      // heights to look down from: anywhere, the open ice, the mine, the plateau
-const EMBER = 15, HOSE = 45;                                   // seconds an ember lives in the open; seconds of water the tanks need
+const EMBER = 22, HOSE = 45;                                   // seconds an ember lives in the open; seconds of water the tanks need
 
 const STAGES = [
   { id: 'board', title: 'Reach the Ice Works', hint: 'The Meridian has boiled off her coolant, and Pale Anchor is made of water. The miners\' station, the Ice Works, stands at the head of the valley north of the ship: follow the supply pipe up the Run. The board in its yard says what the pumps need. You weigh a quarter of what you should here: a jump goes four times as high.' },
   { id: 'cage', title: 'Take the ember cage', hint: 'Heat, power, water, in that order. Nothing on this rock burns by itself, and the furnace is cold. The ember cage hangs in the furnace hall, west of the board, and the drum beside it fills a burner.' },
   { id: 'west', title: 'Melt a way through the Curtain', hint: 'A rock from the field came down beyond the Curtain, the wall of glacier west of the Works, and it is still burning. The wall is too high to jump, even here. There is a crack in its east face: hold the burner on it and the ice runs. A blast holes it too.' },
   { id: 'core', title: 'Take the burning core', hint: 'The fallen rock lies on an island in a pool of its own meltwater: the Fall. Its core is still alight. Bring the cage to it.' },
-  { id: 'light', title: 'Carry the ember to the furnace', hint: 'Back the way you came, through your own tunnel. The ember lives about fifteen seconds in this cold, less near a rime crawler, and hardly at all in water. Anything that burns feeds it: a patch of flame from the burner will do. If it dies, the rock in the Fall lights it again. Carrying it, you jump no higher than at home.' },
+  { id: 'light', title: 'Carry the ember to the furnace', hint: 'Back the way you came, through your own tunnel. The ember lives about twenty seconds in this cold, less near a rime crawler, and hardly at all in water. Anything that burns feeds it: a patch of flame from the burner will do. If it dies, the rock in the Fall lights it again.' },
   { id: 'mine', title: 'Go down into the Hollows', hint: 'Power comes from the old mine under the yard, the Hollows, and its lift went long ago. Watch the sky.' },
   { id: 'power', title: 'Bridge the cable and throw the breaker', hint: 'The cable in the floor of the gallery is broken in three places. At each break a block of ice lies in a pan: melt it, and the water carries the current across. Then throw the breaker at the east end. Standing water freezes over again, and the crawlers freeze it on purpose. Once the cable is live, so is the water.' },
   { id: 'acid', title: 'Open the bulkhead', hint: 'Water comes from the Header, the station\'s high tank, and the way up to it is the sump shaft behind the stone bulkhead south of the breaker. Bullets do not mark that stone. The cold store off the north side of the gallery holds blocks of frozen acid: carry one to the bulkhead, set it down against the stone and warm it.' },
   { id: 'feed', title: 'Open the feed valve', hint: 'Behind the bulkhead is the foot of the sump shaft: sixty cubes of smooth wall. The valve at its foot lets the tank above run into it.' },
-  { id: 'climb', title: 'Ride the water up the shaft', hint: 'The shaft is filling and a shutter has shut its foot. This water kills in a few seconds. Freeze it under you with the freezer and stand on the sheet: ice floats, and each sheet is a stair. At the top, jump for the rim.' },
+  { id: 'climb', title: 'Ride the water up the shaft', hint: 'The shaft is filling and a field has shut its foot. This water kills in a few seconds. Freeze it under you with the freezer and stand on the sheet: ice floats, and each sheet is a stair. At the top, jump for the rim.' },
   { id: 'dam', title: 'Break the Header\'s dam', hint: 'The Header is the frozen tank on the hill north-east of the shaft. A plug of clear ice in its south wall looks out over the canyon where the crawlers nest. A channel of old pump oil runs along the dam to the plug: an ice fuse. Light its near end and keep to the high ground.' },
   { id: 'valve', title: 'Open the lake valve', hint: 'The flood has drowned the nests and torn out their wall across the channel. Follow the water down to the Lake. The valve is on the intake tower in the middle of it, and the crawlers\' queen is on the ice between. The ice is thin, and nothing but her brood lasts in that water.' },
   { id: 'pumps', title: 'Start the pumps', hint: 'Heat, power, water. The pump lever is in the pump house at the Works, east of the board.' },
@@ -68,7 +68,7 @@ const PLACE_NOTES = [
   ['The bunk house', P => inHouse(P, HOUSES4.bunks), 'Where the miners slept. They left in a hurry, and left their stores.'],
   ['The Curtain', P => P.y >= B.rock && inBox(P, CURTAIN4.x1 + 1, CURTAIN4.x1 + 26, 200, 290), 'A wall of old glacier from one side of the rock to the other. The miners left machines standing in it: they are still there, in the ice.'],
   ['The Fall', P => Math.hypot(P.x - FALL4.x, P.z - FALL4.z) < FALL4.r + 6, 'Where the rock came down. The pool is its own meltwater, and warm: nothing freezes here while the core burns.'],
-  ['The cable gallery', P => below(P) && inBox(P, R.gallery.x0, R.gallery.x1, R.gallery.z0, R.gallery.z1), 'The mine\'s main gallery. The station\'s power ran along the cable in its floor, from the breaker at the east end.'],
+  ['The cable gallery', P => below(P) && inBox(P, R.gallery.x0, R.gallery.x1, R.gallery.z0, R.gallery.z1), 'The mine\'s main gallery. The station\'s power ran along the cable in its floor, from the breaker at the east end. The drum at the west end fills a burner.'],
   ['The cold store', P => below(P) && inBox(P, R.store.x0, R.store.x1, R.store.z0, R.store.z1), 'The miners cut with acid and kept it frozen, in blocks, where it could do no harm.'],
   ['The sump', P => below(P) && inBox(P, R.sump.x0, R.sump.x1, R.sump.z0, R.shaft.z1), 'The foot of the sump shaft. Meltwater from the Header came down it to the pumps.'],
   ['The plateau', P => P.y >= B.high - 2 && inBox(P, PLATEAU4.x0, PLATEAU4.x1, PLATEAU4.z0, PLATEAU4.z1), 'The high ice. The Header is on the hill to the north-east, and the canyon under its dam is thick with nests.'],
@@ -91,7 +91,7 @@ function byFire(P) {
   for (let dz = -4; dz <= 4; dz += 2) for (let dx = -4; dx <= 4; dx += 2) for (const dy of [-1, 1, 4]) if (HOT.has(World.mat(x + dx, y + dy, z + dz))) return true;
   return false;
 }
-const panOk = n => seen.panWater[n] >= .5;
+const panOk = n => seen.panWater[n] >= .35;
 const PAN_NAMES = ['west', 'middle', 'east'];
 
 // Crawlers do not appear out of the air: they come up out of their pits. The pit is marked for a moment first, and ice flies.
@@ -161,8 +161,8 @@ const mission = {
   usable(P, near) {
     const m = state(), at = (v, r = 7) => near(v, r) && Math.abs(P.y - v[1]) < 10;
     if (at(L.board, 9) && !m.board) return ['board', 'Read the board'];
-    if (at(L.fuel, 8)) return P.alt && P.alt.kind === 'burner' && P.alt.ammo >= G.ALTS.burner.ammo ? null : ['fuel', P.alt && P.alt.kind !== 'burner' ? 'Swap the ' + G.ALTS[P.alt.kind].name + ' for a full burner' : 'Fill a burner from the drum'];
     if (!m.cage && at(L.cage)) return ['cage', 'Take the ember cage'];
+    if ((at(L.fuel, 7) || at(L.fuel2, 7)) && !(P.alt && P.alt.kind === 'burner' && P.alt.ammo >= G.ALTS.burner.ammo)) return ['fuel', P.alt && P.alt.kind !== 'burner' ? 'Swap the ' + G.ALTS[P.alt.kind].name + ' for a full burner' : 'Fill a burner from the drum'];
     if (!m.core && at(L.core, 9)) return m.cage ? ['core', 'Take the burning core'] : ['', 'It would burn through a suit. The Ice Works has an ember cage for this.'];
     if (m.core && !m.lit && m.carry === 'ember' && m.ember <= 0 && at(L.core, 10)) return ['relight', 'Light the ember again at the rock'];
     if (!m.lit && at(L.furnace, 8)) return m.carry === 'ember' && m.ember > 0 ? ['furnace', 'Light the furnace'] : ['', m.carry === 'ember' ? 'The ember is dead. The rock in the Fall will light it again.' : 'Cold. It wants a live ember, and nothing on this rock burns by itself.'];
@@ -209,7 +209,7 @@ const mission = {
     } else if (id.startsWith('block')) {
       const n = +id.slice(5);
       m.taken[n] = true; m.carry = 'acid'; cmd({ k: 'act', what: 'take', n }); Sound.pickup();
-      say('Frozen acid', 'Harmless while it is cold. The bulkhead is in the south wall of the gallery, east end. Carrying it, you jump no higher than at home.', 6);
+      say('Frozen acid', 'Harmless while it is cold. The bulkhead is in the south wall of the gallery, at its east end.', 6);
     } else if (id === 'setacid') {
       const K = BULKHEAD4, x = K.x0 + 3 + (m.sets % 3) * 4;
       m.carry = null; m.sets++; cmd({ k: 'act', what: 'set', x, y: B.hollow, z: K.wall[0] - 4 }); Sound.thump(0);
@@ -218,7 +218,7 @@ const mission = {
       m.carry = null; cmd({ k: 'act', what: 'set', x: P.x + Math.sin(P.yaw) * 5 - 2, y: Math.floor(P.y), z: P.z + Math.cos(P.yaw) * 5 - 2 }); Sound.thump(0);
     } else if (id === 'feed') {
       m.feed = true; cmd({ k: 'act', what: 'feed' }); Sound.door(); Sound.alarm();
-      say('The feed is open', 'The tank is coming down the shaft, and a shutter has shut its foot behind you. Do not stay in the water: freeze it and stand on the ice.', 7);
+      say('The feed is open', 'The tank is coming down the shaft, and a field has shut its foot behind you. Do not stay in the water: freeze it and stand on the ice.', 7);
     } else if (id === 'fuse') {
       m.fuse = true; cmd({ k: 'act', what: 'fuse' }); Sound.whoosh(0);
       say('The fuse is lit', 'The fire is running along the dam to the plug. Stay up here.', 5);
@@ -246,7 +246,7 @@ const mission = {
     if (inBox(P, YARD4.x0, YARD4.x1, YARD4.z0, YARD4.z1 + 6)) m.atWorks = true;
     if (P.x < CURTAIN4.x0 - 1) m.west = true;
     if (m.struck && below(P) && inBox(P, R.gallery.x0 - 4, R.gallery.x1 + 4, R.store.z0 - 4, R.shaft.z1 + 4)) m.below = true;
-    if (m.feed && P.y >= B.high - 1 && P.ground) m.top = true;
+    if (m.feed && P.y >= B.high - 1) m.top = true;
     if (m.core) m.west = true;
     return [m.board || (m.atWorks && m.cage), m.cage, m.west, m.core, m.lit, m.below, m.live, m.breached, m.feed, m.top, m.flooded, m.valve, m.pumps, m.thawed, m.filled];
   },
@@ -290,7 +290,6 @@ const mission = {
     const m = state();
     m.t += dt;
     World.gravity = GRAVITY;
-    P.jump = m.carry ? LADEN : JUMP;
     if (G.phase === 'intro' && Math.hypot(P.x - L.start[0], P.z - L.start[2]) > 30) G.phase = 'out';
     // ---- Places, named once ----
     if (!G.msg) for (const [name, there, text] of PLACE_NOTES) if (!m.notes[name] && there(P)) { m.notes[name] = true; say(name, text, 6); break; }
@@ -406,7 +405,7 @@ const mission = {
 
     // ---- The pipe ----
     if (m.pumps && !m.thawed) {
-      for (let n = 0; n < 3; n++) if (!m.joint[n] && seen.joints[n] < .3) {
+      for (let n = 0; n < 3; n++) if (!m.joint[n] && seen.joints[n] < .4) {
         m.joint[n] = true;
         const left = m.joint.filter(j => !j).length, j = L.joints[n];
         Sound.door(); Fx.burst(j, 20, { c: [.6, .8, 1], speed: 16, up: 4, life: .8, size: .3, glow: 0 });
