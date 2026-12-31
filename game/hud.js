@@ -85,7 +85,7 @@ function draw(dt, fps) {
 
   if (!P.dead) {
     // The crosshair. It opens up as the gun gets hot and while moving.
-    const open = (6 + P.heat * 9 + P.swing * 5 + (P.ground ? 0 : 6) - G.cam.aimK * 4 + P.kick * 3) * S, len = 7 * S, col = target ? RED : WHITE;
+    const open = (6 + P.heat * 9 + P.swing * 5 + (P.ground ? 0 : 6) + P.kick * 3) * S, len = 7 * S, col = target ? RED : WHITE;
     c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 4 * S; c.lineCap = 'round';
     for (let pass = 0; pass < 2; pass++) {
       c.beginPath();
@@ -149,7 +149,7 @@ function draw(dt, fps) {
   label(P.venting ? 'VENTING' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting ? RED : TEAL, 'right');
   for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
   for (let k = 0; k < 4; k++) { c.fillStyle = k < P.oil ? '#b07a2a' : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 26 * S, 6.5 * S, 0, 7); c.fill(); }
-  label(Keys.short('oil'), rx - 4 * S - 4 * 20 * S, by - 21 * S, 13, 'rgba(242,245,247,.6)', 'right', 700);
+  label(Keys.short('special'), rx - 4 * S - 4 * 20 * S, by - 21 * S, 13, 'rgba(242,245,247,.6)', 'right', 700);
   label(Keys.short('grenade'), rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
   const px = rx - 160 * S, py = by - 6 * S, ready = P.melee <= 0;
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();

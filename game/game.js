@@ -185,7 +185,7 @@ const tell = m => { if (worker) worker.postMessage(m); };
 
 // ---- Keys and mouse ----
 const keys = new Set();
-let fireHeld = false, aimHeld = false, lookX = 0, lookY = 0, locked = false, free = false, mouseAt = [.5, .5];
+let fireHeld = false, lookX = 0, lookY = 0, locked = false, free = false, mouseAt = [.5, .5];
 function lock() {
   try { const p = view.requestPointerLock(); if (p && p.catch) p.catch(() => { free = true; }); } catch { free = true; }
 }
@@ -206,10 +206,9 @@ function press(code) {
   if (act === 'sound') { Sound.volume = Sound.volume ? 0 : .7; $('vol').value = Sound.volume * 100; }
   if (G.state !== 'play' || G.player.aboard) return;
   if (act === 'fire') fireHeld = true;
-  if (act === 'aim') aimHeld = true;
   if (act === 'use') use();
   if (act === 'grenade') grenade();
-  if (act === 'oil') grenade(true);
+  if (act === 'special') grenade(true);
   if (act === 'melee') melee();
   if (act === 'vent') vent();
   if (act === 'take') take();
@@ -220,7 +219,6 @@ function release(code) {
   keys.delete(code);
   const act = Keys.action(code);
   if (act === 'fire') fireHeld = false;
-  if (act === 'aim') aimHeld = false;
 }
 addEventListener('keydown', e => {
   if (G.state === 'play' && (Keys.action(e.code) || ['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))) e.preventDefault();
@@ -229,7 +227,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('wheel', () => { if (G.state === 'play') swap(-1); }, { passive: true });
 addEventListener('keyup', e => release(e.code));
-addEventListener('blur', () => { keys.clear(); fireHeld = aimHeld = false; });
+addEventListener('blur', () => { keys.clear(); fireHeld = false; });
 view.addEventListener('mousedown', e => {
   if (G.state !== 'play') return;
   if (!locked && !free) lock();
@@ -506,20 +504,19 @@ function say(big, small, secs = 4) { G.msg = { big, small, t: 0, dur: secs }; }
 G.say = say;
 
 // ---- The camera ----
-const cam = { eye: [128, 40, 60], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], focal: 1.45, skip: .3, back: 13, aimK: 0 };
+const cam = { eye: [128, 40, 60], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], focal: 1.45, skip: .3, back: 13 };
 G.cam = cam;
 function camera(dt) {
   const P = G.player, sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), sp = Math.sin(P.pitch), cp = Math.cos(P.pitch);
   cam.f = [cp * sy, sp, cp * cy]; cam.r = [-cy, 0, sy]; cam.u = [-sp * sy, cp, -sp * cy];
-  cam.aimK = mix(cam.aimK, P.aiming ? 1 : 0, Math.min(1, dt * 10));
-  const k = cam.aimK, head = [P.x, P.y + mix(STANDS, CROUCHES, P.low || 0) * .9, P.z], side = mix(3.7, 2.6, k), up = mix(1.9, .9, k), back = mix(14.5, 7.5, k);
+  const head = [P.x, P.y + mix(STANDS, CROUCHES, P.low || 0) * .9, P.z], side = 3.7, up = 1.9, back = 14.5;
   const hs = World.ray(head, cam.r, side + 1), s = hs ? Math.max(0, hs.t - 1) : side, hu = World.ray(head, [0, 1, 0], up + 1), h = hu ? Math.max(0, hu.t - 1) : up;
   const pivot = [head[0] + cam.r[0] * s, head[1] + h, head[2] + cam.r[2] * s], away = [-cam.f[0], -cam.f[1], -cam.f[2]];
   const hb = World.ray(pivot, away, back + 1.2), d = hb ? Math.max(.6, hb.t - 1.2) : back;
   cam.back = d < cam.back ? d : mix(cam.back, d, Math.min(1, dt * 5));
   const q = G.shake * .9, j = () => (Math.random() - .5) * q;
   cam.eye = [pivot[0] + away[0] * cam.back + j(), pivot[1] + away[1] * cam.back + j(), pivot[2] + away[2] * cam.back + j()];
-  cam.focal = mix(cam.focal, mix(P.sprint ? 1.32 : 1.45, 2.15, k), Math.min(1, dt * 8));
+  cam.focal = mix(cam.focal, P.sprint ? 1.32 : 1.45, Math.min(1, dt * 8));
   cam.head = head;
 }
 // Before the game starts the camera circles the ship.
@@ -552,7 +549,7 @@ function fire() {
   const P = G.player, m = muzzle(), a = G.aim;
   let d = unit([a.p[0] - m[0], a.p[1] - m[1], a.p[2] - m[2]]);
   if (d[0] * cam.f[0] + d[1] * cam.f[1] + d[2] * cam.f[2] < .5) d = cam.f;
-  const wide = ((P.aiming ? .005 : .016) + P.heat * .02 + (P.swing > .3 ? .007 : 0) + (P.ground ? 0 : .015)) * (P.crouch ? .55 : 1), sx = (rand() + rand() - 1) * wide, sy = (rand() + rand() - 1) * wide;
+  const wide = (.016 + P.heat * .02 + (P.swing > .3 ? .007 : 0) + (P.ground ? 0 : .015)) * (P.crouch ? .55 : 1), sx = (rand() + rand() - 1) * wide, sy = (rand() + rand() - 1) * wide;
   d = unit([d[0] + cam.r[0] * sx + cam.u[0] * sy, d[1] + cam.r[1] * sx + cam.u[1] * sy, d[2] + cam.r[2] * sx + cam.u[2] * sy]);
   const hit = World.ray(m, d, 420);
   let t = hit ? hit.t : 420, who = null;
@@ -662,7 +659,7 @@ function vent() {
   if (P.venting > 0 || P.heat < .12) return;
   P.venting = .45 + P.heat * .9; P.ventFrom = P.heat; P.ventFor = P.venting; Sound.vent();
 }
-// G throws a grenade. H throws an oil grenade: it bursts into a slick that one spark turns into a wall of fire.
+// The right mouse button throws a grenade. G throws the special, an oil grenade: it bursts into a slick that one spark turns into a wall of fire.
 function grenade(oil) {
   const P = G.player;
   if (P.dead || (oil ? P.oil : P.nades) < 1 || P.nadeWait > 0) return;
@@ -795,7 +792,7 @@ function use() {
     callRescue();
   } else if (u[0] === 'board') {
     const R = G.rescue;
-    R.aboard = true; R.up = 0; R.eye = [cam.eye[0], cam.eye[1] + 1, cam.eye[2]]; G.player.aboard = true; fireHeld = aimHeld = false;      // the camera stays where it is
+    R.aboard = true; R.up = 0; R.eye = [cam.eye[0], cam.eye[1] + 1, cam.eye[2]]; G.player.aboard = true; fireHeld = false;      // the camera stays where it is
     Sound.pickup(); Sound.door();
     say('Aboard', 'Hold on.', 3);
   }
@@ -827,7 +824,7 @@ G.hurt = (amount, from, kind) => {
 const HAZARD = { 13: [26, 'fire'], 16: [38, 'fire'], 10: [110, 'fire'], 11: [34, 'acid'], 12: [10, 'fire'] };
 const STANDS = 9, CROUCHES = 6;                     // how tall the marshal is, standing and crouched
 function playerStep(dt) {
-  const P = G.player, sens = .0023 * G.sens * mix(1, .55, cam.aimK);
+  const P = G.player, sens = .0023 * G.sens;
   P.t += dt;
   if (P.dead) { World.move(P, dt, 0, 0, 0, false); return; }
   let turn = (spare('ArrowLeft') ? 1 : 0) - (spare('ArrowRight') ? 1 : 0);
@@ -835,21 +832,20 @@ function playerStep(dt) {
   P.yaw += -lookX * sens + turn * dt * 2.2;
   P.pitch = clamp(P.pitch - lookY * sens + ((spare('ArrowUp') ? 1 : 0) - (spare('ArrowDown') ? 1 : 0)) * dt * 1.5, -1.25, 1.3);
   lookX = lookY = 0;
-  if (P.aboard) { P.aiming = P.sprint = false; P.swing = 0; return; }      // in the ship: only looking about is left
+  if (P.aboard) { P.sprint = false; P.swing = 0; return; }      // in the ship: only looking about is left
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), mx = (down('right') ? 1 : 0) - (down('left') ? 1 : 0), mz = (down('forward') ? 1 : 0) - (down('back') ? 1 : 0);
   let gx = sy * mz - cy * mx, gz = cy * mz + sy * mx;
   const l = Math.hypot(gx, gz);
   if (l > 1) { gx /= l; gz /= l; }
   const firing = fireHeld && !P.venting;
-  P.aiming = aimHeld;
-  P.sprint = (down('sprint') || (Keys.code('sprint') === 'ShiftLeft' && spare('ShiftRight'))) && mz > 0 && !P.aiming && !firing;
+  P.sprint = (down('sprint') || (Keys.code('sprint') === 'ShiftLeft' && spare('ShiftRight'))) && mz > 0 && !firing;
   // Crouching: lower, slower, steadier, and harder to notice. It stays down under anything too low to stand up beneath.
   const wants = down('crouch');
   if (wants && !P.crouch) { P.crouch = true; P.tall = CROUCHES; }
   else if (!wants && P.crouch) { P.tall = STANDS; if (World.touches(P, P.x, P.y, P.z)) P.tall = CROUCHES; else P.crouch = false; }
   P.low = mix(P.low, P.crouch ? 1 : 0, Math.min(1, dt * 12));
   if (P.crouch) P.sprint = false;
-  const speed = (P.sprint ? 52 : P.aiming ? 21 : 34) * (P.chill > 0 ? .5 : 1) * (P.crouch ? .5 : 1), jump = down('jump') && !P.crouch, bx = P.x, bz = P.z;
+  const speed = (P.sprint ? 52 : 34) * (P.chill > 0 ? .5 : 1) * (P.crouch ? .5 : 1), jump = down('jump') && !P.crouch, bx = P.x, bz = P.z;
   World.move(P, dt, gx, gz, speed, jump);
   if (P.hop && !jump && P.vy > P.hop && !P.ground && P.wet < .3) P.vy -= (P.vy - P.hop) * Math.min(1, dt * 14);      // where a mission says so (low gravity), letting go of the key cuts a jump short: tap for a hop, hold for the whole leap
   const moved = Math.hypot(P.x - bx, P.z - bz), stride = Math.sin(P.walk);
@@ -899,7 +895,11 @@ function playerStep(dt) {
     else if (ALTS[p.kind]) {
       const A = ALTS[p.kind];
       if (P.alt && P.alt.kind !== p.kind) { if (!G.offer) G.offer = p; continue; }       // a different gun waits to be asked for
-      if (P.alt) { if (P.alt.ammo >= A.ammo * 2) continue; P.alt.ammo = Math.min(A.ammo * 2, P.alt.ammo + (p.ammo || A.ammo)); say('', A.name + ' ammunition', 2); }
+      // The same kind as the one carried: it reloads that gun, up to twice a full load. A full gun leaves it lying there, and says so once.
+      if (P.alt) {
+        if (P.alt.ammo >= A.ammo * 2) { if (!p.full) { p.full = true; say('', A.name + ' is full: ' + P.alt.ammo + ' shots', 2.5); } continue; }
+        P.alt.ammo = Math.min(A.ammo * 2, P.alt.ammo + (p.ammo || A.ammo)); say('', A.name + ' reloaded: ' + P.alt.ammo + ' shots', 2.5);
+      }
       else { P.alt = { kind: p.kind, ammo: p.ammo || A.ammo }; say('', A.name + ' picked up. ' + Keys.short('gun2') + ' takes it in hand, ' + Keys.short('gun1') + ' the machine gun.', 3.5); }
     }
     else { if (P.nades >= 5 && P.oil >= 4) continue; P.nades = Math.min(5, P.nades + 2); P.oil = Math.min(4, P.oil + 1); say('', 'Grenades', 2); }
@@ -1541,7 +1541,7 @@ window.GAME = {
   missions: MISSIONS, setLevel, arrive, tipOnce, MATS,
   G, cam, begin, restart, revive, pause, finish, say, choose, toTitle, hitGenerator, hitPylon, ambush, jump, setGod, campaign,
   spawn: (what, x, z) => Enemies.spawn(RAIDERS.has(what) ? 'raider' : what, RAIDERS.has(what) ? what : null, x, z),
-  fire: on => { fireHeld = on; }, aim: on => { aimHeld = on; }, key: (code, on) => { on ? keys.add(code) : keys.delete(code); },
+  fire: on => { fireHeld = on; }, key: (code, on) => { on ? keys.add(code) : keys.delete(code); },
   use, pulse: melee, grenade, melee, vent, take, swap, tell, shock, ALTS, get free() { return free; }, set free(v) { free = v; }
 };
 })();

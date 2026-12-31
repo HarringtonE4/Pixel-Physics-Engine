@@ -4,8 +4,8 @@
 const Keys = (() => {
 const ACTIONS = [
   ['forward', 'Move forward', 'KeyW'], ['back', 'Move back', 'KeyS'], ['left', 'Move left', 'KeyA'], ['right', 'Move right', 'KeyD'],
-  ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['sprint', 'Sprint', 'ShiftLeft'], ['jump', 'Jump', 'Space'],
-  ['take', 'Swap for the gun on the ground', 'KeyV'], ['crouch', 'Crouch (hold)', 'KeyC'], ['grenade', 'Grenade', 'KeyG'], ['oil', 'Oil grenade', 'KeyH'],
+  ['fire', 'Fire', 'Mouse0'], ['grenade', 'Grenade', 'Mouse2'], ['special', 'Throw special (oil grenade)', 'KeyG'], ['sprint', 'Sprint', 'ShiftLeft'], ['jump', 'Jump', 'Space'],
+  ['take', 'Swap for the gun on the ground', 'KeyV'], ['crouch', 'Crouch (hold)', 'KeyC'],
   ['melee', 'Kinetic pulse (melee, it digs)', 'KeyQ'], ['vent', 'Vent the gun\'s heat', 'KeyR'],
   ['gun1', 'Machine gun in hand', 'Digit1'], ['gun2', 'Picked-up gun in hand', 'Digit2'], ['use', 'Use', 'KeyE'],
   ['pause', 'Pause', 'KeyP'], ['sound', 'Sound on or off', 'KeyM'], ['readout', 'Speed readout', 'KeyT']
@@ -30,7 +30,7 @@ const shortOf = code => SHORT[code] || nameOf(code).replace('Num ', 'N').toUpper
 
 function index() { of.clear(); for (const [a] of ACTIONS) of.set(bind[a], a); }
 function reset() { for (const [a, , code] of ACTIONS) bind[a] = code; index(); }
-function save() { try { localStorage.setItem(STORE, JSON.stringify({ ...bind, v: 2 })); } catch { /* no storage here: the choice lasts until the page closes */ } }
+function save() { try { localStorage.setItem(STORE, JSON.stringify({ ...bind, v: 3 })); } catch { /* no storage here: the choice lasts until the page closes */ } }
 const SPARE = ['KeyX', 'KeyZ', 'KeyB', 'KeyN', 'KeyQ', 'KeyL', 'KeyK', 'KeyJ', 'KeyU', 'KeyY', 'KeyI', 'KeyO', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
 function load() {
   reset();
@@ -38,7 +38,9 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (!saved || typeof saved !== 'object') return;
     // A save from before the usual keys changed: a key that was only ever the old usual one moves to the new one.
-    if (saved.v !== 2) for (const [a, was] of [['melee', 'KeyV'], ['crouch', 'KeyX'], ['dash', 'KeyC']]) if (saved[a] === was) delete saved[a];
+    if (saved.v !== 2 && saved.v !== 3) for (const [a, was] of [['melee', 'KeyV'], ['crouch', 'KeyX'], ['dash', 'KeyC']]) if (saved[a] === was) delete saved[a];
+    // A save from when the right button aimed: the grenade moves to what was the aim button, and the special takes what was the grenade's key.
+    if (saved.v !== 3) { saved.special = saved.grenade; saved.grenade = saved.aim; delete saved.aim; delete saved.oil; }
     // Each saved choice is kept if it still makes sense. An action the save does not know (a new one) takes its usual key,
     // or the first spare letter if that key has been given to something else.
     const used = new Set(), left = [];
