@@ -544,7 +544,7 @@ const pose = { }, posed = () => Object.assign(pose, G.player, { yaw: G.player.fa
 const muzzle = () => Models.point('hero', posed(), 2, [1.5, 0, 16]);
 
 // ---- The gun ----
-const TRACE = [1, .8, .45];
+const TRACE = [1, .8, .45], PIERCE_KEEPS = .6;             // what a bullet has left after going through thin cover
 function fire() {
   const P = G.player, m = muzzle(), a = G.aim;
   let d = unit([a.p[0] - m[0], a.p[1] - m[1], a.p[2] - m[2]]);
@@ -554,7 +554,9 @@ function fire() {
   const hit = World.ray(m, d, 420);
   let t = hit ? hit.t : 420, who = null;
   for (const e of G.enemies) { const tb = World.hitBox(m, d, e, .12); if (tb >= 0 && tb < t) { t = tb; who = e; } }
-  const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
+  let end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
+  // Thin soft cover does not stop a bullet: through up to three cubes of wood, earth, ice, bone or glass it goes on, weaker.
+  const thru = !who && hit && World.SOFT.has(hit.m) ? World.through(m, d, hit.t) : -1;      // where it comes out again, along the line
   if (who) {
     const shielded = who.shield > 0, r = Enemies.damage(who, G.has.heavy ? 15 : 10, d, end);
     G.hitMark = r === 3 ? .35 : .14; G.hitKind = r;
@@ -562,7 +564,7 @@ function fire() {
     if (G.time - (G.lastHitSound || 0) > .07) { G.lastHitSound = G.time; Sound.hit(shielded ? 'shield' : who.T.gore === 28 ? 'flesh' : 'metal', 0); }
     if (!shielded && who.T.gore === 28 && Math.random() < .35) G.cmds.push({ k: 'gibs', x: end[0], y: end[1], z: end[2], n: 1, t: 28, v: [d[0] * .2, .1, d[2] * .2], wide: .15, size: .5 });
   } else if (hit) {
-    G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: G.has.heavy ? 1.6 : 1 });
+    G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: G.has.heavy ? 1.6 : 1, deep: thru > 0 ? Math.ceil(thru - hit.t) : 0 });
     if (hit.m === 35 && G.player.heat > .6) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });       // rounds from a hot gun light the dry husk of a mound
     if (G.atGenerator(hit.c)) { hitGenerator(G.has.heavy ? 15 : 10); G.hitMark = .14; G.hitKind = 1; }
     { const n = G.atPylon(hit.c); if (n >= 0) { hitPylon(n, G.has.heavy ? 2.5 : 1.6); G.hitMark = .14; G.hitKind = 1; tipOnce('pylon', 'Shield pylon', 'Bullets barely mark the core. A blast, the kinetic pulse or electricity does far more. Or bring down what it stands on.'); } }
@@ -580,6 +582,20 @@ function fire() {
       if (w2) { G.hitKind = Enemies.damage(w2, 6, r, e2); G.hitMark = .14; }
       else if (h2) G.cmds.push({ k: 'shoot', c: h2.c, d: r, n: h2.n, power: .6 });
       Fx.tracer(o, e2, [1, .6, .3], .07, .08);
+    }
+  }
+  if (thru > 0) {
+    const o2 = [m[0] + d[0] * thru, m[1] + d[1] * thru, m[2] + d[2] * thru], h2 = World.ray(o2, d, 420 - thru);
+    let t2 = h2 ? thru + h2.t : 420, w2 = null;
+    for (const e of G.enemies) { const tb = World.hitBox(m, d, e, .12); if (tb >= t && tb < t2) { t2 = tb; w2 = e; } }
+    end = [m[0] + d[0] * t2, m[1] + d[1] * t2, m[2] + d[2] * t2];
+    if (w2) {
+      const r = Enemies.damage(w2, (G.has.heavy ? 15 : 10) * PIERCE_KEEPS, d, end);
+      G.hitMark = r === 3 ? .35 : .14; G.hitKind = r;
+      Fx.burst(end, 4, { c: w2.T.col, c2: [1, .8, .3], speed: 16, dir: [-d[0], .3, -d[2]], life: .4, size: .22 });
+    } else if (h2) {
+      G.cmds.push({ k: 'shoot', c: h2.c, d, n: h2.n, power: (G.has.heavy ? 1.6 : 1) * PIERCE_KEEPS });
+      Fx.burst(end, 2, { c: MATS[h2.m].rgb, speed: 11, dir: [h2.n[0], h2.n[1] + .3, h2.n[2]], life: .4, size: .22, glow: 0 });
     }
   }
   Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, TRACE, .1, .06);
@@ -683,8 +699,8 @@ function melee() {
   const struck = Enemies.shove(p, d, 13, .7, 30 + 40 * hot, 'pulse', sear ? e => { e.burn = Math.max(e.burn || 0, 3); } : null);
   // Loose things fly, loose ground in reach is dug away, wood and stone are broken.
   G.cmds.push({ k: 'pulse', x: p[0], y: p[1], z: p[2], r: 13, d, force: .8 });
-  G.cmds.push({ k: 'dig', x: P.x + f[0] * 4.6, y: P.y, z: P.z + f[2] * 4.6, r: 3.6, h: P.tall + 4, d: f });
-  G.cmds.push({ k: 'smash', x: c[0], y: P.y + P.tall * .72, z: c[2], r: 2.6, d: f, force: .7, chance: 1, only: .7, push: 40 }, { k: 'smash', x: c[0], y: P.y + 2.9, z: c[2], r: 2.6, d: f, force: .7, chance: 1, only: .7, push: 40 });
+  G.cmds.push({ k: 'dig', x: P.x + f[0] * 5.6, y: P.y, z: P.z + f[2] * 5.6, r: 5, h: P.tall + 4, d: f });
+  G.cmds.push({ k: 'smash', x: c[0], y: P.y + P.tall * .72, z: c[2], r: 3.5, d: f, force: .7, chance: 1, only: .7, push: 40 }, { k: 'smash', x: c[0], y: P.y + 2.9, z: c[2], r: 3.5, d: f, force: .7, chance: 1, only: .7, push: 40 });
   // Close in it hits harder, but only the softer things: wood, ice and bone. A wooden door goes in a blow or two.
   for (const up of [P.tall * .72, 2.9]) G.cmds.push({ k: 'smash', x: P.x + f[0] * 2.3, y: P.y + up, z: P.z + f[2] * 2.3, r: 3, d: f, force: .7, chance: 4, only: .45, push: 40 });
   if (G.atGenerator([c[0] + f[0] * 3, LEVEL.generator[1], c[2] + f[2] * 3])) hitGenerator(30 + 40 * hot);
@@ -920,9 +936,20 @@ function shotsStep(dt) {
     const step = [s.vx * dt, s.vy * dt, s.vz * dt], l = Math.hypot(...step) || 1e-6, d = [step[0] / l, step[1] / l, step[2] / l], o = [s.x, s.y, s.z];
     const hit = World.ray(o, d, l + .3);
     let t = hit ? hit.t : l + 1, who = null;
-    if (s.foe) { const tp = P.dead ? -1 : World.hitBox(o, d, P, s.r); if (tp >= 0 && tp < t && tp <= l) { t = tp; who = P; } }
+    if (s.foe) {
+      const tp = P.dead ? -1 : World.hitBox(o, d, P, s.r); if (tp >= 0 && tp < t && tp <= l) { t = tp; who = P; }
+      for (const e of G.enemies) { if (e === s.from || e.dead) continue; const tb = World.hitBox(o, d, e, s.r); if (tb >= 0 && tb < t && tb <= l) { t = tb; who = e; } }      // and whoever of their own is in the way
+    }
     else if (s.kind !== 'pod') for (const e of G.enemies) { const tb = World.hitBox(o, d, e, s.r); if (tb >= 0 && tb < t && tb <= l) { t = tb; who = e; } }
     let gone = s.life <= 0;
+    if (s.kind === 'slug' && !s.pierced && !who && hit && t <= l + .3 && World.SOFT.has(hit.m)) {      // a slug goes on through thin soft cover, once, and weaker
+      const out = World.through(o, d, hit.t);
+      if (out > 0) {
+        G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: s.foe ? 1 : 1.6, deep: Math.ceil(out - hit.t) });
+        s.pierced = true; s.dmg *= PIERCE_KEEPS; s.x = o[0] + d[0] * (out + .2); s.y = o[1] + d[1] * (out + .2); s.z = o[2] + d[2] * (out + .2);
+        continue;
+      }
+    }
     if (who || (hit && t <= l + .3)) {
       const at = [o[0] + d[0] * Math.max(0, t - .4), o[1] + d[1] * Math.max(0, t - .4), o[2] + d[2] * Math.max(0, t - .4)];
       s.x = at[0]; s.y = at[1]; s.z = at[2];
@@ -967,20 +994,29 @@ function land(s, at, d, hit, who) {
     if (onWater && !s.foe) tipOnce('ice', 'Ice', 'The freezer turns water into a sheet you can walk on. A few shots in a row make a bridge.');
     Fx.burst(at, 16, { c: [.7, .92, 1], speed: 18, life: .5, size: .25 }); Sound.hit('glass', far);
     if (!s.foe) Enemies.freeze(at, 6.5, 30);
-    else if (far < 6) { G.hurt(s.dmg, s.from, 'ice'); P.chill = 2.6; }
+    else { Enemies.freeze(at, 4.5, s.dmg, s.from); if (far < 6) { G.hurt(s.dmg, s.from, 'ice'); P.chill = 2.6; } }
   } else if (s.kind === 'slug') {
-    if (who && s.foe) G.hurt(s.dmg, s.from, 'slug');
-    else if (who) { Enemies.damage(who, s.dmg, d, at); if (!who.T.big) { who.vx += d[0] * 40; who.vz += d[2] * 40; who.stun = Math.max(who.stun, .35); } G.hitMark = .14; G.hitKind = 1; Sound.hit('stone', far); }
+    if (who === P) G.hurt(s.dmg, s.from, 'slug');
+    else if (who) {                                              // a monster: the marshal's slug, or one of their own that it walked into
+      Enemies.damage(who, s.dmg, d, at, undefined, s.foe ? s.from : null);
+      if (!who.T.big) { who.vx += d[0] * (s.foe ? 12 : 40); who.vz += d[2] * (s.foe ? 12 : 40); if (!s.foe) who.stun = Math.max(who.stun, .35); }
+      if (!s.foe) { G.hitMark = .14; G.hitKind = 1; }
+      Sound.hit('stone', far);
+    }
     else if (hit && !s.foe) { G.cmds.push({ k: 'smash', x: at[0] + d[0], y: at[1] + d[1], z: at[2] + d[2], r: 2.1, d, force: .7, chance: 1, push: 60 }, { k: 'gibs', x: at[0], y: at[1], z: at[2], n: 4, t: 2, v: [-d[0] * .15, .1, -d[2] * .15], wide: .12, size: .5 }); Sound.hit('stone', far); }
     else if (hit) { G.cmds.push({ k: 'smash', x: at[0] + d[0], y: at[1] + d[1], z: at[2] + d[2], r: 1.5, d, force: .5, chance: .8 }, { k: 'gibs', x: at[0], y: at[1], z: at[2], n: 3, t: 2, v: [-d[0] * .15, .1, -d[2] * .15], wide: .12, size: .5 }); Sound.hit('stone', far); }
     Fx.burst(at, 6, { c: MATS[2].rgb, speed: 14, life: .4, size: .25, glow: 0 });
   } else if (s.kind === 'acid') {
-    G.cmds.push({ k: 'fill', x: at[0], y: at[1] + 1.2, z: at[2], r: s.foe ? 1.7 : 2.5, t: 11 });
-    if (s.foe) { if (!P.dead && Math.hypot(P.x - at[0], P.y + P.tall * .4 - at[1], P.z - at[2]) < 4.2) G.hurt(who ? 16 : 11, s.from, 'acid'); }
+    G.cmds.push({ k: 'fill', x: at[0], y: at[1] + 1.2, z: at[2], r: s.foe ? 2.2 : 3.2, t: 11 });
+    if (s.foe) {
+      if (!P.dead && Math.hypot(P.x - at[0], P.y + P.tall * .4 - at[1], P.z - at[2]) < 4.2) G.hurt(who === P ? 16 : 11, s.from, 'acid');
+      for (const e of G.enemies) if (!e.dead && e !== s.from && Math.hypot(e.x - at[0], e.y + e.tall * .5 - at[1], e.z - at[2]) < 3.4 + e.half) Enemies.damage(e, e === who ? 16 : 11, null, null, 'acid', s.from);
+    }
     else for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - at[0], e.y + e.tall * .5 - at[1], e.z - at[2]) < 5 + e.half) Enemies.damage(e, 30, null, null, 'acid');
     Fx.burst(at, 18, { c: MATS[11].rgb, speed: 18, up: 8, life: .5, size: .3 }); Sound.hit('dirt', far);
   } else if (s.kind === 'zap') {
-    if (who) G.hurt(s.dmg, s.from, 'zap');
+    if (who === P) G.hurt(s.dmg, s.from, 'zap');
+    else if (who) Enemies.shock(who, s.dmg, .5, s.from);
     else if (hit && (hit.m === 8 || hit.m === 11)) shock(at, null, true, 1, s.from);       // a wasp's sting in the water the marshal stands in
     Fx.burst(at, 4, { c: [1, .4, .2], speed: 14, life: .25, size: .16 });
   } else if (s.kind === 'pod') {
@@ -1002,14 +1038,15 @@ function onBlast(b) {
     else Sound.hit('wood', far * .3);
     return;
   }
-  const P = G.player, c = [P.x, P.y + 5, P.z], d = [c[0] - b.x, c[1] - b.y, c[2] - b.z], far = Math.hypot(...d) || 1, reach = b.r * 2.3 + 3;
+  // Blasts are wider than the game's number for them (sim.js, BLAST_SCALE). The marshal is hurt as by that number, r0: only the hole grew.
+  const P = G.player, c = [P.x, P.y + 5, P.z], d = [c[0] - b.x, c[1] - b.y, c[2] - b.z], far = Math.hypot(...d) || 1, mine = b.r0 || b.r, reach = mine * 2.3 + 3;
   if (G.time - lastBoom > .05) { lastBoom = G.time; Sound.boom(b.r, far); }
   G.shake = Math.max(G.shake, clamp(b.r / 5 * (1 - far / (b.r * 14)), 0, 1.3));
   Fx.light([b.x, b.y, b.z], b.r * 8, [3, 1.7, .6], .4);
   Fx.burst([b.x, b.y, b.z], Math.min(50, 12 + b.r * 5), { c: [1, .7, .25], c2: [1, .95, .7], speed: b.r * 10, up: 6, life: .7, size: .3 });
   if (far < reach && G.state === 'play') {
     const k = 1 - far / reach;
-    G.hurt(b.r * 13 * k * (b.who === 1 ? .5 : b.who === 3 ? 2 : 1), b, 'blast');      // who 3: a wasp's bomb
+    G.hurt(mine * 13 * k * (b.who === 1 ? .5 : b.who === 3 ? 2 : 1), b, 'blast');      // who 3: a wasp's bomb
     P.vx += d[0] / far * 60 * k; P.vz += d[2] / far * 60 * k; P.vy = Math.max(P.vy, 32 * k); if (k > .3) P.ground = false;
   }
   Enemies.blast(b); Enemies.noise(b.x, b.z, 110);
@@ -1129,7 +1166,7 @@ function podStep(dt) {
       // Down. Whatever was under it is under it still.
       p.state = 1; p.t = 0; p.py = p.y;
       const to = Math.hypot(p.x - P.x, p.z - P.z), reach = p.big ? 12 : 5.6;
-      G.cmds.push({ k: 'boom', x: p.x, y: p.y + 1, z: p.z, r: p.big ? 7 : 3.4, who: 2 }, { k: 'pod', x: p.x, y: p.y - 1, z: p.z, big: p.big });
+      G.cmds.push({ k: 'boom', x: p.x, y: p.y + 1, z: p.z, r: p.big ? 7 : 3.4, who: 2, exact: true }, { k: 'pod', x: p.x, y: p.y - 1, z: p.z, big: p.big });
       if (p.big) G.cmds.push({ k: 'gibs', x: p.x, y: p.y + 8, z: p.z, n: 70, t: 30, v: [0, .3, 0], wide: .8, size: 7 }, { k: 'gibs', x: p.x, y: p.y + 14, z: p.z, n: 40, t: 25, v: [0, .35, 0], wide: .7, size: 6 });
       for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < reach - 1 && e.y < p.y + 12) Enemies.damage(e, 9999, [0, -1, 0], [e.x, e.y + e.tall * .5, e.z]);
       if (to < reach && !P.dead) { const a = to > .1 ? [(P.x - p.x) / to, (P.z - p.z) / to] : [1, 0]; P.x = p.x + a[0] * reach; P.z = p.z + a[1] * reach; P.vx += a[0] * 50; P.vz += a[1] * 50; P.vy = Math.max(P.vy, 16); P.ground = false; }

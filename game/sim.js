@@ -17,9 +17,9 @@ const FIXED = 100;
 const DENSITY = Int8Array.of(0, FIXED, FIXED, FIXED, 6, 5, FIXED, FIXED, 3, 2, 4, 3, FIXED, -1, -2, -2, 2, FIXED, FIXED, FIXED, 6, 5, 6, FIXED, FIXED, FIXED, FIXED, FIXED, 5, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, FIXED, 6);
 const STILL = 0, POWDER = 1, LIQUID = 2, TIMED = 3, GROWS = 4;
 const KIND = Uint8Array.of(0, 0, 0, 0, 1, 1, 0, 4, 2, 2, 2, 2, 3, 3, 3, 3, 3, 0, 3, 0, 1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
-const BURN = Uint8Array.of(0, 0, 0, 2, 0, 60, 0, 5, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 5, 0, 25, 30, 0, 0, 0, 0);     // % per tick beside heat
+const BURN = Uint8Array.of(0, 0, 0, 5, 0, 60, 0, 10, 0, 20, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 10, 0, 25, 30, 0, 0, 0, 0);     // % per tick beside heat
 const MELT = Uint8Array.of(0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 30, 30);
-const DISSOLVE = Uint8Array.of(0, 0, 3, 8, 4, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 4, 4, 4, 1, 0, 1, 2, 4, 12, 0, 1, 4, 15, 0, 12, 12, 7, 0, 0, 8);
+const DISSOLVE = Uint8Array.of(0, 0, 6, 12, 8, 8, 6, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 8, 8, 8, 3, 0, 3, 2, 8, 12, 0, 3, 8, 15, 0, 12, 12, 10, 0, 0, 8);
 const GLOW = Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 1, 6, 12, 0, 0, 10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 9, 3, 0, 0, 0, 1, 0);
 
 const REACH = 8;      // how far a liquid looks sideways for a drop
@@ -867,7 +867,7 @@ function pressBody(from) {
 const FUSE = 45;                      // ticks from lighting TNT to the bang
 const MAX_DEBRIS = 5000;
 // How much of a blast's strength each cube it passes through uses up.
-const TOUGH = Float32Array.of(0, 1e9, 1.5, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 3.5, .4, 2.6, 3, 1, .3, .4, 3.5, 1, .3, 1e9, .5, .4, .75, 1, 1, 1);
+const TOUGH = Float32Array.of(0, 1e9, 1.1, .8, 1, 0, 1, .3, .9, .8, 1, .9, .6, 0, 0, 0, .5, 0, 0, .7, 1, 1, 1, 2.6, .4, 2, 3, 1, .3, .4, 2.6, 1, .3, 1e9, .5, .4, .75, 1, 1, 1);
 let booms = [], debris = [], bangs = 0;
 
 // Gunpowder in the open burns like a fuse. Packed on nearly all sides, it goes off.
@@ -894,10 +894,11 @@ function takeCharge(i, gun) {
   }
   const n = list.length;
   for (const c of list) put(c, FIRE);
-  return { x: x / n + .5, y: y / n + .5, z: z / n + .5, gun, r: Math.min(26, gun ? 3 + 1.2 * Math.cbrt(n) : 5 + 2 * Math.cbrt(n)) };
+  return { x: x / n + .5, y: y / n + .5, z: z / n + .5, gun, r: Math.min(30, gun ? 3 + 1.2 * Math.cbrt(n) : 7 + 2.6 * Math.cbrt(n)) };
 }
 
 let direct = [];                       // blasts the game asked for: grenades, bombs, dying machines
+const BLAST_SCALE = 1.38;              // each of them is this much wider than the game's number for it, unless it says `exact`. r0 is the game's number
 function explode() {
   if (!booms.length && !direct.length) return;
   for (const b of bodies) freeze(b, true);                    // back into the grid, so the blast can break them
@@ -913,10 +914,10 @@ function explode() {
   direct = [];
 }
 
-const reach3 = new Float32Array(55 ** 3);
-function blast({ x: X, y: Y, z: Z, r: R, gun, who = 0 }) {
+const reach3 = new Float32Array(63 ** 3);      // room for a blast of 31 cubes
+function blast({ x: X, y: Y, z: Z, r: R, gun, who = 0, r0 = R / BLAST_SCALE }) {
   bangs++;
-  events.push({ x: X, y: Y, z: Z, r: R, who });
+  events.push({ x: X, y: Y, z: Z, r: R, who, r0 });
   const B = Math.ceil(R), S = 2 * B + 1, bx = Math.floor(X) - B, by = Math.floor(Y) - B, bz = Math.floor(Z) - B;
   reach3.fill(0, 0, S * S * S);
   // Rays go out evenly in all directions and lose strength in what they pass, so walls give shelter.
@@ -978,7 +979,7 @@ function blast({ x: X, y: Y, z: Z, r: R, gun, who = 0 }) {
 
 // Solids just outside the hole break into shards. Shards with something under them stay and join up again, the rest fall.
 function crack(X, Y, Z, R) {
-  const far = R * 1.35, shards = new Map(), from = v => Math.max(1, Math.floor(v - far));
+  const far = R * 1.6, shards = new Map(), from = v => Math.max(1, Math.floor(v - far));
   for (let y = from(Y); y <= Math.min(H - 2, Y + far); y++) for (let z = from(Z); z <= Math.min(D - 2, Z + far); z++) for (let x = from(X); x <= Math.min(W - 2, X + far); x++) {
     const i = at(x, y, z);
     if (!SOLID[typeAt(i)] || Math.hypot(x - X, y - Y, z - Z) > far) continue;
@@ -986,13 +987,13 @@ function crack(X, Y, Z, R) {
     if (!shards.has(key)) shards.set(key, nextPiece = nextPiece % 65535 + 1);
     const id = shards.get(key), d = Math.hypot(x - X, y - Y, z - Z), t = typeAt(i);
     const fate = rnd(id, 45) % 100;
-    if (d < R * 1.2 && t !== TNT && t !== LIT && fate < 15 && debris.length < MAX_DEBRIS) {     // some shards crumble
+    if (d < R * 1.4 && t !== TNT && t !== LIT && fate < 25 && debris.length < MAX_DEBRIS) {     // some shards crumble
       const r = rnd(i, 46), v = .35 + (rnd(id, 47) & 63) / 160;
       put(i, EMPTY); count[t]++;
       debris.push({ t, x: x + .5, y: y + .5, z: z + .5, vx: (x - X) / d * v + (r & 31) / 200 - .08, vy: .1 + (r >>> 5 & 31) / 150, vz: (z - Z) / d * v + (r >>> 10 & 31) / 200 - .08 });
       continue;
     }
-    if (d < R * 1.2 && fate < 60 && !kicks.has(id)) {           // and some are thrown whole, spinning
+    if (d < R * 1.4 && fate < 65 && !kicks.has(id)) {           // and some are thrown whole, spinning
       const v = .45 + (rnd(id, 47) & 63) / 110, spin = k => ((rnd(id, k) & 255) - 127.5) / 1300;
       kicks.set(id, { v: [(x - X) / d * v, .25 + Math.max(0, (y - Y) / d) * v, (z - Z) / d * v], w: [spin(48), spin(49), spin(52)] });
     }
@@ -1316,6 +1317,7 @@ function heat(i, t) {
   return false;
 }
 
+const ACID_BITES = 5;                 // a cube of acid is spent after this many cubes eaten, on average
 function dissolve(i) {
   for (let j = 0; j < 6; j++) {
     const n = i + D6[j], p = DISSOLVE[typeAt(n)];
@@ -1323,7 +1325,7 @@ function dissolve(i) {
     wake(i);
     if (rnd(n, 20 + j) % 100 >= p) continue;
     put(n, EMPTY);
-    if (rnd(i, 30) % 2) put(i, SMOKE);
+    if (rnd(i, 30) % ACID_BITES === 0) put(i, SMOKE);
     return true;
   }
   return false;
@@ -1443,6 +1445,7 @@ function spray({ from, to, t, n, arc = 0, seed = 0 }) {
   const dx = to[0] - x, dy = to[1] - y, dz = to[2] - z, far = Math.hypot(dx, dy, dz), g = .045;
   const top = Math.max(dy, 0) + .5 + far * (.04 + arc * .012), T = Math.max(3, Math.round(Math.sqrt(2 * top / g) + Math.sqrt(2 * (top - dy) / g)));
   const vx = dx / T, vy = dy / T + g * (T + 1) / 2, vz = dz / T;
+  if (t === ACID) spilt(to[0], to[1], to[2], 11);
   for (let k = 0; k < n && debris.length < jetRoom; k++) {
     const r = rnd(k + seed * 131, 71), s = (r >>> 24) / 256, wild = b => ((r >>> b & 63) - 31.5) / 32 * (.012 + .45 / T);
     const p = { t, jet: true, x: x + vx * s, y: y + vy * s, z: z + vz * s, vx: vx + wild(0), vy: vy + wild(6), vz: vz + wild(12) };
@@ -1532,8 +1535,10 @@ function smash({ x, y, z, r = 1.3, d = [0, 1, 0], force = .4, chance = 1, only =
   return broke;
 }
 
+// What a bullet goes straight through, a few cubes of it (world.js has the same list for the page).
+const PIERCED = new Uint8Array(NAMES.length); for (const t of [WOOD, ICE, PLANT, GLASS, DIRT, PLASTIC, TURF, REDP, EARTH, LEAF, COMB, HUSK, BONE, SNOW]) PIERCED[t] = 1;
 // One bullet. c: the cube it hit, d: its direction, n: the side it hit.
-function shoot({ c: [x, y, z], d, n, power = 1 }) {
+function shoot({ c: [x, y, z], d, n, power = 1, deep = 0 }) {
   if (!inside(x, y, z)) return;
   const i = at(x, y, z), t = typeAt(i), out = [n[0] * .8 - d[0] * .2, n[1] * .8 - d[1] * .2, n[2] * .8 - d[2] * .2];
   blow(x, y, z, d[0], d[2]);
@@ -1550,7 +1555,14 @@ function shoot({ c: [x, y, z], d, n, power = 1 }) {
     }
     return;
   }
-  const broke = t === WALL && !crumbles(i) ? 0 : smash({ x: x + .5, y: y + .5, z: z + .5, r: .9 + .4 * power, d: out, force: .35, chance: power });
+  const broke = t === WALL && !crumbles(i) ? 0 : smash({ x: x + .5, y: y + .5, z: z + .5, r: 1.3 + .4 * power, d: out, force: .35, chance: power });
+  // deep: the bullet went on through this many cubes of something soft (the page found the way out): they go with it.
+  for (let k = 0; k <= deep; k++) {
+    const X = Math.floor(x + .5 + d[0] * k), Y = Math.floor(y + .5 + d[1] * k), Z = Math.floor(z + .5 + d[2] * k);
+    if (!inside(X, Y, Z)) break;
+    const j = at(X, Y, Z), u = typeAt(j);
+    if (PIERCED[u]) fling(j, u === EARTH || u === TURF ? DIRT : u, d[0] * .3 + out[0] * .1, .15, d[2] * .3 + out[2] * .1);
+  }
   const f = at(x + n[0], y + n[1], z + n[2]);
   if (inside(x + n[0], y + n[1], z + n[2]) && typeAt(f) === EMPTY) {
     if (HARD[t] > .8 && !broke) put(f, FIRE, 2);                // a spark
@@ -1612,6 +1624,7 @@ function plasma({ c: [x, y, z], r = 0 }) {
   for (const i of gone) put(i, FIRE);
 }
 function fill({ x, y, z, r, t, only }) {
+  if (t === ACID && only === undefined) spilt(x, y, z, Math.ceil(r) + 7);
   const R = Math.ceil(r), X0 = Math.floor(x), Y0 = Math.floor(y), Z0 = Math.floor(z);
   for (let Y = -R; Y <= R; Y++) for (let Z = -R; Z <= R; Z++) for (let X = -R; X <= R; X++) {
     const far = Math.hypot(X, Y, Z);
@@ -1651,21 +1664,45 @@ function pool({ x, y, z, r = 4.2, air }) {
     }
   }
   if (air) fill({ x, y, z, r: 1.4, t: ACID });                                    // a little of it is seen to fall; leaves in the way eat that
-  pools.push({ x: X0, y: floor, z: Z0, born: tick, until: tick + 780 + rnd(X0 + Z0 * 131, 61) % 420 });
+  pools.push({ x: X0, y: floor, z: Z0, born: tick });
 }
+// The dish holds for a few seconds and then gives way: its crust is earth again, and the acid eats down through it.
+const DISH_HOLDS = 240;
 function poolTick() {
   for (let k = pools.length - 1; k >= 0; k--) {
     const p = pools[k];
     if (p.born > tick) { pools.splice(k, 1); continue; }           // left over from a map that has been built again
-    if (tick < p.until) continue;
-    // It boils off a few cubes a tick, from the top.
-    let left = 0, gone = 0;
-    for (let Y = p.y + 4; Y > p.y && gone < 3; Y--) for (let a = -4; a <= 4 && gone < 3; a++) for (let b = -4; b <= 4 && gone < 3; b++) {
+    if (tick < p.born + DISH_HOLDS) continue;
+    for (let Y = Math.max(1, p.y); Y <= p.y + 6; Y++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) {
       if (!inside(p.x + a, Y, p.z + b)) continue;
       const i = at(p.x + a, Y, p.z + b);
-      if (typeAt(i) === ACID) { put(i, rnd(i, 62) % 3 ? EMPTY : SMOKE); gone++; left++; }
+      if (typeAt(i) === CRUST) put(i, EARTH);
     }
-    if (!left) pools.splice(k, 1);
+    spilt(p.x, p.y, p.z, 10);
+    pools.splice(k, 1);
+  }
+  spillTick();
+}
+// Acid that was thrown, spat or spilt eats what it can reach. What is then left lying a cube deep on something it cannot eat
+// boils off, ten seconds after it landed, a few cubes a tick. A pond deeper than that keeps all but its shallow edge.
+const spills = [], SPILL_LASTS = 600, SPILL_BOILS = 240;
+function spilt(x, y, z, r) {
+  x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+  for (const q of spills) if (Math.abs(q.x - x) < 5 && Math.abs(q.z - z) < 5 && Math.abs(q.y - y) < 6 && q.r >= r) { q.at = tick + SPILL_LASTS; return; }      // the same puddle, topped up
+  if (spills.length < 60) spills.push({ x, y, z, r, born: tick, at: tick + SPILL_LASTS });
+}
+function spillTick() {
+  for (let k = spills.length - 1; k >= 0; k--) {
+    const p = spills[k];
+    if (p.born > tick) { spills.splice(k, 1); continue; }
+    if (tick < p.at) continue;
+    let gone = 0;
+    for (let Y = Math.min(H - 3, p.y + 4); Y >= Math.max(2, p.y - 14) && gone < 4; Y--) for (let a = -p.r; a <= p.r && gone < 4; a++) for (let b = -p.r; b <= p.r && gone < 4; b++) {
+      if (!inside(p.x + a, Y, p.z + b)) continue;
+      const i = at(p.x + a, Y, p.z + b);
+      if (typeAt(i) === ACID && typeAt(i - UP) !== ACID && airy(i + UP)) { put(i, rnd(i, 62) % 3 ? EMPTY : SMOKE); gone++; }
+    }
+    if (!gone || tick > p.at + SPILL_BOILS) spills.splice(k, 1);
   }
 }
 
@@ -1715,7 +1752,7 @@ function pulse({ x, y, z, r, d, force = 1 }) {
   }
 }
 
-const COMMANDS = { shoot, smash, burn, plasma, fill, pool, dig, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
+const COMMANDS = { shoot, smash, burn, plasma, fill, pool, dig, gibs, pulse, spray, boom: b => { direct.push({ ...b, r0: b.r, r: b.exact ? b.r : Math.min(30, b.r * BLAST_SCALE) }); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
 function command(m) { const f = COMMANDS[m.k]; if (f) f(m); }
 
 // ---- Handing the picture to the page ----

@@ -23,6 +23,31 @@ const RANGE = { pyro: 24, cryo: 48, grenadier: 56, slinger: 64, sniper: 120 };
 const NAMES = { pyro: 'Raider, flame thrower', cryo: 'Raider, freezer', grenadier: 'Raider, bomber', slinger: 'Raider', sniper: 'Raider, laser sniper' };
 
 const eye = e => [e.x, e.y + e.T.eye, e.z], chest = b => [b.x, b.y + b.tall * .6, b.z];
+// ---- Monsters fight each other ----
+// A monster hurt by another turns on it for a while (e.foe, e.foeT): its brain is then run with that monster in the marshal's place,
+// and the blows it would have dealt the marshal land on it. Only the kinds in GRUDGES do this; anything can be the one turned on.
+// Skitters and raiders are no friends: one that sees the other nearer than the marshal goes for it (SIDE).
+const GRUDGES = new Set(['skitter', 'spit', 'flyer', 'lancer', 'raider', 'drone']), GRUDGE_LASTS = 6;
+const SIDE = { skitter: 1, spit: 1, flyer: 1, raider: 2 };
+let victim = null;                                          // the monster standing in for the marshal while a brain runs, or null
+const hurt = (amount, from, kind, how) => { if (victim) damage(victim, amount, null, null, how, from); else G.hurt(amount, from, kind); };
+// A beam from o along d, t long, hurts every other monster it crosses.
+function beamOthers(e, o, d, t, amount, how, r = .4) {
+  for (const q of G.enemies) { if (q === e || q === victim || q.dead) continue; const tb = World.hitBox(o, d, q, r); if (tb >= 0 && tb < t) damage(q, amount, d, null, how, e); }
+}
+// Something big ploughs through: every small monster within r of it is hurt and thrown, each at most once in .6 s.
+// dir: the way it is thrown (default: straight away from the big one).
+function trample(e, r, amount, push = 60, dir = null) {
+  let n = 0;
+  for (const q of G.enemies) {
+    if (q === e || q.dead || q.T.big || q.T.fly || (q.trod || 0) > G.time) continue;
+    const dx = q.x - e.x, dz = q.z - e.z, far = Math.hypot(dx, dz) || 1;
+    if (far > r + q.half || q.y > e.y + e.tall || e.y > q.y + q.tall + 3) continue;
+    q.trod = G.time + .6; q.vx += (dir ? dir[0] : dx / far) * push; q.vz += (dir ? dir[1] : dz / far) * push; q.vy = 28; q.ground = false; q.stun = Math.max(q.stun, .8); q.leap = 0;
+    damage(q, amount, [dx / far, .3, dz / far], null, undefined, e); n++;
+  }
+  return n;
+}
 const toPlayer = e => Math.hypot(e.x - G.player.x, e.y - G.player.y, e.z - G.player.z);
 
 // A new enemy at x, z, standing on whatever is there. kind: which raider.
@@ -45,26 +70,56 @@ function spawn(type, kind, x, z, post) {
 }
 
 // ---- Getting about ----
+// Is there fire, burning oil, acid, lava or embers at its feet, `far` cubes along (x, z) from where it stands?
+function foul(e, x, z, far) {
+  const X = Math.floor(e.x + x * far), Z = Math.floor(e.z + z * far), at = Math.floor(e.y);
+  // From head height down to a step below its feet (further in the air): fire on lower ground counts, what lies under a floor does not.
+  for (let y = at + 2, low = at - (e.ground ? 3 : 12); y >= low; y--) {
+    const m = World.mat(X, y, Z);
+    if (m === 13 || m === 16 || m === 11 || m === 10 || m === 12) return true;
+    if (y < at && m !== 0 && m !== 14 && m !== 15 && m !== 9 && m !== 8) return false;
+  }
+  return false;
+}
 // Walks toward a place, by the known way if there is one. Returns how long it has been held up.
 function go(e, dt, tx, tz, speed, field = G.field, face = true) {
   let gx = tx - e.x, gz = tz - e.z;
   const l = Math.hypot(gx, gz) || 1;
   gx /= l; gz /= l;
   // Close by, it walks straight at the place. Where floors lie over one another, close on the map can be a long way round.
-  const w = field && (l > 9 || (field.layers > 1 && field.steps(e.x, e.z, e.y) > 4)) ? field.way(e.x, e.z, e.y) : null;
+  const w = field && !(victim && field === G.field) && (l > 9 || (field.layers > 1 && field.steps(e.x, e.z, e.y) > 4)) ? field.way(e.x, e.z, e.y) : null;
   if (e.roam > 0) { e.roam -= dt; gx = e.rx; gz = e.rz; }                  // lost: try somewhere else for a moment
   else if (w) { gx = w[0]; gz = w[1]; }
   if (e.detour > 0) { e.detour -= dt; const x = gx * .25 - gz * e.side, z = gz * .25 + gx * e.side; gx = x; gz = z; }      // round whatever it is caught on
   gx += e.px; gz += e.pz;
   const m = Math.hypot(gx, gz);
   if (m > 1) { gx /= m; gz /= m; }
+  let held = false;                  // stopped on purpose, at the edge of fire: not stuck, so no jump and no detour
+  // Raiders do not walk into fire, acid or lava: they look for a way round it, or stop. (Skitters run straight in.)
+  if (e.type === 'raider' && speed > 0 && foul(e, 0, 0, 0)) {
+    // Standing in it (it spread, or it was thrown there): out by the nearest clear ground, the way it was going first.
+    const hx = m > .1 ? gx : Math.sin(e.yaw), hz = m > .1 ? gz : Math.cos(e.yaw);
+    out: for (const far of [3, 6, 10]) for (const a of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, 3.14]) {
+      const c = Math.cos(a), s = Math.sin(a), x = hx * c - hz * s, z = hz * c + hx * s;
+      if (!foul(e, x, z, far)) { gx = x; gz = z; break out; }
+    }
+  } else if (e.type === 'raider' && m > .1 && speed > 0 && (foul(e, gx, gz, 2.5) || foul(e, gx, gz, 5))) {
+    let found = false;
+    held = true;
+    for (const a of [.9, -.9, 1.7, -1.7]) {
+      const c = Math.cos(a * e.side), s = Math.sin(a * e.side), x = gx * c - gz * s, z = gz * c + gx * s;
+      if (!foul(e, x, z, 2.5) && !foul(e, x, z, 5)) { gx = x; gz = z; found = true; break; }
+    }
+    if (found) held = false; else gx = gz = 0;
+  }
   const bx = e.x, bz = e.z;
   World.move(e, dt, gx, gz, speed, e.hop);
   e.hop = false;
   const moved = Math.hypot(e.x - bx, e.z - bz);
   e.walk += moved * e.T.pace; e.swing = mix(e.swing, clamp(moved / dt / (e.T.speed || 1), 0, 1.3), Math.min(1, dt * 8));
   if (face && m > .1) e.yaw = turnTo(e.yaw, Math.atan2(gx, gz), dt * 9);
-  if (speed > 0 && moved < speed * dt * .25) { e.stuck += dt; e.jam += dt; } else { e.stuck = Math.max(0, e.stuck - dt * 2); e.jam = Math.max(0, e.jam - dt * .5); }
+  if (held) { e.stuck = 0; e.jam = Math.max(0, e.jam - dt); }
+  else if (speed > 0 && moved < speed * dt * .25) { e.stuck += dt; e.jam += dt; } else { e.stuck = Math.max(0, e.stuck - dt * 2); e.jam = Math.max(0, e.jam - dt * .5); }
   if (e.stuck > .3 && e.ground && e.jump) e.hop = true;
   if (e.stuck > .7 && !e.T.big) { e.detour = .7; e.side = -e.side; e.stuck = .25; }
   if (!e.T.big && (e.jam > 2.2 || (e.jam > .9 && field && field.steps(e.x, e.z, e.y) === 65535))) { const a = rand(6.283); e.roam = rand(1, 2); e.rx = Math.cos(a); e.rz = Math.sin(a); e.jam = 1.2; }
@@ -116,8 +171,9 @@ function snipe(e, dt, P, dx, dz, far) {
   } else {
     const d = e.bd, hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .25);
     let t = hit ? hit.t : 230;
-    if (tp >= 0 && tp < t) { t = tp; G.hurt(75 * dt, e, 'beam'); }
+    if (tp >= 0 && tp < t) { t = tp; hurt(75 * dt, e, 'beam', 'fire'); }
     else if (hit && (e.tick -= dt) < 0) { e.tick = .06; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }, { k: 'plasma', c: hit.c }); }      // a laser is plasma: it burns sand away and glazes the sand round the hole
+    beamOthers(e, m, d, t, 75 * dt, 'fire');
     const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
     Fx.beam(m, end, [1, .45, .1], .34, 2.6); Fx.beam(m, end, [1, .95, .7], .12, 3);
     Fx.glow(end, 16, [2.4, 1.1, .3]);
@@ -163,7 +219,7 @@ const BRAINS = {
         Sound.screech(far);
       }
     }
-    if (!toCore && far < reach + 1.2 && dy > -8 && dy < 5 && e.bite <= 0 && (e.sees || far < reach - 2)) { e.bite = .7; e.act = .01; G.hurt(8, e, 'bite'); }
+    if (!toCore && far < reach + 1.2 && dy > -8 && dy < 5 && e.bite <= 0 && (e.sees || far < reach - 2)) { e.bite = .7; e.act = .01; hurt(8, e, 'bite'); }
   },
 
   // A skitter that keeps its distance and lobs a blob of acid in a high arc. The ring on the ground shows where it will land.
@@ -206,8 +262,9 @@ const BRAINS = {
       const k = Math.min(1, dt * 2.1), d = e.bd = unit([e.bd[0] + (want[0] - e.bd[0]) * k, e.bd[1] + (want[1] - e.bd[1]) * k, e.bd[2] + (want[2] - e.bd[2]) * k]);
       const hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .15);
       let t = hit ? hit.t : 230;
-      if (tp >= 0 && tp < t) { t = tp; G.hurt(48 * dt, e, 'beam'); }
+      if (tp >= 0 && tp < t) { t = tp; hurt(48 * dt, e, 'beam'); }
       else if (hit && (e.tick -= dt) < 0) { e.tick = .07; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); if (G.mission && G.mission.cut) G.mission.cut(hit.c, d); }
+      beamOthers(e, m, d, t, 48 * dt);
       const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
       Fx.beam(m, end, PINK, .3, 2.5); Fx.beam(m, end, WHITE, .1, 3);
       Fx.glow(end, 16, [2.2, .3, 1.4]);
@@ -337,7 +394,8 @@ const BRAINS = {
         G.cmds.push({ k: 'pulse', x: e.x, y: e.y + 1, z: e.z, r: 17, force: 1 }, { k: 'smash', x: e.x, y: e.y + 1, z: e.z, r: 7, d: [0, 1, 0], force: .6, chance: .8, only: .96 });
         Sound.stomp(0); Sound.boom(6, far); G.shake = Math.max(G.shake, .9 * clamp(1 - far / 70, 0, 1));
         Fx.burst([e.x, e.y + 1, e.z], 50, { c: [.5, .4, .3], speed: 42, up: 10, life: .8, size: .45, glow: 0 });
-        if (far < 21 && Math.abs(dy) < 13) { G.hurt(34, e, 'slam'); P.vx += dx / far * 75; P.vz += dz / far * 75; P.vy = 34; P.ground = false; }
+        trample(e, 21, 34, 75);
+        if (far < 21 && Math.abs(dy) < 13) { hurt(34, e, 'slam'); P.vx += dx / far * 75; P.vz += dz / far * 75; P.vy = 34; P.ground = false; }
       }
       if (e.act >= 1) { e.act = 0; e.state = 'move'; }
     } else if (e.state === 'mortar') {
@@ -361,7 +419,8 @@ const BRAINS = {
       if (e.clock > 0) { Fx.beam(m, end, [1, .5, .2], .06, .7); return; }
       Fx.beam(m, end, [1, .35, .1], .08, 5); Fx.beam(m, end, WHITE, .05, 2); Fx.light(end, 20, [2, .9, .3], .08);
       const c = chest(P), v = [c[0] - m[0], c[1] - m[1], c[2] - m[2]], along = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
-      if (along > 0 && along < t + 1.5 && Math.hypot(v[0] - d[0] * along, v[1] - d[1] * along, v[2] - d[2] * along) < 2.6) G.hurt(80 * dt, e, 'beam');
+      if (along > 0 && along < t + 1.5 && Math.hypot(v[0] - d[0] * along, v[1] - d[1] * along, v[2] - d[2] * along) < 2.6) hurt(80 * dt, e, 'beam');
+      beamOthers(e, m, d, t, 80 * dt, undefined, 1.2);
       if (h && (e.tick -= dt) < 0) { e.tick = .05; G.cmds.push({ k: 'smash', x: end[0], y: end[1], z: end[2], r: 2.4, d, force: .6, chance: .9, only: .97 }, { k: 'burn', c: h.c, n: h.n }); }
     }
   },
@@ -448,7 +507,8 @@ const BRAINS = {
         G.cmds.push({ k: 'pulse', x: p[0], y: p[1], z: p[2], r: 10, force: .9 }, { k: 'smash', x: p[0], y: p[1], z: p[2], r: 4, d: [0, 1, 0], force: .5, chance: .8, only: .96 });
         Sound.stomp(0); G.shake = Math.max(G.shake, .7 * clamp(1 - far / 50, 0, 1));
         Fx.burst(p, 24, { c: [.5, .4, .3], speed: 30, up: 14, life: .7, size: .4, glow: 0 });
-        if (far < 11 && Math.abs(dy) < 10) { G.hurt(32, e, 'slam'); P.vx += dx / far * 50; P.vz += dz / far * 50; P.vy = 30; P.ground = false; }
+        trample(e, 11, 32, 50);
+        if (far < 11 && Math.abs(dy) < 10) { hurt(32, e, 'slam'); P.vx += dx / far * 50; P.vz += dz / far * 50; P.vy = 30; P.ground = false; }
       }
       if (e.act >= 1) e.act = 0;
     }
@@ -472,7 +532,8 @@ const BRAINS = {
       if ((e.tick -= dt) < 0) { e.tick = .05; batter(e, 4.8, .96, 1, .9, 120); }
       if (Math.random() < dt * 30) Fx.burst([e.x, e.y + .5, e.z], 2, { c: [.45, .36, .25], speed: 12, up: 8, life: .6, size: .4, glow: 0 });
       if (far < 60) G.shake = Math.max(G.shake, .35 * (1 - far / 60));
-      if (near) { G.hurt(42, e, 'ram'); P.vx += e.lx * 80; P.vz += e.lz * 80; P.vy = 34; P.ground = false; e.clock = 0; }
+      trample(e, e.half + 1.5, 42, 80, [e.lx, e.lz]);
+      if (near) { hurt(42, e, 'ram'); P.vx += e.lx * 80; P.vz += e.lz * 80; P.vy = 34; P.ground = false; e.clock = 0; }
       if ((e.clock -= dt) < 0 || dx * e.lx + dz * e.lz < -8) { e.state = 'tired'; e.clock = 1.9; }
     } else {
       stand(e, dt);
@@ -487,10 +548,15 @@ const BRAINS = {
 // how: 'pulse' the kinetic pulse, 'fire', 'acid', 'shock' electricity. Anything else (bullets, blasts, ice) has no name.
 const WEAK = { skitter: 'pulse', spit: 'pulse', flyer: 'pulse', lancer: 'acid', raider: 'fire', drone: 'shock', turret: 'shock', mech: 'acid' }, WEAK_BY = 2;
 const WEAK_WORDS = { pulse: 'the kinetic pulse', acid: 'acid', fire: 'fire', shock: 'electricity' }, WEAK_COL = { pulse: [.4, 1, 1], acid: [.6, 1, .2], fire: [1, .6, .15], shock: [1, .95, .4] };
-// Takes health off an enemy. dir: the way the blow was going. at: where it landed, for weak spots. Returns 2 for a weak spot, 3 for a kill, else 1.
-function damage(e, amount, dir, at, how) {
+// Takes health off an enemy. dir: the way the blow was going. at: where it landed, for weak spots. by: the monster that did it, if one did.
+// Returns 2 for a weak spot, 3 for a kill, else 1.
+function damage(e, amount, dir, at, how, by) {
   if (e.dead) return 0;
   if (e.idle) wake(e, true);
+  // Hurt by another monster: it turns on that one, for less long if it is one of its own kind or side. Not if that one is only
+  // hitting back (it has a grudge against this one already): a blow answered is not answered again. The marshal's own blows call it back.
+  if (by && by !== e && !by.dead && by.T && by.foe !== e && GRUDGES.has(e.type)) { e.foe = by; e.foeT = by.type === e.type || (SIDE[by.type] && SIDE[by.type] === SIDE[e.type]) ? 3 : GRUDGE_LASTS; }
+  else if (!by && e.foe && amount > 3) e.foeT = Math.min(e.foeT, 1);
   e.shown = 3.5; e.calm = 0; e.flash = 1;
   const sore = !!how && WEAK[e.type] === how;
   if (sore) { amount *= WEAK_BY; e.sore = 1.2; G.sawWeak(e.type, how); }     // a weakness doubles the harm, to a shield as to the body
@@ -558,7 +624,7 @@ function blast(b) {
     if (far > reach + e.half || e.dead) continue;
     const k = clamp(1 - (far - e.half) / reach, 0, 1);
     if (!e.T.big) { e.vx += d[0] / (far || 1) * 60 * k; e.vz += d[2] / (far || 1) * 60 * k; e.vy = Math.max(e.vy, 34 * k); e.ground = false; e.stun = Math.max(e.stun, .7 * k); }
-    damage(e, b.r * 26 * k * (b.who >= 2 ? .5 : 1), unit(d), null, 'blast');
+    damage(e, b.r * 26 * k * (b.who >= 2 && e.T.big ? .5 : 1), unit(d), null, 'blast');      // a monster's blast: full harm to small ones, half to big ones
   }
 }
 // The kinetic pulse and anything else that throws them without a blast.
@@ -587,21 +653,21 @@ function scorch(p, d, r, hurt) {
   }
 }
 // The player's freezer: small things near the burst are frozen where they stand.
-function freeze(p, r, hurt) {
+function freeze(p, r, hurt, by) {
   for (const e of G.enemies) {
     const c = chest(e);
-    if (Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) > r + e.half || e.dead) continue;
+    if (Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) > r + e.half || e.dead || e === by) continue;
     e.frozen = e.T.big ? 1 : 3; e.stun = Math.max(e.stun, e.T.big ? .8 : 3); e.vx = e.vz = 0;
     if (e.state !== 'move' && e.type !== 'brute') { e.state = 'move'; e.act = 0; e.wait = 2; }
-    damage(e, hurt, null, null);
+    damage(e, hurt, null, null, undefined, by);
   }
 }
 // Electricity: whoever is struck is hurt, loses its shield and is held for a moment.
-function shock(e, hurt, held = 1) {
+function shock(e, hurt, held = 1, by) {
   if (e.dead) return;
   if (!e.T.big) { e.stun = Math.max(e.stun, held); e.vx *= .3; e.vz *= .3; e.leap = 0; }
   else if (e.type === 'turret') e.stun = Math.max(e.stun, 3);     // a turret shorts out for a while
-  damage(e, hurt, null, null, 'shock');
+  damage(e, hurt, null, null, 'shock', by);
   if (!e.dead) { e.flash = 1; e.flashC = WEAK_COL.shock; }
 }
 // What it is standing in: fire, acid, lava.
@@ -674,9 +740,15 @@ function update(dt) {
     if (e.frozen > 0) { e.frozen -= dt; e.flash = .75; e.flashC = [.65, .88, 1]; }
     if (e.topShield && e.shield < e.topShield && (e.calm += dt) > 5) e.shield = Math.min(e.topShield, Math.max(0, e.shield) + dt * 12);
     const dx = P.x - e.x, dz = P.z - e.z, far = e.far = Math.hypot(dx, dz) || .01;
+    if (e.foe && (e.foe.dead || (e.foeT -= dt) < 0 || !list.includes(e.foe))) e.foe = null;
     if ((e.look -= dt) < 0) {
       e.look = .22 + rand(.12);
-      e.sees = World.sees(eye(e), chest(P));
+      if (!e.foe && !e.idle && SIDE[e.type]) {              // the other side, nearer than the marshal and in sight
+        let near = Math.min(far, 44), who = null;
+        for (const q of list) { if (q.dead || q.idle || !SIDE[q.type] || SIDE[q.type] === SIDE[e.type]) continue; const d = Math.hypot(q.x - e.x, q.z - e.z); if (d < near && World.sees(eye(e), chest(q))) { near = d; who = q; } }
+        if (who) { e.foe = who; e.foeT = 4; }
+      }
+      e.sees = World.sees(eye(e), chest(e.foe || P));
       e.lit = World.ray(chest(e), G.sun, 70) ? .25 : 1;
       hazards(e, .28);
       if (e.dead) continue;
@@ -692,7 +764,11 @@ function update(dt) {
       if (e.wakeIn !== undefined && (e.wakeIn -= dt) < 0) wake(e, false);
       else { if (far < 260) idle(e, dt, P, far); continue; }
     }
-    BRAINS[e.type](e, dt, P, dx, dz, far);
+    if (e.foe && GRUDGES.has(e.type)) {                     // it is fighting another monster: that one stands in for the marshal
+      const f = e.foe, fx = f.x - e.x, fz = f.z - e.z;
+      victim = f;
+      try { BRAINS[e.type](e, dt, f, fx, fz, Math.hypot(fx, fz) || .01); } finally { victim = null; }
+    } else BRAINS[e.type](e, dt, P, dx, dz, far);
     // Nobody stands inside anybody: small ones are kept off the player, big ones push the player aside.
     const room = (e.half + P.half) * .9, ax = e.x - P.x, az = e.z - P.z, af = Math.hypot(ax, az);
     if (!e.T.fly && !P.dead && af < room && af > .01 && e.y < P.y + P.tall && P.y < e.y + e.tall) {
@@ -703,5 +779,5 @@ function update(dt) {
   for (let k = list.length - 1; k >= 0; k--) if (list[k].dead) list.splice(k, 1);
 }
 
-return { TYPES, BRAINS, go, stand, skirmish, batter, front, WEAK, WEAK_WORDS, spawn, update, damage, die, blast, shove, scorch, freeze, shock, chest, eye, noise, wake };
+return { TYPES, BRAINS, go, stand, skirmish, batter, front, WEAK, WEAK_WORDS, spawn, update, damage, die, blast, shove, scorch, freeze, shock, chest, eye, noise, wake, trample, beamOthers, GRUDGES, SIDE };
 })();

@@ -31,7 +31,7 @@ ok('one bullet shatters glass around it', glass - s.count[id('glass')] >= 3 || s
 // A blast, and what it reports back.
 s.events().length = 0;
 s.command({ k: 'boom', x: 128, y: 10, z: 110, r: 6, who: 1 }); run(3);
-ok('a grenade reports its blast', s.events().some(e => e.who === 1 && e.r === 6));
+ok('a grenade reports its blast, wider than the number the game gave', s.events().some(e => e.who === 1 && e.r0 === 6 && e.r > 8 && e.r < 8.5));
 run(120);
 
 // Fire, ice, acid, gore.
@@ -173,7 +173,7 @@ console.log(`200 ticks after all that: mean ${(sum / 200).toFixed(1)} ms, worst 
 {
   s.buildLevel(); s.command({ k: 'dome' }); run(120);
   const x = 970, z = 112, y = 9;
-  s.command({ k: 'boom', x, y: y + 1, z, r: 3.4, who: 2 }); s.command({ k: 'pod', x, y: y - 1, z }); run(5);
+  s.command({ k: 'boom', x, y: y + 1, z, r: 3.4, who: 2, exact: true }); s.command({ k: 'pod', x, y: y - 1, z }); run(5);
   const dark = id('dark metal'), hull = id('hull'), open = t => t === 0 || t === id('smoke') || t === id('fire'), leg = type(x + 3, y + 4, z + 2), door = type(x + 3, y + 3, z), inside = type(x, y + 4, z), roof = type(x, y + 10, z);
   run(700);
   ok('a drop pod stands where it lands', leg && leg === type(x + 3, y + 4, z + 2) && roof && roof === type(x, y + 10, z) && open(door) && open(inside), `leg ${N[leg]}, roof ${N[roof]}, doorway ${N[door]}, inside ${N[inside]}`);

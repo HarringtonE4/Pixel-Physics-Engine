@@ -19,7 +19,7 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 | `sim.js` | The game's copy of the simulation: a larger map, more materials, and the requests under "The shooter" |
 | `level.js` | The map's size and level one: the ground, the route, and the pieces it is built from (worm bore, ribs, the gorge with its drawbridge, winch house and giants, bunker, mounds, pod, shed, gate, pylons, the fort and its shield dome, the alarm mast, beacon, hanging loads, props, trees) |
 | `game.js` | The player, the gun, the objectives, checkpoints and the main loop |
-| `enemies.js` | The kinds of enemy, the turret and the siege mech, and how each behaves |
+| `enemies.js` | The kinds of enemy, the turret and the siege mech, and how each behaves: how they hurt the player and one another, whom they turn on, and what they walk round |
 | `keys.js` | Which key or mouse button does what, the list where the player changes it, and remembering the choice |
 | `save.js` | The campaign that is kept in the browser: which missions are finished, the best rating and time of each, what was carried out of each, where Continue leads, and the debug switches. `test-save.cjs` tests it by itself |
 | `world.js` | What bodies ask of the cubes: collisions, lines of sight, the way to the player |
