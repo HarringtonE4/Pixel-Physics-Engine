@@ -205,14 +205,101 @@ BRAINS.hailer = (e, dt, P, dx, dz, far) => {
 }
 
 // ---- The rime queen ----
-// What the crawlers are the brood of. For now she is a brute in ice: she charges and hammers, and cold water is the death of her
-// as of anything but her brood. (Her own attacks come with the level's second pass.)
+// What the crawlers are the brood of: a crawler the size of a truck, crowned with spines. On the Lake's old ice she heals through
+// her feet and bullets barely mark her. She is too heavy for thin ice, and in the water she neither heals nor shrugs anything off.
+// Frozen in there (the mission does that, and the acid on her back) she is held with her back open.
+// Besides the brute's charge and slam she has a breath of frost, which freezes open water and the marshal's feet, and a slab
+// she tears out of the lake and throws. Her charge scores the ice behind her: where she has run, it is one cube thick.
+const turn4 = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + Math.max(-k, Math.min(k, d)); };
 TYPES.queen = {
-  name: 'Rime queen', hp: 900, shield: 0, armor: .5, speed: 15, half: 3.8, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.4, gore: 6, bits: 90, eye: 12, col: [.7, .9, 1], big: true, head: 1.5,
-  bare: 'Now the gun bites.'
+  name: 'Rime queen', hp: 2400, shield: 0, armor: 1, speed: 15, half: 3.8, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.4, gore: 6, bits: 90, eye: 12, col: [.7, .9, 1], big: true, head: 1.3,
+  takes(e, amount, how) {
+    if (how === 'cold') return 0;                             // the water is her brood's, and hers
+    if (how === 'eaten') return amount;                       // the acid on her back
+    if (e.acid > 0) e.warmed = (e.warmed || 0) + amount;      // a block of frozen acid lies on her: whatever hits her warms it
+    if (e.locked > 0) return amount;
+    if (e.wet > .3) return amount * .5;
+    if (!e.onLake) return amount * .5;
+    if ((e.ring = (e.ring || 0) - 1) < 0) { e.ring = 6; Sound.hit('glass', e.far || 30); }
+    return amount * (how === 'blast' ? .35 : .12);
+  }
 };
 WEAK.queen = 'fire';
-BRAINS.queen = (e, dt, P, dx, dz, far) => BRAINS.brute(e, dt, P, dx, dz, far);
-Models.MODELS.queen = frame(.76, K.frost, K.frost2, K.crown, K.vein);
-Models.RIGS.queen = Models.RIGS.brute;
+BRAINS.queen = (e, dt, P, dx, dz, far) => {
+  const G = game(), dy = P.y - e.y, sin = Math.sin(e.yaw), cos = Math.cos(e.yaw), ice = BASE4.lakeIce;
+  if (e.breath > 0) {                                         // the breath: she sets herself, then blows for a second and a bit
+    e.breath -= dt; Enemies.stand(e, dt);
+    const m = [e.x + sin * 10, e.y + 8, e.z + cos * 10];
+    if (e.breath > 1.2) {
+      e.yaw = turn4(e.yaw, Math.atan2(dx, dz), dt * 3);
+      for (const a of [-.48, .48]) G.marks.push({ line: [e.x, e.z, Math.sin(e.yaw + a), Math.cos(e.yaw + a), 36], y: Math.floor(e.y), c: [.5, .85, 1], t: .04 });
+      if (Math.random() < dt * 30) Fx.burst(m, 2, { c: [.8, .95, 1], speed: 6, life: .5, size: .3, glow: 0 });
+    } else {
+      Fx.burst(m, 5, { c: [.82, .95, 1], speed: 44, dir: [sin, -.2, cos], wide: .42, life: .75, size: .5, glow: 0, g: 0 });
+      if ((e.tick -= dt) < 0) {
+        e.tick = .22; Sound.spit(far);
+        for (const d of [9, 18, 27]) G.cmds.push({ k: 'act', what: 'frost', x: e.x + sin * d, y: ice + 1, z: e.z + cos * d, r: 3 + d * .2 });
+      }
+      const turn = Math.abs(turn4(0, Math.atan2(dx, dz) - e.yaw, 9));
+      if (!e.bit && far < 36 && turn < .5 && Math.abs(dy) < 12 && !P.dead) { e.bit = true; G.hurt(8, e, 'ice'); P.chill = 3; if (G.mission && G.mission.root) G.mission.root(1.6); }
+    }
+    if (e.breath <= 0) { e.next = 3 + Math.random() * 2; if (e.bit) { e.wait = Math.max(e.wait, 2.6); e.wait2 = Math.max(e.wait2 || 0, G.time + 2.6); } e.bit = false; }      // a held marshal is not then charged or hammered: the breath is for her floor, and for her brood
+    return;
+  }
+  if (e.slab > 0) {                                           // the slab: torn out of the ice beside her, and thrown at a ring
+    e.slab -= dt; Enemies.stand(e, dt); e.yaw = turn4(e.yaw, Math.atan2(dx, dz), dt * 4);
+    if (!e.torn && e.slab < .9) {
+      e.torn = true;
+      const side = (e.left = !e.left) ? 1 : -1, x = e.x + cos * 8 * side, z = e.z - sin * 8 * side;
+      if (e.onLake) G.cmds.push({ k: 'act', what: 'crack', x, y: ice + 2, z, r: 3.4 });
+      Fx.burst([x, e.y + 1, z], 26, { c: [.8, .94, 1], speed: 20, up: 22, life: .8, size: .45, glow: 0 }); Sound.hit('glass', far); Sound.thump(far);
+    }
+    if (!e.threw && e.slab < .4) {
+      e.threw = true;
+      const from = [e.x, e.y + 16, e.z], g = 46, T = Math.max(1.1, Math.min(2.2, far / 50));
+      const to = [P.x + P.vx * T * .6 + (Math.random() - .5) * 6, P.y, P.z + P.vz * T * .6 + (Math.random() - .5) * 6];
+      G.shots.push({ kind: 'ice', foe: true, x: from[0], y: from[1], z: from[2], vx: (to[0] - from[0]) / T, vy: (to[1] - from[1]) / T + g * T / 2, vz: (to[2] - from[2]) / T, g, life: 6, dmg: 30, r: 1.5, from: e });
+      G.marks.push({ p: to, r: 6, c: [.6, .9, 1], t: T + .1 }); Sound.growl(far);
+    }
+    if (e.slab <= 0) { e.next = 3 + Math.random() * 2.5; e.torn = e.threw = false; }
+    return;
+  }
+  // She keeps to the Lake, where she mends. At its edge with the marshal beyond it she stands and throws.
+  const out = Math.hypot(e.x - LAKE4.x, e.z - LAKE4.z), outP = Math.hypot(P.x - LAKE4.x, P.z - LAKE4.z), edge = LAKE4.r - 7;
+  if (out > edge && outP > out && !(e.wet > .3) && !(e.act > 0)) {
+    if (e.state === 'ram' || e.state === 'windup') { e.state = 'tired'; e.clock = 1; }
+    if (e.state === 'move') {
+      Enemies.stand(e, dt); e.yaw = turn4(e.yaw, Math.atan2(dx, dz), dt * 3);
+      if ((e.next = (e.next === undefined ? 2 : e.next) - dt * 1.5) < 0 && e.sees && !P.dead && far < 120) { e.slab = 1.4; Sound.growl(far); }
+      return;
+    }
+  }
+  if (e.wet > .3) e.wait = Math.max(e.wait, .6);              // wading: no charge from the water
+  else if (e.state === 'move' && !(e.act > 0) && (e.next = (e.next === undefined ? 3 : e.next) - dt) < 0 && e.sees && !P.dead) {
+    if (far < 34 && Math.abs(dy) < 12 && (e.turn2 = !e.turn2)) { e.breath = 2; e.tick = 0; Sound.growl(far); }
+    else if (far > 26) { e.slab = 1.4; Sound.growl(far); }
+    else e.next = 1.2;
+  }
+  BRAINS.brute(e, dt, P, dx, dz, far);
+  if (e.state === 'ram' && e.onLake && (e.score = (e.score || 0) - dt) < 0) {      // the track she has just run: old ice loses its upper cube
+    e.score = .45;
+    G.cmds.push({ k: 'act', what: 'score', x: e.x - e.lx * 5, z: e.z - e.lz * 5, dx: -e.lx, dz: -e.lz, len: 24, w: 3 });
+  }
+};
+{
+  // A crawler grown huge: plates of frost over a dark belly, a crown of clear spines behind the head, jaws, six-cube legs.
+  const leg = (s, z) => ({ at: [4 * s, 7, z], fill: Models.side(s, set => { set.box(0, 0, -1, 3, 1, 0, K.frost2); set.box(3, -2, -1, 4, 1, 0, K.frost); set.box(4, -7, -1, 4, -3, 0, K.crown); }) });
+  const blade = s => ({ at: [3 * s, 9, 5], fill: Models.side(s, set => { set.box(0, 0, 0, 0, 4, 1, K.frost2); set.box(0, 4, 1, 0, 5, 6, K.crown); set.box(0, 2, 6, 0, 4, 9, K.crown); set(0, 1, 9, K.vein, 1); }) });
+  Models.MODELS.queen = Models.build(1, [
+    { at: [0, 7, 0], fill: set => {
+      set.ball(0, 0, -1, 3.6, 3.4, 6.4, (x, y, z) => y > 1 ? ((z + 30) % 3 === 0 ? K.frost2 : K.frost) : K.deep);
+      for (let z = -6; z <= 3; z += 2) { set.box(0, 3, z, 0, 5, z, K.crown); set(0, 6, z, K.vein, 1); }
+      for (const x of [-3, -2, 2, 3]) { set.box(x, 2, 4, x, 5 + (Math.abs(x) === 2 ? 2 : 0), 4, K.crown); set(x, 6 + (Math.abs(x) === 2 ? 2 : 0), 4, K.vein, 1); }      // the crown
+      set.box(-1, 0, -10, 1, 1, -7, K.frost2); set.box(0, 0, -12, 0, 0, -11, K.crown); set.box(-2, -3, -4, 2, -3, 4, K.deep);
+    } },
+    { at: [0, 7, 6], fill: set => { set.box(-3, -2, 0, 3, 2, 4, K.frost2); set.box(-2, 3, 0, 2, 3, 3, K.frost); for (const x of [-3, 3]) { set.box(x, -2, 5, x, -1, 7, K.crown); set(x, 1, 4, K.vein, 1); set(x - Math.sign(x), 1, 4, K.vein, 1); } set.box(-2, -3, 1, 2, -3, 4, K.deep); } },
+    leg(1, 4), leg(-1, 4), leg(1, -4), leg(-1, -4), blade(1), blade(-1)
+  ]);
+  Models.RIGS.queen = Models.RIGS.skitter;
+}
 })();

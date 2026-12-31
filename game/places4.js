@@ -59,9 +59,31 @@ const POD4 = { half: 4, high: 13 };
 // Where rime crawlers come up: pits in the ice. [x, z, group].
 const BURROWS4 = [[236, 372, 'run'], [276, 352, 'run'], [246, 318, 'run'], [214, 262, 'yard'], [300, 262, 'yard'], [258, 222, 'yard'], [120, 250, 'west'], [104, 226, 'west'], [92, 262, 'west'], [196, 236, 'ember'], [190, 252, 'ember'],
   [296, 180, 'mine'], [322, 196, 'mine'], [348, 180, 'mine'], [396, 150, 'nest'], [420, 170, 'nest'], [436, 144, 'nest'], [408, 186, 'nest'], [334, 290, 'lake'], [482, 336, 'lake'], [400, 382, 'lake'], [250, 410, 'ship'], [232, 404, 'ship'], [280, 406, 'ship'], [268, 392, 'ship']];
+// Things to hide behind and break, all over the map: [kind, x, z, height if not the open ground, turned?]. x, z is the corner.
+// A serac is a pillar of glacier ice: it breaks and it melts. Crates and sleds are the miners'. A barrel goes off when it is holed.
+// Six barrels stand on the Lake's ice: one of them under the queen, or beside her, is a hole in her floor.
+const COVER4 = [
+  ['crate', 236, 416], ['crate', 272, 417], ['barrel', 226, 412], ['serac', 292, 414], ['serac', 221, 422],
+  ['serac', 248, 388], ['crate', 261, 383], ['sled', 260, 362, 0, 1], ['serac', 248, 348], ['barrel', 263, 345], ['serac', 265, 316], ['crate', 246, 304], ['serac', 266, 291],
+  ['serac', 234, 356], ['serac', 279, 334], ['serac', 232, 310], ['serac', 281, 300],
+  ['crate', 250, 246], ['barrel', 266, 270], ['pipes', 248, 276], ['sled', 252, 207], ['crate', 310, 250], ['crate', 198, 246], ['barrel', 311, 276], ['pipes', 252, 284],
+  ['serac', 188, 211], ['serac', 187, 279],
+  ['serac', 130, 221], ['serac', 132, 255], ['crate', 114, 252], ['serac', 119, 203], ['serac', 121, 277],
+  ['crate', 308, 178, 24], ['crate', 331, 177, 24], ['crate', 360, 178, 24], ['pipes', 286, 197, 24],
+  ['serac', 341, 172], ['crate', 356, 166], ['serac', 366, 142], ['crate', 340, 128], ['barrel', 360, 134], ['serac', 346, 108],
+  ['serac', 332, 275], ['serac', 330, 323], ['crate', 336, 314],
+  ['barrel', 380, 280, 56], ['barrel', 440, 284, 56], ['barrel', 384, 336, 56], ['barrel', 436, 330, 56], ['barrel', 412, 262, 56], ['barrel', 410, 348, 56]
+];
+// Three things off the way: [x, height, z, how near, what it is, what lies there].
+const SECRETS4 = [
+  [152, BASE4.curtain - 2, 246, 10, 'The surveyors\' cairn, on top of the Curtain', ['bomber', 'medkit']],
+  [161, BASE4.ground, 300, 5, 'A survey hut the glacier swallowed, inside the Curtain', ['arc', 'ammo']],
+  [462, BASE4.high + 8, 150, 8, 'The dam keeper\'s lookout, on the canyon\'s east rim', ['freezer', 'medkit']]
+];
 // The nests in the canyon: mounds the flood drowns. [x, z].
 const NESTS4 = [[398, 140], [430, 150], [412, 172], [392, 186], [438, 184]];
 const TOWER4 = { x: 410, z: 304, half: 4, top: 64 };                       // the intake tower in the middle of the Lake
+const LAKE_BLOCKS4 = [[TOWER4.x - TOWER4.half - 5, TOWER4.z - 2], [TOWER4.x + TOWER4.half + 2, TOWER4.z - 2], [TOWER4.x - 2, TOWER4.z - TOWER4.half - 5], [TOWER4.x - 2, TOWER4.z + TOWER4.half + 2]], LAKE_BLOCK_Y4 = 59;      // four more blocks of frozen acid, on shelves round the tower just over the ice, for the queen: the corner of each, and their height
 // Hailers hang under ledges: on the Curtain's east face either side of the crack, from the roof of the cable gallery, and on the
 // east wall of the canyon and its channel. [x, y, z] is the middle cube of the ledge's lower layer (it is 3 x 2 x 3), and the last
 // word says which way the wall it stands out from lies.

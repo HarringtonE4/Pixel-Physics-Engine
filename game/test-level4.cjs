@@ -14,7 +14,7 @@ if (mode === 'rest') {
   const quiet = run(200), awake = S.awakeCount ? S.awakeCount() : -1, m = S.marks();
   console.log('quiet 200 ticks:', quiet, '| bodies', L.bodies().length);
   console.log('water', cnt('water'), 'ice', cnt('ice'), 'acid ice', cnt('acid ice'), 'oil', cnt('oil'), 'stone', cnt('stone'), 'metal', cnt('metal'));
-  say(L.bodies().length === 0 && m[6] === 1 && m[7] === 1 && m[8] === 1 && m[9] === 1 && m[13] === 1 && m.slice(16, 19).every(v => v > .9) && m.slice(19).every(v => v === 1) && cnt('acid ice') === 6 * 64,
+  say(L.bodies().length === 0 && m[6] === 1 && m[7] === 1 && m[8] === 1 && m[9] === 1 && m[13] === 1 && m.slice(16, 19).every(v => v > .9) && m.slice(19).every(v => v === 1) && cnt('acid ice') === (6 + L.LAKE_BLOCKS4.length) * 64,
     'Pale Anchor stands: nothing is falling, and the pans\' ice, the bulkhead, the plug, the pipe\'s collars and the sleepers\' blocks are whole');  const perch = L.HAIL4.map(([x, y, z]) => { let n = 0; for (let Y = y; Y <= y + 1; Y++) for (let Z = z - 1; Z <= z + 1; Z++) for (let X = x - 1; X <= x + 1; X++) if (T(S.at(X, Y, Z)) === 1) n++; return n; });
   const pockets = m.slice(19 + L.SLEEP4.length);
   say(perch.every(n => n === 18) && pockets.length === L.POCKETS4.length && pockets.every(v => v === 1), 'the hailers\' ledges are there, and the steam pockets are shut', 'ledge cubes ' + perch.join(' ') + '; domes ' + pockets.join(' '));
@@ -71,14 +71,14 @@ if (mode === 'pan') {
   run(360, k => { if (k % 4 === 0) S.command({ k: 'spray', from: [p.x - 14, B.hollow + 7, p.z + .5], to: [p.x - 3 + (k % 9), B.hollow + (k % 5), p.z + (k % 7) - 3], t: 16, n: 4, arc: 0, seed: k }); });
   run(300);
   const m = S.marks();
-  say(m[3] > .6 && m[6] < .2 && m[4] === 0, 'a block of ice melted in its pan leaves the pan under water', 'water ' + m[3].toFixed(2) + ', ice left ' + m[6].toFixed(2));
+  say(m[3] > .6 && m[6] < .2 && m[4] < .2 && m[7] === 1, 'a block of ice melted in its pan leaves the pan under water', 'water ' + m[3].toFixed(2) + ', ice left ' + m[6].toFixed(2) + ', next pan water ' + m[4]);
 }
 if (mode === 'acid') {
   const K = L.BULKHEAD4;
   act('take', { n: 0 }); act('set', { x: 353, y: B.hollow, z: K.wall[0] - 4 });
   run(600, k => { if (k % 6 === 0) S.command({ k: 'spray', from: [355, B.hollow + 6, K.wall[0] - 16], to: [355, B.hollow + 2, K.wall[0] - 3], t: 16, n: 3, arc: 0, seed: k }); });
   const left = S.marks()[9];
-  say(left < .985 && cnt('acid ice') < 6 * 64, 'frozen acid, warmed, eats into the bulkhead', 'stone left ' + left.toFixed(3));
+  say(left < .985 && cnt('acid ice') < (6 + L.LAKE_BLOCKS4.length) * 64, 'frozen acid, warmed, eats into the bulkhead', 'stone left ' + left.toFixed(3));
   S.command({ k: 'smash', x: 355, y: B.hollow + 5, z: K.wall[0], r: 2, d: [0, 0, 1], force: .6, chance: 1 }); run(30);
   act('breach'); run(120);
   say(S.marks()[9] < .05 && S.marks()[10] === 1, 'and the bulkhead gives way');

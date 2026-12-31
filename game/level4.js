@@ -38,7 +38,8 @@ function weakSpot4(cells, n, id) {
 // All of the asteroid breaks but its lowest cubes and the ridges round the edge of the map.
 // The walls of the sump shaft, of the passage at its foot and of the feed tank over it never break or melt either: one hole there
 // and the shaft drains into the mine instead of filling. (A woken sleeper, hammering at the field after the marshal, made one.)
-const KEEP_EDGE4 = 12, KEEP4 = [[R4.shaft.x0 - 8, R4.sump.z0 - 2, FEED4.hill[1], FEED4.hill[3], 4, MAPH], [STAIR4.x0 - 3, STAIR4.z0 - 3, STAIR4.x1 + 3, STAIR4.z1, 4, MAPH]];      // and the walls of the miners' stair, or its gate is dug round
+const KEEP_EDGE4 = 12, KEEP4 = [[R4.shaft.x0 - 8, R4.sump.z0 - 2, FEED4.hill[1], FEED4.hill[3], 4, MAPH], [STAIR4.x0 - 3, STAIR4.z0 - 3, STAIR4.x1 + 3, STAIR4.z1, 4, MAPH],
+  ...PANS4.map(p => [p.x0 - 2, p.z0 - 2, p.x1 + 2, p.z1 + 2, 4, B4.hollow - 1])];      // and the floor round each pan: a pan that is cracked holds no water, and the cable is never bridged      // and the walls of the miners' stair, or its gate is dug round
 function softWall4(i) {
   const x = i & XM, z = i >> XB & ZM, y = i >> YS;
   for (const [x0, z0, x1, z1, y0, y1] of KEEP4) if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && y >= y0 && y <= y1) return false;
@@ -117,6 +118,10 @@ function lake4() {
   fill4(T.x - T.half, B4.lakeBed - 2, T.z - T.half, T.x + T.half, T.top, T.z + T.half, (x, y, z) => y === T.top ? DARK : (y & 3) === 3 ? DARK : METAL);
   fill4(T.x - 1, T.top + 1, T.z + 2, T.x, T.top + 4, T.z + 3, DARK);            // the valve: a post with a red wheel
   fill4(T.x - 2, T.top + 5, T.z + 2, T.x + 1, T.top + 6, T.z + 3, REDP);
+  for (const [x, z] of LAKE_BLOCKS4) {                                        // shelves on the tower's four sides, a block of frozen acid on each
+    fill4(x - 1, LAKE_BLOCK_Y4 - 1, z - 1, x + BLOCK4, LAKE_BLOCK_Y4 - 1, z + BLOCK4, (X, Y, Z) => (X + Z) & 1 ? METAL : DARK);
+    fill4(x, LAKE_BLOCK_Y4, z, x + BLOCK4 - 1, LAKE_BLOCK_Y4 + BLOCK4 - 1, z + BLOCK4 - 1, ACIDICE);
+  }
 }
 // The Fall: a rock from the sky in a pool of its own meltwater, with its core still burning in a hollow on top.
 function fall4() {
@@ -244,6 +249,42 @@ function perch4([x, y, z]) { rock4(x - 1, y, z - 1, x + 1, y + 1, z + 1); }
 // freeze). The lid is all that holds it: see burst4.
 const POCKET4 = { r: 4.2, shell: 6, deep: 5 };
 const domed4 = (dx, dy, dz) => Math.hypot(dx, dy * 1.5, dz);
+// ---- Things to hide behind and break ----
+// Each stands on a level footing of ice (or on the floor it is given), corner at x, z. fn says what each cube is, 0 for none.
+function prop4(x, z, w, h, d, fn, y) {
+  let base = y;
+  if (!base) { base = Math.max(top4(x, z), top4(x + w - 1, z), top4(x, z + d - 1), top4(x + w - 1, z + d - 1)); rock4(x, base - 4, z, x + w - 1, base - 1, z + d - 1); }
+  fill4(x, base, z, x + w - 1, base + h - 1, z + d - 1, (X, Y, Z) => fn(X - x, Y - base, Z - z) || -1);
+}
+const PROPS4 = {
+  crate: (x, z, y) => prop4(x, z, 5, 5, 5, (a, y, b) => (a === 0 || a === 4) && (b === 0 || b === 4) || ((y === 0 || y === 4) && (a === 0 || a === 4 || b === 0 || b === 4)) ? DARK : PLASTIC, y),
+  barrel: (x, z, y) => prop4(x, z, 4, 6, 4, (a, y, b) => { const corner = (a === 0 || a === 3) && (b === 0 || b === 3), mid = a > 0 && a < 3 && b > 0 && b < 3; return corner ? 0 : mid ? (y === 2 ? TNT : y === 0 || y === 5 ? REDP : OIL) : y === 1 || y === 4 ? DARK : REDP; }, y),
+  // A sled of the miners': two runners, a deck, two boxes lashed on it.
+  sled: (x, z, y, turned) => prop4(x, z, turned ? 5 : 12, 4, turned ? 12 : 5, (a, y, b) => { const u = turned ? b : a, v = turned ? a : b; return y === 0 ? (v === 0 || v === 4 ? DARK : 0) : y === 1 ? METAL : v > 0 && v < 4 && u > 0 && u < 5 ? PLASTIC : v > 0 && v < 4 && u > 6 && u < 11 ? REDP : 0; }, y),
+  // A stack of pipe: five lengths, three, one.
+  pipes: (x, z, y, turned) => prop4(x, z, turned ? 5 : 14, 3, turned ? 14 : 5, (a, y, b) => { const u = turned ? b : a, v = turned ? a : b; return Math.abs(v - 2) > 2 - y ? 0 : u === 0 || u === 13 ? DARK : METAL; }, y),
+  // A pillar of glacier ice, left standing by the wind: bedrock, so it breaks and melts like the ground.
+  serac: (x, z) => {
+    const base = top4(x, z) - 2, h = 9 + Math.round(3 * hash4(x, z));
+    for (let k = 0; k <= h + 2; k++) { const r = k < h - 2 ? 2 : k < h + 1 ? 1 : 0; rock4(x - r, base + k, z - r + (r > 1 ? 1 : 0), x + r, base + k, z + r - (r > 1 ? 1 : 0)); if (r > 1) rock4(x - r + 1, base + k, z - r, x + r - 1, base + k, z + r); }
+  }
+};
+// Three places off the way. A cairn with a flag on top of the Curtain: only a steam pocket throws anyone that high. A hut the
+// glacier closed over, inside the Curtain: its cable still comes out of the east face with a lamp on the end, and the way in is
+// melted. A lookout on the canyon's east rim, round the back of the Header.
+function secrets4() {
+  const [[cx, , cz], [hx, hy, hz], [lx, ly, lz]] = SECRETS4;
+  const top = Math.max(top4(cx - 2, cz - 2), top4(cx + 2, cz + 2), top4(cx - 2, cz + 2), top4(cx + 2, cz - 2));
+  rock4(cx - 3, top - 5, cz - 3, cx + 3, top - 1, cz + 3);
+  fill4(cx - 2, top, cz - 2, cx + 2, top + 2, cz + 2, (X, Y, Z) => Math.abs(X - cx) + Math.abs(Z - cz) + (Y - top) * 2 <= 3 ? STONE : -1);
+  fill4(cx, top + 2, cz, cx, top + 10, cz, DARK); fill4(cx + 1, top + 8, cz, cx + 3, top + 10, cz, REDP);
+  air4(hx - 4, hy, hz - 4, hx + 4, hy + 12, hz + 4);
+  fill4(hx - 4, hy, hz - 4, hx + 4, hy + 12, hz + 4, (X, Y, Z) => (Math.abs(X - hx) === 4 && Math.abs(Z - hz) === 4) || (Y === hy + 12 && (Math.abs(X - hx) === 4 || Math.abs(Z - hz) === 4)) ? DARK : -1);
+  PROPS4.crate(hx - 3, hz + 0, hy);
+  fill4(hx + 4, hy + 4, hz, CURTAIN4.x1 + 2, hy + 4, hz, METAL); fill4(CURTAIN4.x1 + 2, hy + 3, hz - 1, CURTAIN4.x1 + 3, hy + 5, hz + 1, (X, Y, Z) => Y === hy + 4 && Z === hz ? CORE : DARK);
+  rock4(lx - 5, ly - 4, lz - 5, lx + 5, ly - 1, lz + 5);
+  fill4(lx - 4, ly, lz - 4, lx + 4, ly + 12, lz + 4, (X, Y, Z) => Y === ly + 12 ? METAL : Math.abs(X - lx) === 4 && Math.abs(Z - lz) === 4 ? DARK : X === lx - 4 && Y > ly + 1 && Y < ly + 5 && Math.abs(Z - lz) < 4 ? GLASS : -1);
+}
 // The miners' stair: thirty steps up through the plateau from the plain south of it, coming out in a slot in the high ice. A metal
 // door frame at its foot, and a field in the frame until the marshal has been on top.
 function stair4() {
@@ -329,6 +370,26 @@ function act4(m) {
   // The bulkhead, eaten thin, gives way. A block of frozen acid is lifted off its rack, or set down somewhere.
   if (m.what === 'breach' && !state4.breached) { state4.breached = true; const K = BULKHEAD4; for (let Y = B4.hollow; Y <= K.y1; Y++) for (let Z = K.wall[0]; Z <= K.wall[1]; Z++) for (let X = K.x0; X <= K.x1; X++) { const i = at(X, Y, Z); if (typeAt(i) === STONE) { if (rnd(i, 47) % 5) put(i, SMOKE); else fling(i, STONE, 0, .1, .2 + (rnd(i, 48) % 10) * .02); } } }
   if (m.what === 'take' && RACKS4[m.n]) { const [x, z] = RACKS4[m.n]; for (let Y = B4.hollow; Y < B4.hollow + BLOCK4; Y++) for (let Z = z; Z < z + BLOCK4; Z++) for (let X = x; X < x + BLOCK4; X++) if (typeAt(at(X, Y, Z)) === ACIDICE) put(at(X, Y, Z), EMPTY); }
+  if (m.what === 'takeL' && LAKE_BLOCKS4[m.n]) { const [x, z] = LAKE_BLOCKS4[m.n]; for (let Y = LAKE_BLOCK_Y4; Y < LAKE_BLOCK_Y4 + BLOCK4; Y++) for (let Z = z; Z < z + BLOCK4; Z++) for (let X = x; X < x + BLOCK4; X++) if (typeAt(at(X, Y, Z)) === ACIDICE) put(at(X, Y, Z), EMPTY); }
+  // The queen's charge scores the Lake: along the line the old ice loses its upper cube. What is left carries the marshal and not her.
+  if (m.what === 'score') {
+    const y = B4.lakeIce, n = Math.hypot(m.dx, m.dz) || 1, ux = m.dx / n, uz = m.dz / n;
+    for (let s = 0; s <= m.len; s += .5) for (let w = -m.w; w <= m.w; w++) {
+      const X = Math.floor(m.x + ux * s - uz * w), Z = Math.floor(m.z + uz * s + ux * w);
+      if (!inside(X, y + 1, Z)) continue;
+      const i = at(X, y + 1, Z);
+      if (typeAt(i) === ICE && typeAt(i - UP) === ICE && typeAt(i - 2 * UP) === WATER && rnd(i, 61) % 6) put(i, EMPTY);
+    }
+  }
+  // The water round the queen freezes: a collar of ice up to the level of the lid, with her standing in the hole in the middle.
+  if (m.what === 'collar') {
+    const X0 = Math.floor(m.x), Z0 = Math.floor(m.z), R = Math.ceil(m.r1), y = B4.lakeIce;
+    for (let Z = -R; Z <= R; Z++) for (let X = -R; X <= R; X++) {
+      const far = Math.hypot(X, Z);
+      if (far < m.r0 || far > m.r1 || !inside(X0 + X, y, Z0 + Z) || typeAt(at(X0 + X, y - 3, Z0 + Z)) !== WATER) continue;
+      for (let Y = y - 2; Y <= y + 1; Y++) { const i = at(X0 + X, Y, Z0 + Z), t = typeAt(i); if (t === WATER || t === EMPTY || t === STEAM) put(i, ICE); }
+    }
+  }
   if (m.what === 'set') { const X0 = Math.floor(m.x), Y0 = Math.floor(m.y), Z0 = Math.floor(m.z); for (let Y = Y0; Y < Y0 + BLOCK4; Y++) for (let Z = Z0; Z < Z0 + BLOCK4; Z++) for (let X = X0; X < X0 + BLOCK4; X++) if (inside(X, Y, Z) && airy(at(X, Y, Z))) put(at(X, Y, Z), ACIDICE); }
   // The feed valve: a field snaps across the foot of the shaft, and the plug high in its wall is drawn. The shaft fills from the top.
   if (m.what === 'feed' && !state4.feed) {
@@ -368,7 +429,7 @@ function act4(m) {
       if (far > m.r - (q % 100) * .008) continue;
       let wet = false;
       for (let Y = -5; Y <= -1; Y++) if (typeAt(at(X0 + X, Y0 + Y, Z0 + Z)) === WATER) wet = true;
-      if (wet) for (let Y = -3; Y <= 0; Y++) { const i = at(X0 + X, Y0 + Y, Z0 + Z); if (typeAt(i) === ICE) { if (q % 7) put(i, EMPTY); else fling(i, ICE, X * .03, .25, Z * .03); } }
+      if (wet) for (let Y = -3; Y <= 0; Y++) { const i = at(X0 + X, Y0 + Y, Z0 + Z); if (typeAt(i) === ICE) { if (q % 7 || m.clean) put(i, EMPTY); else fling(i, ICE, X * .03, .25, Z * .03); } }      // clean: no lumps left floating in the hole (the queen stood on one)
     }
     solidsChanged = true;
   }
@@ -442,6 +503,8 @@ function buildLevel() {
   for (const h of HAIL4) perch4(h);
   for (const p of POCKETS4) pocket4(p);
   stair4();
+  for (const [kind, x, z, y, turned] of COVER4) PROPS4[kind](x, z, y, turned);
+  secrets4();
   POCKET_ICE4 = POCKETS4.map(pocketIce4);
   // A crack in the Curtain's east face, to show where a tunnel might start.
   air4(CURTAIN4.x1 - 9, B4.ground, 242, CURTAIN4.x1 + 1, B4.ground + 13, 245);

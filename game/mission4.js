@@ -53,7 +53,7 @@ const CACHES = [
   ['burner', 282, 196, DEEP], ['arc', 336, 180, DEEP], ['medkit', 366, 196, DEEP], ['ammo', 368, 150, DEEP], ['burner', 342, 158, DEEP],
   ['freezer', 351, 210, B.hollow + 10], ['freezer', 358, 217, B.hollow + 10], ['medkit', 360, 210, B.hollow + 10],
   ['burner', 350, 190, HIGH], ['medkit', 344, 150, HIGH], ['ammo', 352, 120, HIGH],
-  ['bomber', 342, 288, UP], ['medkit', 338, 304, UP], ['ammo', 348, 318, UP], ['burner', 330, 296, UP],
+  ['bomber', 342, 288, UP], ['freezer', 346, 310, UP], ['medkit', 338, 304, UP], ['ammo', 348, 318, UP], ['burner', 330, 296, UP],
   ['ammo', 246, 412, UP], ['medkit', 268, 410, UP]
 ];
 
@@ -81,7 +81,7 @@ const PLACE_NOTES = [
 const unseen = () => ({ lit: 0, core: 0, struck: 0, panWater: [0, 0, 0], panIce: [1, 1, 1], bulk: 1, breached: 0, feed: 0, shaft: 0, plug: 1, wet: 0, wall: 0, joints: [1, 1, 1], pods: SLEEP4.map(() => 1), pockets: POCKETS4.map(() => 1) }), seen = unseen();
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, board: false, cage: false, west: false, core: false, carry: null, ember: 0, outSaid: false, lit: false, strikeIn: 0, struck: false, below: false, live: false,
-  taken: RACKS4.map(() => false), sets: 0, breached: false, feed: false, top: false, fuse: false, plug: false, flooded: false, boss: null, bossDown: false, valve: false, pumps: false, joint: [false, false, false], thawed: false,
+  secrets: SECRETS4.map(() => false), taken: RACKS4.map(() => false), lakeTaken: LAKE_BLOCKS4.map(() => false), rooted: 0, rootAt: null, inWater: 0, thinT: 0, locks: 0, eaten: 0, sets: 0, breached: false, feed: false, top: false, fuse: false, plug: false, flooded: false, boss: null, bossDown: false, valve: false, pumps: false, joint: [false, false, false], thawed: false,
   hold: HOSE, filled: false, frozen: false, near: false, endIn: 0, cold: 0, rises: [], wave: 0, waves: 0, notes: {}, zap: 0, nag: 0, lakeWave: 12, mineWave: 0, panDone: [false, false, false], woke: 0, drowned: 0,
   rocks: [], cores: [], hatch: [], showers: {}, lakeRock: 8, homeRock: 3, burst: POCKETS4.map(() => false), thrown: 0, hailers: false, wasGround: true, pvy: 0, underRock: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Object.assign(seen, unseen()); look(); } return M; };
@@ -118,6 +118,99 @@ function rises(m, dt) {
   }
 }
 const risen = () => G.enemies.filter(e => e.born2 && !e.dead).length + (M ? M.rises.length : 0);
+
+// ---- The queen ----
+// Her attacks are in dwellers4.js. Here is what the Lake does to her. On its old ice she mends. Ice one cube thick (her own
+// charges score it down to that, and so does water that froze lately) goes under her. In the water she stops mending, and after
+// seven seconds she leaps out. A burst of the freezer while she is in the water freezes a collar round her: eight seconds held,
+// her back open. A block of frozen acid thrown on her back then, and warmed by a few shots, takes a quarter of her.
+function leap(m, q, P) {
+  let tx = P.x, tz = P.z;
+  if (Math.hypot(P.x - LAKE4.x, P.z - LAKE4.z) > LAKE4.r || Math.hypot(P.x - q.x, P.z - q.z) > 60) { tx = (q.x + LAKE4.x) / 2; tz = (q.z + LAKE4.z) / 2 + 14; }      // nobody to leap at: back toward the middle
+  const d = Math.hypot(tx - q.x, tz - q.z) || 1;
+  q.lx2 = (tx - q.x) / d; q.lz2 = (tz - q.z) / d; q.vy = 46; q.ground = false; q.leap = 1.8; m.inWater = 0;
+  Fx.burst([q.x, B.lakeIce + 1, q.z], 40, { c: [.75, .92, 1], speed: 24, up: 26, life: .9, size: .4, glow: 0 }); Sound.growl(q.far); Sound.thump(q.far);
+}
+function queen(m, dt, P) {
+  const q = m.boss;
+  if (!q || q.dead || q.idle) return;
+  const wet = q.wet > .3, lake = Math.hypot(q.x - LAKE4.x, q.z - LAKE4.z) < LAKE4.r + 2, ice = B.lakeIce;
+  q.onLake = lake && !wet && !(q.locked > 0);
+  if (q.far < 110) tipOnce('queen', 'The rime queen', 'On the Lake\'s old ice she mends through her feet, and bullets barely mark her. She is too heavy for thin ice: where she has charged, the ice is scored down to one cube, and it will not carry her twice. A rock from the sky or a grenade holes it too. In the water she does not mend. Freeze her in there with the freezer and her back is open.');
+  if (q.onLake && q.ground && !(q.leap > 0)) {
+    if (q.hp < q.top) { q.hp = Math.min(q.top, q.hp + 20 * dt); if (Math.random() < dt * 16) Fx.burst([q.x + rand(-4, 4), q.y + .5, q.z + rand(-4, 4)], 1, { c: [.3, .9, .95], speed: 3, up: 11, life: .8, size: .25 }); }
+    if ((m.thinT -= dt) < 0) {                                // is what she stands on one cube of ice over water?
+      m.thinT = .2;
+      const y = Math.floor(q.y + .01);
+      let thin = 0;
+      for (const [ax, az] of [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) { const x = Math.floor(q.x + ax), z = Math.floor(q.z + az); let Y = y - 1; if (World.mat(x, Y, z) === 0) Y--; if (World.mat(x, Y, z) === 6 && World.mat(x, Y - 1, z) === 8) thin++; }      // her feet span a groove: she rests on its edges
+      // It goes, wide enough that she cannot stand on the rim of the hole.
+      if (thin >= 3) { cmd({ k: 'act', what: 'crack', x: q.x, y, z: q.z, r: 8.5, clean: true }); q.stun = Math.max(q.stun, 1.3); q.vx = q.vz = 0; q.state = 'move'; q.act = 0; Fx.burst([q.x, y, q.z], 40, { c: [.8, .94, 1], speed: 22, up: 18, life: .8, size: .4, glow: 0 }); Sound.hit('glass', q.far); Sound.thump(q.far); m.thinT = 1.5; }
+    }
+  }
+  if (wet) {
+    m.inWater += dt;
+    if (q.y < ice - 5 && !(q.leap > 0)) { q.y = Math.min(ice - 5, q.y + 16 * dt); q.vy = 0; }      // she swims with her back out of the water, where a gun can reach it
+    tipOnce('queenwet', 'She is in the water', 'She does not mend there, and the gun bites. Freeze the water round her with the freezer and she is held, her back open. Left alone she climbs out in a few seconds.');
+    if (!(q.locked > 0) && q.frozen > 0 && m.inWater > .4) {
+      q.locked = 8; m.locks++; q.held = [q.x, ice - 5, q.z];
+      cmd({ k: 'act', what: 'collar', x: q.x, z: q.z, r0: 5.8, r1: 9.5 }); Sound.hit('glass', 0); Sound.charge(0);
+      say('She is frozen in', m.carry === 'acid' ? 'Throw the block onto her back.' : 'Eight seconds, and her back is open. The blocks of frozen acid on the tower are for this.', 4);
+    } else if (!(q.locked > 0) && !(q.leap > 0) && m.inWater > 7) leap(m, q, P);
+  } else if (!(q.leap > 0)) m.inWater = 0;
+  if (q.locked > 0) {
+    q.locked -= dt; q.stun = Math.max(q.stun, .25); q.vx = q.vy = q.vz = 0;
+    [q.x, q.y, q.z] = q.held;                                 // the freezer's own sheet forms round her too, and would lift her out of it
+    if (Math.random() < dt * 24) Fx.cube([q.x + rand(-6, 6), ice + 2 + rand(0, 3), q.z + rand(-6, 6)], .5, [.7, .93, 1], 1.5);
+    if (q.acid > 0) {
+      Fx.glow([q.x, q.y + 13, q.z], 26, [.7, 1.8, .3]);
+      if (q.warmed >= 18) {
+        q.acid = 0; q.warmed = 0; m.eaten++;
+        Enemies.damage(q, q.top / 4, null, null, 'eaten');
+        Fx.burst([q.x, q.y + 12, q.z], 50, { c: [.6, 1, .2], speed: 26, up: 16, life: 1, size: .45 }); Sound.hit('glass', 0); Sound.spit(0);
+        cmd({ k: 'fill', x: q.x + 7.5, y: ice + 1.5, z: q.z, r: 2, t: 11 });
+        if (!q.dead) say('', 'The acid takes a quarter of her.', 3);
+      }
+    }
+    if (q.locked <= 0 && !q.dead) {                           // she breaks out, and more of the lake goes with her
+      if (q.acid > 0) { q.acid = 0; cmd({ k: 'act', what: 'set', x: q.x + 10, y: ice + 2, z: q.z - 2 }); }
+      cmd({ k: 'act', what: 'crack', x: q.x, y: ice + 2, z: q.z, r: 10, clean: true });
+      leap(m, q, P);
+    }
+  }
+  if (q.leap > 0) {                                           // in the air: a stunned body is carried by its own speed
+    q.leap -= dt; q.stun = Math.max(q.stun, .1); q.vx = q.lx2 * 22; q.vz = q.lz2 * 22;
+    if (q.ground && q.leap < 1.3) q.leap = 0;
+  }
+}
+
+// ---- Two pictures ----
+// Pale Anchor from straight above, one dot for every four cubes: taken at touchdown and again at take-off, and shown side by
+// side on the end screen. Every crater, the strike, the drowned canyon and the holes in the Lake are in the second one.
+function snap() {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data, high = new Float32Array(N * N), kind = new Uint8Array(N * N);
+  for (let pz = 0; pz < N; pz++) for (let px = 0; px < N; px++) {
+    const x = px * 4 + 2, z = pz * 4 + 2;
+    let y = MAPH - 2, t = 0;
+    for (; y > 1; y--) { t = World.mat(x, y, z); if (t !== 0 && t !== 13 && t !== 14 && t !== 15 && t !== 33) break; }
+    high[pz * N + px] = y; kind[pz * N + px] = t;
+  }
+  for (let pz = 0; pz < N; pz++) for (let px = 0; px < N; px++) {
+    const i = pz * N + px, y = high[i], t = kind[i], west = high[pz * N + Math.max(0, px - 1)], north = high[Math.max(0, pz - 1) * N + px];
+    let col = t === 8 ? [.1, .3, .62] : t === 6 ? [.72, .9, 1] : t === 1 ? (y >= B.rock ? [.62, .76, .86] : [.34, .38, .44]) : t === 2 ? [.4, .4, .42] : t === 10 || t === 12 || t === 16 ? [1, .55, .15] : t === 11 || t === 38 ? [.5, .9, .25] : t === 25 ? [.85, .82, .7] : t === 9 ? [.25, .2, .12] : [.3, .33, .38];
+    const lit = t === 8 ? 1 : clamp(.62 + (y - 50) / 150 + (y - west) * .05 + (y - north) * .05, .3, 1.25);
+    d[i * 4] = Math.min(255, col[0] * lit * 255); d[i * 4 + 1] = Math.min(255, col[1] * lit * 255); d[i * 4 + 2] = Math.min(255, col[2] * lit * 255); d[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+function framed(c, words) {
+  const f = document.createElement('figure'); f.style.cssText = 'margin:0;text-align:center;font-size:13px;opacity:.9';
+  c.style.cssText = 'position:static;inset:auto;width:230px;height:230px;image-rendering:pixelated;border:1px solid rgba(160,220,255,.5);display:block;margin-bottom:6px';
+  const cap = document.createElement('figcaption'); cap.textContent = words; f.append(c, cap);
+  return f;
+}
 
 // ---- The showers ----
 // Rocks from the field. A shower is called ahead of time, and every rock shows a ring on the ground for three seconds before it
@@ -202,7 +295,7 @@ const mission = {
   PLACES: L, STAGES, POSTS, AMBUSHES: [], CACHES, CHECKS: [], SECRETS: [],
   lead: 'Level four. The Meridian came off the desert with her coolant boiled away, and she will not jump dry. Pale Anchor is an asteroid of ice with an old ice mine on it, in the middle of a field of rocks: she has put down beside it to fill her tanks. The mine is dead and frozen. Wake it: heat, then power, then water.',
   loading: 'Loading the ice',
-  intro: ['Pale Anchor', 'A quarter of the pull you are used to: hold the jump and it goes four times as high, tap it for a hop, and you come down slowly. The Ice Works is north, up the valley under the pipe.'],
+  intro: ['Pale Anchor', 'A quarter of the pull you are used to: hold the jump and it goes four times as high, tap it for a hop, and you come down slowly. The field is still coming down round her. The Ice Works is north, up the valley under the pipe.'],
   space: -2,
   orbit: [256, 64, 428, 84, 40],                               // the title screen's camera: round the ship in the Bowl
   traits: { 1: ['Glacier', 'the asteroid itself: it chips, a blast holes it, and anything hot melts it to water. Under the ice it is rock, which only breaks'], 6: ['Clear ice', 'it shatters, melts and floats'], 2: ['Miners\' stone', 'bullets do not mark it: acid eats it'], 9: ['Pump oil', 'it burns, and fire runs along it'] },
@@ -233,6 +326,8 @@ const mission = {
   },
 
   // A rime crawler asks whether anything is keeping it warm: a live ember carried close by, or the lit furnace.
+  pictures() { const m = state(); return m.pic0 ? [framed(m.pic0, 'Pale Anchor at touchdown'), framed(snap(), 'And at take-off')] : []; },
+  root(secs) { const m = state(), P = G.player; if (m.rooted > 0 || P.dead) return; m.rooted = secs; m.rootAt = [P.x, P.z]; Sound.hit('glass', 0); say('', 'Your feet are frozen to the ice.', 2); },
   warm(e) {
     const m = state();
     return (m.carry === 'ember' && m.ember > 0 && e.far < 9) || (m.lit && Math.hypot(e.x - L.furnace[0], e.z - L.furnace[2]) < 16 && e.y > B.rock) || byCore(m, e, 11);
@@ -247,7 +342,11 @@ const mission = {
     if (m.core && !m.lit && m.carry === 'ember' && m.ember <= 0 && at(L.core, 10)) return ['relight', 'Light the ember again at the rock'];
     if (!m.lit && at(L.furnace, 8)) return m.carry === 'ember' && m.ember > 0 ? ['furnace', 'Light the furnace'] : ['', m.carry === 'ember' ? 'The ember is dead. The rock in the Fall will light it again.' : 'Cold. It wants a live ember, and nothing on this rock burns by itself.'];
     if (!m.live && at(L.breaker, 8)) return ['breaker', 'Throw the breaker'];
-    if (m.carry === 'acid') return at(L.bulkhead, 13) && !m.breached ? ['setacid', 'Set the block against the bulkhead'] : ['dropacid', 'Put the block down'];
+    if (m.carry === 'acid' && m.boss && !m.boss.dead && m.boss.locked > 0 && Math.hypot(P.x - m.boss.x, P.z - m.boss.z) < 36) return ['throwacid', 'Throw the block onto her back'];
+    if (!m.carry && m.boss && !m.boss.dead && !m.boss.idle) {
+      const n = LAKE_BLOCKS4.findIndex(([x, z], k) => !m.lakeTaken[k] && Math.hypot(x + 2 - P.x, z + 2 - P.z) < 9 && Math.abs(P.y - LAKE_BLOCK_Y4) < 12);
+      if (n >= 0) return ['lblock' + n, 'Take a block of frozen acid'];
+    }
     if (!m.breached && !m.carry && below(P) && inBox(P, R.store.x0, R.store.x1, R.store.z0, R.store.z1) && m.taken.some(t => !t)) {
       const n = RACKS4.findIndex(([x, z], k) => !m.taken[k] && Math.hypot(x + 2 - P.x, z + 2 - P.z) < 9);
       if (n >= 0) return ['block' + n, 'Take a block of frozen acid'];
@@ -261,6 +360,8 @@ const mission = {
     }
     if (m.filled && near(L.ramp, 11) && Math.abs(P.y - L.ramp[1]) < 10 && !m.endIn) return ['helm', 'Take off'];
     if (!m.filled && near(L.ramp, 9) && Math.abs(P.y - L.ramp[1]) < 10) return ['', 'She will not jump dry. Her tanks are empty.'];
+    // Last, so that a block still in his arms never stands between the marshal and a valve, a lever or the helm.
+    if (m.carry === 'acid') return at(L.bulkhead, 13) && !m.breached ? ['setacid', 'Set the block against the bulkhead'] : ['dropacid', 'Put the block down'];
     return null;
   },
   use(id) {
@@ -290,6 +391,15 @@ const mission = {
       const n = +id.slice(5);
       m.taken[n] = true; m.carry = 'acid'; cmd({ k: 'act', what: 'take', n }); Sound.pickup();
       say('Frozen acid', 'Harmless while it is cold. The bulkhead is in the south wall of the gallery, at its east end.', 6);
+    } else if (id.startsWith('lblock')) {
+      const n = +id.slice(6);
+      m.lakeTaken[n] = true; m.carry = 'acid'; cmd({ k: 'act', what: 'takeL', n }); Sound.pickup();
+      say('Frozen acid', 'Harmless while it is cold. Get her into the water, freeze her in, and throw it on her back.', 5);
+    } else if (id === 'throwacid') {
+      const q = m.boss;
+      m.carry = null; q.acid = 1; q.warmed = 0; Sound.thump(0);
+      Fx.burst([q.x, q.y + 12, q.z], 16, { c: [.6, 1, .3], speed: 10, up: 8, life: .6, size: .35 });
+      say('', 'The block is on her back. Warm it: shoot it.', 4);
     } else if (id === 'setacid') {
       const K = BULKHEAD4, x = K.x0 + 3 + (m.sets % 3) * 4;
       m.carry = null; m.sets++; cmd({ k: 'act', what: 'set', x, y: B.hollow, z: K.wall[0] - 4 }); Sound.thump(0);
@@ -326,7 +436,7 @@ const mission = {
     if (inBox(P, YARD4.x0, YARD4.x1, YARD4.z0, YARD4.z1 + 6)) m.atWorks = true;
     if (P.x < CURTAIN4.x0 - 1) m.west = true;
     if (m.struck && below(P) && inBox(P, R.gallery.x0 - 4, R.gallery.x1 + 4, R.store.z0 - 4, R.shaft.z1 + 4)) m.below = true;
-    if (m.feed && !m.top && P.ground && P.y >= B.high - 1 && P.x > PLATEAU4.x0 && P.z < PLATEAU4.z1 + 1) { m.top = true; cmd({ k: 'act', what: 'stair' }); }      // the field at the foot of the miners' stair goes: whoever falls off the high ice can walk back up
+    if (m.feed && !m.top && P.y >= B.high - 1 && P.x > PLATEAU4.x0 && P.z < PLATEAU4.z1 + 1) { m.top = true; cmd({ k: 'act', what: 'stair' }); Sound.door(); }      // the field at the foot of the miners' stair goes: whoever falls off the high ice can walk back up. Coming up out of the shaft counts, feet on the ice or not: a long jump from the water carries clean over the south edge
     if (m.core) m.west = true;
     return [m.board || (m.atWorks && m.cage), m.cage, m.west, m.core, m.lit, m.below, m.live, m.breached, m.feed, m.top, m.flooded, m.valve, m.pumps, m.thawed, m.filled];
   },
@@ -372,6 +482,20 @@ const mission = {
     World.gravity = GRAVITY;
     m.flung = Math.max(0, (m.flung || 0) - dt); P.hop = m.flung > 0 ? 0 : 10;      // a jump is cut short when the key is let go, but not a throw by steam or a blast
     if (G.phase === 'intro' && Math.hypot(P.x - L.start[0], P.z - L.start[2]) > 30) G.phase = 'out';
+    // ---- The opening ----
+    // The Meridian has threaded the field and put down a moment ago: she is still settling, rocks cross the sky, and one comes
+    // down in front of her door while the marshal is still at the helm. It leaves the first boulder to stand behind.
+    if (!m.pic0 && m.t > 1.5 && World.mat(256, 2, 256) !== 0) m.pic0 = snap();
+    if (!m.began) { m.began = true; m.sky = 10; m.rocks.push({ x: 244, z: 398, hot: false, t: WARN + 2.5, mites: 0 }); Sound.thump(0); Sound.door(); }
+    if (m.sky > 0) {
+      m.sky -= dt; G.shake = Math.max(G.shake, .4 * (m.sky / 10) ** 2);
+      if ((m.skyT = (m.skyT || 0) - dt) < 0) {
+        m.skyT = rand(.2, .6);
+        const hot = Math.random() < .3, a = [P.x + rand(-170, 170), B.ground + rand(70, 170), P.z - rand(70, 240)], side = Math.random() < .5 ? -1 : 1, b = [a[0] + side * rand(50, 110), a[1] - rand(10, 40), a[2] + rand(-30, 30)];
+        Fx.tracer(a, b, hot ? [1, .7, .3] : [.75, .9, 1], 1.6, .45); Fx.light(b, 60, hot ? [3, 1.5, .4] : [.8, 1.6, 3], .3);
+        if (Math.random() < .25) Sound.boom(4, 260);
+      }
+    }
     // ---- Places, named once ----
     if (!G.msg) for (const [name, there, text] of PLACE_NOTES) if (!m.notes[name] && there(P)) { m.notes[name] = true; say(name, text, 6); break; }
 
@@ -506,12 +630,25 @@ const mission = {
     // ---- The Lake and the queen ----
     if (!m.boss) { m.boss = G.enemies.find(e => e.type === 'queen') || null; }
     if (m.boss && m.boss.dead && !m.bossDown) { m.bossDown = true; say('The queen is down', 'The valve is on top of the intake tower.', 5); }
-    if (m.boss && !m.boss.dead && !m.boss.idle && (m.lakeWave -= dt) < 0) { m.lakeWave = 16; if (risen() < 4) rise(m, 'lake', 2); }
+    if (m.boss && !m.boss.dead && !m.boss.idle && (m.lakeWave -= dt) < 0) {      // her call: crawlers out of the holes round the shore
+      m.lakeWave = 20;
+      if (risen() < 2 && !(m.boss.locked > 0)) { rise(m, 'lake', 2); m.boss.stun = Math.max(m.boss.stun, 1); Sound.growl(0); Fx.burst([m.boss.x, m.boss.y + 14, m.boss.z], 30, { c: [.4, .9, 1], speed: 30, up: 10, life: .8, size: .4 }); tipOnce('call', 'She calls', 'Crawlers come up through the ice round the shore when she calls. Fire stops their mending.'); }
+    }
+    queen(m, dt, P);
+    SECRETS4.forEach(([x, y, z, r, name, loot], k) => {
+      if (m.secrets[k] || Math.hypot(P.x - x, P.z - z) > r || Math.abs(P.y - y) > 8 || !P.ground) return;
+      m.secrets[k] = true; Sound.ui();
+      say('Secret found', name + '. ' + m.secrets.filter(Boolean).length + ' of ' + SECRETS4.length + '.', 4);
+      loot.forEach((kind, n) => G.drop(kind, P.x + (n ? 3 : -3), P.y + 1, P.z));
+    });
+    if (m.rooted > 0) {                                       // her breath: feet frozen to the ice
+      m.rooted -= dt; P.x = m.rootAt[0]; P.z = m.rootAt[1]; P.vx = P.vz = 0; if (P.vy > 0) P.vy = 0;
+      if (Math.random() < dt * 30) Fx.cube([P.x + rand(-1.5, 1.5), P.y + rand(0, 2), P.z + rand(-1.5, 1.5)], .45, [.75, .94, 1], 1.4);
+    }
     // Cold water: nothing but the crawlers lasts in it.
     for (const e of G.enemies) {
-      if (e.dead || e.T.fly || e.type === 'rime' || !(e.wet > .45) || !coldHere(m, e)) continue;
+      if (e.dead || e.T.fly || e.type === 'rime' || e.type === 'queen' || !(e.wet > .45) || !coldHere(m, e)) continue;
       Enemies.damage(e, (e.T.big ? 55 : 30) * dt, null, null, 'cold');
-      if (e === m.boss) tipOnce('thinice', 'Thin ice', 'She is in the water, and it is killing her. Anything heavy that goes through the ice of the Lake stays there.');
     }
     const inCold = !P.dead && P.wet > .55 && coldHere(m, P);
     m.cold = clamp(m.cold + (inCold ? dt / 3 : -dt / 2), 0, 1);
@@ -568,8 +705,8 @@ const mission = {
 
   ending(won, clock) {
     const m = state(), mins = G.time / 60;
-    const points = (mins < 18 ? 2 : mins < 28 ? 1 : 0) + (G.downs === 0 ? 2 : 1) + (m.drowned >= 4 ? 1 : 0) + (m.woke <= 2 ? 1 : 0) + (m.sets <= 1 ? 1 : 0), rating = points >= 6 ? 'S' : points >= 5 ? 'A' : points >= 3 ? 'B' : 'C';
-    return won ? ['Level four complete: rating ' + rating, `The Meridian is off Pale Anchor with full tanks, and the Ice Works is running for whoever comes next. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Crawlers drowned with their nests: ${m.drowned}. Sleepers woken: ${m.woke} of ${SLEEP4.length}. Blocks of acid used: ${m.sets}.`]
+    const points = (mins < 18 ? 2 : mins < 28 ? 1 : 0) + (G.downs === 0 ? 2 : 1) + (m.drowned >= 4 ? 1 : 0) + (m.woke <= 2 ? 1 : 0) + (m.sets <= 1 ? 1 : 0) + (m.secrets.every(Boolean) ? 1 : 0), rating = points >= 6 ? 'S' : points >= 5 ? 'A' : points >= 3 ? 'B' : 'C';
+    return won ? ['Level four complete: rating ' + rating, `The Meridian is off Pale Anchor with full tanks, and the Ice Works is running for whoever comes next. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Crawlers drowned with their nests: ${m.drowned}. Sleepers woken: ${m.woke} of ${SLEEP4.length}. Blocks of acid used: ${m.sets + m.eaten}. Secrets found: ${m.secrets.filter(Boolean).length} of ${SECRETS4.length}.`]
       : ['You are down', `You got as far as "${STAGES[G.stage].title}". Kills ${G.kills}. Time ${clock(G.time)}.`];
   },
   hud({ label, bar, S, H, cx, rx, ry, RED, AMBER, TEAL }) {
@@ -585,8 +722,8 @@ const mission = {
       bar(cx - 80 * S, y + 6 * S, 160 * S, 7 * S, m.cold, col);
     }
     if (m.boss && !m.boss.dead && !m.boss.idle) {
-      const w = Math.min(cx, 520 * S), y = 64 * S, wet = m.boss.wet > .45;
-      label(wet ? 'RIME QUEEN  IN THE WATER' : 'RIME QUEEN', cx, y - 6 * S, 16, wet ? AMBER : TEAL, 'center', 700); bar(cx - w / 2, y, w, 10 * S, m.boss.hp / m.boss.top, RED);
+      const q = m.boss, w = Math.min(cx, 520 * S), y = 64 * S, wet = q.wet > .3, held = q.locked > 0;
+      label(held ? 'RIME QUEEN  FROZEN IN  ' + Math.ceil(q.locked) + ' s' + (q.acid > 0 ? '  SHOOT THE BLOCK' : '') : wet ? 'RIME QUEEN  IN THE WATER' : q.onLake && q.hp < q.top ? 'RIME QUEEN  MENDING ON THE ICE' : 'RIME QUEEN', cx, y - 6 * S, 16, held || wet ? AMBER : TEAL, 'center', 700); bar(cx - w / 2, y, w, 10 * S, m.boss.hp / m.boss.top, RED);
     }
     if (m.underRock > 0) label('IN THE RING  MOVE', cx, H * .68, 15, RED, 'center', 700);
     if (m.strikeIn > 0) { label('IMPACT  0:' + String(Math.ceil(m.strikeIn)).padStart(2, '0'), rx, ry + 2 * S, 18, RED, 'right', 700); bar(rx - 190 * S, ry + 9 * S, 184 * S, 8 * S, 1 - m.strikeIn / 16, RED); }

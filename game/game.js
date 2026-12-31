@@ -284,6 +284,7 @@ function finish(won) {
   $('endText').textContent = won ? `The rescue ship has you. Time ${clock(G.time)}. Kills ${G.kills}. Damage taken: ${Math.round(G.took)}. Secrets found: ${found} of ${SECRETS.length}. Nests destroyed: ${burned} of ${NEST_N}. The alarm ${quiet ? 'never got through' : 'got through'}. The siege mech ${G.mechDead ? 'destroyed' : 'left standing'}.`
     : `You got as far as ${G.check ? G.check[2] : 'the ship'}. Kills ${G.kills}. Time ${clock(G.time)}. The mission starts again from the beginning.`;
   if (G.mission) [$('endTitle').textContent, $('endText').textContent] = G.mission.ending(won, clock);
+  { let pics = $('endPics'); if (!pics) { pics = document.createElement('div'); pics.id = 'endPics'; pics.style.cssText = 'display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:12px 0'; $('endText').after(pics); } pics.replaceChildren(...(won && G.mission && G.mission.pictures ? G.mission.pictures() : [])); }      // a mission may show pictures under its closing words
   $('next').hidden = !(won && MISSIONS[G.levelNo + 1] && !MISSIONS[G.levelNo + 1].draft);
   // Going down ends the mission: there is no coming back at a checkpoint, only the mission from its start, on a fresh map.
   $('retry').hidden = true;
