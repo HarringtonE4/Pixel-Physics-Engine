@@ -24,6 +24,7 @@ const FUSE4 = { x0: 372, x1: 406, z: 116, y: 91, pan: [407, 422, 112, 120] };   
 const CANYON4 = { x0: 380, x1: 450, z0: 122, z1: 199 };                    // the canyon under the dam
 const CHANNEL4 = { x0: 404, x1: 426, z0: 200, z1: 233, wall: [214, 220] }; // its way out to the Lake, and the wall of nest across that
 const PLATEAU4 = { x0: 330, x1: 379, z0: 100, z1: 236 };                   // the high ice west of the canyon: the sump's shaft comes up in it
+const STAIR4 = { x0: 334, x1: 338, z0: 206, z1: 236, high: 13 };            // the miners' stair, cut up through the plateau from its south foot. A field shuts the foot until the marshal has stood on top: whoever falls off the high ice walks back up
 
 // The Hollows. Each room: the first and last cube of air each way.
 const ROOMS4 = {
@@ -61,6 +62,12 @@ const BURROWS4 = [[236, 372, 'run'], [276, 352, 'run'], [246, 318, 'run'], [214,
 // The nests in the canyon: mounds the flood drowns. [x, z].
 const NESTS4 = [[398, 140], [430, 150], [412, 172], [392, 186], [438, 184]];
 const TOWER4 = { x: 410, z: 304, half: 4, top: 64 };                       // the intake tower in the middle of the Lake
+// Hailers hang under ledges: on the Curtain's east face either side of the crack, from the roof of the cable gallery, and on the
+// east wall of the canyon and its channel. [x, y, z] is the middle cube of the ledge's lower layer (it is 3 x 2 x 3), and the last
+// word says which way the wall it stands out from lies.
+const HAIL4 = [[181, 96, 224, 'w'], [181, 98, 262, 'w'], [318, 44, 194, 'up'], [346, 44, 181, 'up'], [449, 84, 150, 'e'], [449, 86, 186, 'e'], [425, 80, 226, 'e']];
+// Steam pockets: a pit of water under a low dome of clear ice. [x, z]. One on the Run, one in the Fall's crater, one in the canyon under the dam.
+const POCKETS4 = [[264, 330], [104, 243], [388, 132]];
 
 // The ground: the first cube of air over each square. Everything under it is solid, rock below BASE4.rock and glacier above.
 function hash4(x, z) { let h = Math.imul(x | 0, 0x9E3779B1) ^ Math.imul(z | 0, 0x85EBCA6B); h = Math.imul(h ^ (h >>> 15), 0x2C1B3C6D); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }

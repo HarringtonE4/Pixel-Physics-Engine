@@ -44,7 +44,7 @@ let awake = new Uint8Array(CHUNKS), next = new Uint8Array(CHUNKS);
 // since they were last looked through.
 const solidIn = new Uint8Array(CHUNKS), recount = new Uint8Array(CHUNKS).fill(1);
 let tick = 0, now = 0, skipResting = true;
-let cold = null;                                           // a frozen level sets this: { at(i): may water freeze here, ice(i): is this cube of bedrock glacier ice, melt: % a tick beside heat }
+let cold = null;                                           // a frozen level sets this: { at(i): may water freeze here, ice(i): is this cube of bedrock glacier ice, melts(i): does a flame melt it, melt: % a tick beside heat }
 let epoch = 0;                                             // which building of the level this is, as the page counts them
 const stamped = new Int32Array(BW * BD * CH * 3);
 
@@ -1283,13 +1283,24 @@ function canFlow(i, t) {
   return false;
 }
 
+// A cube of glacier melts: one in five leaves water. What it leaves hanging in the air by one face or none goes with it. Bedrock
+// does not fall, so without this a melted tunnel is strung with single cubes of ice that stop whoever walks through it.
+function thaw(n) {
+  unwall(n); if (rnd(n, 77) % 5 === 0) put(n, WATER);
+  for (let j = 0; j < 6; j++) {
+    const m = n + D6[j]; if ((cell[m] & 255) !== WALL || !cold.ice(m)) continue;
+    let held = 0; for (let k = 0; k < 6; k++) { const u = cell[m + D6[k]] & 255; if (u === WALL || SOLID[u]) held++; }
+    if (held < 2) thaw(m);
+  }
+}
+
 // Lights, melts or boils what it touches. Returns true if water put this cube out.
 function heat(i, t) {
   for (let j = 0; j < 6; j++) {
     const n = i + D6[j], u = typeAt(n);
     if (u === WATER && t !== BURNOIL) { put(n, STEAM); put(i, t === LAVA ? STONE : SMOKE); return true; }
     if (u === MUD || u === WETSAND) { wake(i); if (rnd(n, 64) % 100 < 3) put(n, u === MUD ? DIRT : SAND); continue; }        // heat dries it
-    if (u === WALL && cold !== null && cold.ice(n)) { wake(i); if (rnd(n, 10 + j) % 100 < cold.melt) { unwall(n); if (rnd(n, 77) % 5 === 0) put(n, WATER); } continue; }      // glacier ice
+    if (u === WALL && cold !== null && cold.melts(n)) { wake(i); if (rnd(n, 10 + j) % 100 < cold.melt) thaw(n); continue; }      // glacier ice
     if (!BURN[u] && !MELT[u]) continue;
     wake(i);
     const r = rnd(n, 10 + j);
@@ -1563,7 +1574,7 @@ function shatterGlass(x, y, z, r, d) {
 function burn({ c: [x, y, z], n = [0, 1, 0] }) {
   if (!inside(x, y, z)) return;
   const i = at(x, y, z), t = typeAt(i), r = rnd(i, 84 + tick % 11);
-  if (t === WALL && cold !== null && cold.ice(i)) { unwall(i); if (rnd(i, 77) % 5 === 0) put(i, WATER); }
+  if (t === WALL && cold !== null && cold.melts(i)) thaw(i);
   else if (t === ICE || t === SNOW) put(i, WATER);
   else if (t === ACIDICE) put(i, ACID);
   else if (t === WATER) put(i, STEAM);

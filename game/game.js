@@ -719,6 +719,7 @@ function playerStep(dt) {
   if (P.crouch) P.sprint = false;
   const speed = (P.sprint ? 52 : P.aiming ? 21 : 34) * (P.chill > 0 ? .5 : 1) * (P.crouch ? .5 : 1), jump = down('jump') && !P.crouch, bx = P.x, bz = P.z;
   World.move(P, dt, gx, gz, speed, jump);
+  if (P.hop && !jump && P.vy > P.hop && !P.ground && P.wet < .3) P.vy -= (P.vy - P.hop) * Math.min(1, dt * 14);      // where a mission says so (low gravity), letting go of the key cuts a jump short: tap for a hop, hold for the whole leap
   const moved = Math.hypot(P.x - bx, P.z - bz), stride = Math.sin(P.walk);
   P.walk += moved * .55; P.swing = mix(P.swing, clamp(moved / dt / 34, 0, 1.4), Math.min(1, dt * 10));
   if (P.ground && moved > .05 && stride * Math.sin(P.walk) < 0) Sound.step(SOUNDS[World.mat(Math.floor(P.x), Math.floor(P.y - .5), Math.floor(P.z))] || 'dirt');
