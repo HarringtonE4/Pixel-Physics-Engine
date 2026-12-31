@@ -72,8 +72,13 @@ function spawn(type, kind, x, z, post) {
 // ---- Getting about ----
 // Is there fire, burning oil, acid, lava or embers at its feet, `far` cubes along (x, z) from where it stands?
 function foul(e, x, z, far) {
-  const X = Math.floor(e.x + x * far), Z = Math.floor(e.z + z * far);
-  for (const up of [.5, 1.5]) { const m = World.mat(X, Math.floor(e.y + up), Z); if (m === 13 || m === 16 || m === 11 || m === 10 || m === 12) return true; }
+  const X = Math.floor(e.x + x * far), Z = Math.floor(e.z + z * far), at = Math.floor(e.y);
+  // From head height down to a step below its feet (further in the air): fire on lower ground counts, what lies under a floor does not.
+  for (let y = at + 2, low = at - (e.ground ? 3 : 12); y >= low; y--) {
+    const m = World.mat(X, y, Z);
+    if (m === 13 || m === 16 || m === 11 || m === 10 || m === 12) return true;
+    if (y < at && m !== 0 && m !== 14 && m !== 15 && m !== 9 && m !== 8) return false;
+  }
   return false;
 }
 // Walks toward a place, by the known way if there is one. Returns how long it has been held up.
@@ -89,14 +94,23 @@ function go(e, dt, tx, tz, speed, field = G.field, face = true) {
   gx += e.px; gz += e.pz;
   const m = Math.hypot(gx, gz);
   if (m > 1) { gx /= m; gz /= m; }
+  let held = false;                  // stopped on purpose, at the edge of fire: not stuck, so no jump and no detour
   // Raiders do not walk into fire, acid or lava: they look for a way round it, or stop. (Skitters run straight in.)
-  if (e.type === 'raider' && m > .1 && speed > 0 && !foul(e, 0, 0, 0) && (foul(e, gx, gz, 2.5) || foul(e, gx, gz, 5))) {
+  if (e.type === 'raider' && speed > 0 && foul(e, 0, 0, 0)) {
+    // Standing in it (it spread, or it was thrown there): out by the nearest clear ground, the way it was going first.
+    const hx = m > .1 ? gx : Math.sin(e.yaw), hz = m > .1 ? gz : Math.cos(e.yaw);
+    out: for (const far of [3, 6, 10]) for (const a of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, 3.14]) {
+      const c = Math.cos(a), s = Math.sin(a), x = hx * c - hz * s, z = hz * c + hx * s;
+      if (!foul(e, x, z, far)) { gx = x; gz = z; break out; }
+    }
+  } else if (e.type === 'raider' && m > .1 && speed > 0 && (foul(e, gx, gz, 2.5) || foul(e, gx, gz, 5))) {
     let found = false;
+    held = true;
     for (const a of [.9, -.9, 1.7, -1.7]) {
       const c = Math.cos(a * e.side), s = Math.sin(a * e.side), x = gx * c - gz * s, z = gz * c + gx * s;
       if (!foul(e, x, z, 2.5) && !foul(e, x, z, 5)) { gx = x; gz = z; found = true; break; }
     }
-    if (!found) gx = gz = 0;
+    if (found) held = false; else gx = gz = 0;
   }
   const bx = e.x, bz = e.z;
   World.move(e, dt, gx, gz, speed, e.hop);
@@ -104,7 +118,8 @@ function go(e, dt, tx, tz, speed, field = G.field, face = true) {
   const moved = Math.hypot(e.x - bx, e.z - bz);
   e.walk += moved * e.T.pace; e.swing = mix(e.swing, clamp(moved / dt / (e.T.speed || 1), 0, 1.3), Math.min(1, dt * 8));
   if (face && m > .1) e.yaw = turnTo(e.yaw, Math.atan2(gx, gz), dt * 9);
-  if (speed > 0 && moved < speed * dt * .25) { e.stuck += dt; e.jam += dt; } else { e.stuck = Math.max(0, e.stuck - dt * 2); e.jam = Math.max(0, e.jam - dt * .5); }
+  if (held) { e.stuck = 0; e.jam = Math.max(0, e.jam - dt); }
+  else if (speed > 0 && moved < speed * dt * .25) { e.stuck += dt; e.jam += dt; } else { e.stuck = Math.max(0, e.stuck - dt * 2); e.jam = Math.max(0, e.jam - dt * .5); }
   if (e.stuck > .3 && e.ground && e.jump) e.hop = true;
   if (e.stuck > .7 && !e.T.big) { e.detour = .7; e.side = -e.side; e.stuck = .25; }
   if (!e.T.big && (e.jam > 2.2 || (e.jam > .9 && field && field.steps(e.x, e.z, e.y) === 65535))) { const a = rand(6.283); e.roam = rand(1, 2); e.rx = Math.cos(a); e.rz = Math.sin(a); e.jam = 1.2; }
