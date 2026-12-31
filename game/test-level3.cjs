@@ -17,7 +17,7 @@ for (const b of S.bodyList().slice(0, 8)) console.log('  body at', b.p.map(Math.
 // Sand that is where no sand should be: under the roof, away from the plug.
 const type = (x, y, z) => S.typeAt(S.at(x, y, z));
 let stray = 0;
-for (let y = B.low; y < B.roof; y++) for (let z = B.z0; z <= B.z1; z += 3) for (let x = 140; x < 960; x += 3) if ((x < 470 || x > 610) && type(x, y, z) === 4) stray++;
+for (let y = B.low; y < B.roof; y++) for (let z = B.z0; z <= B.z1; z += 3) for (let x = 140; x < 960; x += 3) if ((x < 470 || x > 610) && type(x, y, z) === 4) { let f = y; while (type(x, f, z) === 4) f--; if (type(x, f, z) !== 23) stray++; }      // sand standing on metal is in one of the glass hoppers
 console.log('sand under the roof away from the plug:', stray);
 const ok = S.bodyList().length === 0 && !falling && S.count[19] === glass && S.count[26] === core && S.count[23] === metal && !stray;
 console.log(ok ? 'ok   the base stands: nothing is falling, no glass, lantern or metal was lost, and the roof holds the sand' : 'FAIL');
@@ -70,4 +70,23 @@ if (process.argv[2] === 'tube') {
   // The heart and the field: the field goes when told, and the heart's glass is all there.
   const m0 = S.marks().slice(-2); S.command({ k: 'act', what: 'shield' }); S.step(); const m1 = S.marks().slice(-2);
   console.log(m0[0] === 1 && m0[1] === 0 && m1[1] === 1 ? 'ok   the heart is whole and the field over the silo door came down' : `FAIL heart ${m0} ${m1}`);
+}
+if (process.argv[2] === 'plasma') {
+  // Plasma on the sand plug: the cube struck is gone, the sand touching it is glass, and a second shot goes on through the glass.
+  const y = B.low + 5, z = 128, T = (x, yy = y, zz = z) => S.typeAt(S.at(x, yy, zz));
+  let x = 480; while (T(x) !== 4 && x < 560) x++;                    // the first sand going east at that height
+  const sand0 = S.count[4], glass0 = S.count[19];
+  S.command({ k: 'plasma', c: [x, y, z] }); S.step();
+  const one = T(x) !== 4 && T(x + 1) === 19 && T(x + 1, y, z + 1) === 19 && T(x + 1, y - 1, z) === 19;
+  console.log(`first shot at ${x}: the cube is now ${S.NAMES[T(x)]}, east of it ${S.NAMES[T(x + 1)]}, over it ${S.NAMES[T(x, y + 1)]}; glass made ${S.count[19] - glass0}`);
+  let worst = 0, sum = 0, n = 0;
+  for (let k = 1; k <= 30; k++) {                                    // thirty more, each at the next cube east: through the glass and on
+    S.command({ k: 'plasma', c: [x + k, y, z] });
+    for (let j = 0; j < 6; j++) { const t = performance.now(); S.step(); const d = performance.now() - t; worst = Math.max(worst, d); sum += d; n++; }
+  }
+  for (let j = 0; j < 300; j++) S.step();
+  let bore = 0; for (let k = 0; k <= 30; k++) if (T(x + k) === 0 || T(x + k) === 13 || T(x + k) === 14) bore++;
+  const falling = S.chunkList().filter(c => c.id && !c.rest).length;
+  console.log(`after 31 shots: ${bore} of 31 cubes of the bore are open, glass made ${S.count[19] - glass0}, sand gone ${sand0 - S.count[4]}, step mean ${(sum / n).toFixed(1)} ms worst ${worst.toFixed(0)} ms, falling pieces ${falling}, bodies ${S.bodyList().length}`);
+  console.log(one && bore >= 28 ? 'ok   plasma burns sand away, fuses the sand round the hole to glass, and goes on through glass' : 'FAIL');
 }

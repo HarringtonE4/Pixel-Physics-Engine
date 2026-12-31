@@ -100,7 +100,8 @@ const ALTS = {
   bomber: { name: 'Bomber', ammo: 6, gap: .7 },
   stoner: { name: 'Slinger', ammo: 36, gap: .2 },
   arc: { name: 'Arc caster', ammo: 12, gap: .42 },         // found, or off a sniper: a bolt of electricity
-  melter: { name: 'Melter', ammo: 10, gap: .5 }            // found, or off anything that spits: it lobs acid
+  melter: { name: 'Melter', ammo: 10, gap: .5 },           // found, or off anything that spits: it lobs acid
+  plasma: { name: 'Plasma cutter', ammo: 70, gap: .09 }    // found: hotter than fire. It burns sand away and fuses the sand round the hole into glass
 };
 G.ALTS = ALTS;
 G.dropOf = { pyro: 'burner', cryo: 'freezer', grenadier: 'bomber', slinger: 'stoner', sniper: 'arc' };
@@ -480,6 +481,15 @@ function fireAlt() {
     if (who || hit) { if (shock(end, who, false)) { G.hitMark = .14; G.hitKind = 1; } }
     if (hit && !who && (hit.m === 9 || hit.m === 5 || hit.m === 17 || hit.m === 32 || hit.m === 35)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });      // a spark sets fuel alight
     G.shake = Math.max(G.shake, .15);
+  } else if (A.kind === 'plasma') {
+    const hit = World.ray(m, d, 130);
+    let t = hit ? hit.t : 130, who = null;
+    for (const e of G.enemies) { const tb = World.hitBox(m, d, e, .4); if (tb >= 0 && tb < t) { t = tb; who = e; } }
+    const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
+    Fx.tracer(m, end, [.85, .55, 1], .3, .09); Fx.light(end, 22, [1.6, 1, 2.4], .12);
+    if (who) { Enemies.damage(who, 13, d, end, 'fire'); G.hitMark = .14; G.hitKind = 1; }
+    else if (hit) { G.cmds.push({ k: 'plasma', c: hit.c }, { k: 'burn', c: hit.c, n: hit.n }); if (Math.random() < .5) Fx.burst(end, 2, { c: [.9, .7, 1], c2: [1, .8, .4], speed: 16, life: .35, size: .2 }); }
+    Sound.zap(0); G.shake = Math.max(G.shake, .06);
   } else if (A.kind === 'melter') {
     G.shots.push({ kind: 'acid', foe: false, x: m[0], y: m[1] + .5, z: m[2], vx: d[0] * 80, vy: d[1] * 80 + 12, vz: d[2] * 80, g: 70, life: 4, r: .7 });
     Sound.thump(0);

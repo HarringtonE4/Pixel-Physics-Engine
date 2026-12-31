@@ -45,7 +45,7 @@ const POSTS = [
 ];
 // What lies about: kind, x, z, the height to look down from.
 const CACHES = [
-  ['medkit', 78, 122, SUN], ['ammo', 340, 138, SUN], ['ammo', 452, 92, UP], ['medkit', 202, 162, UP], ['arc', 332, 50, UP], ['medkit', 160, 152, LOW], ['ammo', 432, 142, LOW],
+  ['medkit', 78, 122, SUN], ['ammo', 340, 138, SUN], ['ammo', 452, 92, UP], ['medkit', 202, 162, UP], ['arc', 332, 50, UP], ['medkit', 160, 152, LOW], ['ammo', 432, 142, LOW], ['plasma', 436, 104, LOW], ['plasma', 196, 100, UP],
   ['medkit', 612, 150, LOW], ['ammo', 700, 62, LOW], ['medkit', 980, 110, 66], ['bomber', 986, 146, 66], ['ammo', 60, 128, 26], ['medkit', 30, 110, 26]
 ];
 // Checkpoints, kept here because the decks lie over one another: x, z, name, the height to look down from, and about how high the player stands there.
@@ -90,7 +90,7 @@ function breakLantern(n, m, P) {
 }
 
 const mission = {
-  files: ['places3.js', 'level3.js', 'sim.js'],
+  files: ['places3.js', 'props3.js', 'level3.js', 'sim.js'],
   tall: true,                                                  // the map is twice as high as the others: the page loads afresh for it
   PLACES: L, STAGES, POSTS, AMBUSHES: [], CACHES, CHECKS: [], SECRETS: [],
   lead: 'Level three. Something has pulled the Meridian out of her jump and down onto a desert world. The raiders\' base lies under the dunes, out of the sun: two decks under a roof of rock, with the desert lying on the roof. Find what holds the ship, break it, and get her off the sand.',

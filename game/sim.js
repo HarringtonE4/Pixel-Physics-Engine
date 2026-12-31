@@ -1550,6 +1550,20 @@ function dig({ x, y, z, r, h, d = [0, 0, 0] }) {
     if (t === EARTH || t === TURF || t === DIRT || t === MUD || t === SAND || t === WETSAND || t === LEAF || t === GORE || t === COMB || t === HUSK) put(i, EMPTY);
   }
 }
+// Plasma is hotter than fire. The sand or glass it strikes is gone, and what is left in the hole burns for a moment; the sand
+// touching the hole fuses into glass. So a second shot goes through the glass the first one made, and glazes the sand behind it.
+// r: how far round the cube struck is burnt away (0: that cube alone).
+function plasma({ c: [x, y, z], r = 0 }) {
+  if (!inside(x, y, z)) return;
+  const R = r + 1, gone = [];
+  for (let Y = -R; Y <= R; Y++) for (let Z = -R; Z <= R; Z++) for (let X = -R; X <= R; X++) {
+    if (!inside(x + X, y + Y, z + Z)) continue;
+    const i = at(x + X, y + Y, z + Z), t = typeAt(i), d = X * X + Y * Y + Z * Z;
+    if (d <= r * r) { if (t === SAND || t === WETSAND || t === GLASS) gone.push(i); }
+    else if (t === SAND || t === WETSAND) put(i, GLASS);
+  }
+  for (const i of gone) put(i, FIRE);
+}
 function fill({ x, y, z, r, t, only }) {
   const R = Math.ceil(r), X0 = Math.floor(x), Y0 = Math.floor(y), Z0 = Math.floor(z);
   for (let Y = -R; Y <= R; Y++) for (let Z = -R; Z <= R; Z++) for (let X = -R; X <= R; X++) {
@@ -1654,7 +1668,7 @@ function pulse({ x, y, z, r, d, force = 1 }) {
   }
 }
 
-const COMMANDS = { shoot, smash, burn, fill, pool, dig, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
+const COMMANDS = { shoot, smash, burn, plasma, fill, pool, dig, gibs, pulse, spray, boom: b => { direct.push(b); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
 function command(m) { const f = COMMANDS[m.k]; if (f) f(m); }
 
 // ---- Handing the picture to the page ----

@@ -113,7 +113,7 @@ function snipe(e, dt, P, dx, dz, far) {
     const d = e.bd, hit = World.ray(m, d, 230, World.BEAM), tp = P.dead ? -1 : World.hitBox(m, d, P, .25);
     let t = hit ? hit.t : 230;
     if (tp >= 0 && tp < t) { t = tp; G.hurt(75 * dt, e, 'beam'); }
-    else if (hit && (e.tick -= dt) < 0) { e.tick = .06; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); }
+    else if (hit && (e.tick -= dt) < 0) { e.tick = .06; G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }, { k: 'plasma', c: hit.c }); }      // a laser is plasma: it burns sand away and glazes the sand round the hole
     const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
     Fx.beam(m, end, [1, .45, .1], .34, 2.6); Fx.beam(m, end, [1, .95, .7], .12, 3);
     Fx.glow(end, 16, [2.4, 1.1, .3]);

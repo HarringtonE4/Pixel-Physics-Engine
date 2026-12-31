@@ -402,8 +402,11 @@ function buildLevel() {
   Object.assign(tube3, { on: false, t: 0, head: TUBE3.x0 - 1, glazed: false, done: false });
   COMMANDS.act = act3;
   base3();
+  const stood = props3();
   surface3();
+  const lying = propsOut3();
   desert3();
+  if (typeof process !== 'undefined' && process.env && process.env.PROPS3) console.log('pieces put down by room:', stood.join(', '), '| on the dunes:', lying);
   sky3.glass = skyGlass3(); sky3.gone = false;
   solidsChanged = true;
 }

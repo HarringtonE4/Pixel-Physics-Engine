@@ -213,7 +213,7 @@ const MODELS = {
   ]),
   rock: build(.5, [{ at: [0, 0, 0], fill: set => set.ball(0, 0, 0, 1.7, 1.5, 1.7, C.stone) }]),
   // A raider's gun lying on the ground, one for each kind.
-  ...Object.fromEntries([['burner', C.flame], ['freezer', C.ice], ['bomber', C.khaki], ['stoner', C.stone], ['arc', C.yellow], ['melter', C.acid]].map(([name, c]) => [name, build(.5, [{ at: [0, 3, 0], fill: set => {
+  ...Object.fromEntries([['burner', C.flame], ['freezer', C.ice], ['bomber', C.khaki], ['stoner', C.stone], ['arc', C.yellow], ['melter', C.acid], ['plasma', C.pink]].map(([name, c]) => [name, build(.5, [{ at: [0, 3, 0], fill: set => {
     set.box(-1, -1, -5, 0, 1, 4, C.steel); set.box(-1, -3, -4, 0, -2, -3, C.steel2); set.box(-1, 0, 5, 0, 0, 7, c, 1); set.box(-1, 2, -2, 0, 2, 2, c, 1); set.box(-1, -2, 0, 0, -2, 1, C.dark);
   } }])]))
 };
