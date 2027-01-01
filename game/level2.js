@@ -126,6 +126,7 @@ function hullShell() {
     if (x >= S2.cut[0] && x <= S2.cut[1]) continue;
     const hw = shipHalf2(x), zA = S2.zc - hw, zB = S2.zc + hw - 1, rib = x % 16 < 2, fill = bayOf(x);
     for (let z = zA; z <= zB; z++) {
+      if (torn(x) && Math.min(Math.abs(x - 479), Math.abs(x - 556)) > hash2(x < 518 ? 1 : 2, z, 71) * 2.6) continue;      // torn off close to the wall (the stubs under the doors: see cut)
       const inner = !torn(x) && z >= zA + 2 && z <= zB - 2 && x >= S2.x0 + 2 && x < S2.x1 - 2;      // under the walls, and where the ship is torn open, the keel comes right up
       for (let y = S2.keel; y < FL; y++) { if (inner && y >= DECK) set(x, y, z, plate(x, y, z)); else frame(x, y, z); }
       if (torn(x)) continue;
@@ -352,17 +353,62 @@ function garden() {
 }
 
 // ---- The Cut ----
-// The machines have sawn the ship through. Nothing joins the halves but two stumps of the keel and, once its console is used, the gantry.
-let gantryStage = -1;
+// The machines have sawn the ship through, and the saw is still jammed in the gap. Nothing joins the halves. What floats between
+// them is a stepping stone: its core is ship's frame, so it is always there, and its deck and what stands on it can be broken.
+function floater([x0, x1, z0, z1, top, kind]) {
+  const w = x1 - x0, d = z1 - z0;
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const a = Math.min(x - x0, x1 - x), b = Math.min(z - z0, z1 - z);
+    if (a + b < 1 + hash2(x >> 1, z >> 1, 81) * 3) continue;                                     // torn corners
+    const deep = 2 + Math.floor(Math.min(a, b, 4) * (.5 + hash2(x >> 1, z >> 1, 82) * .6));        // thicker in the middle
+    for (let k = 2; k <= deep + 1; k++) frame(x, top - k, z);
+    set(x, top - 1, z, kind === 'hold' ? ((x + z) % 6 < 2 ? REDP : METAL) : plate(x, top, z));
+  }
+  // A lamp let into the deck at two corners, so that the piece shows against the dark.
+  for (const [x, z] of [[x0 + 3, z0 + 3], [x1 - 4, z1 - 4]]) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) set(x + a, top - 1, z + b, CORE);
+  if (kind === 'deck') for (let x = x0 + 3; x <= x1 - 3; x++) if (x % 4 === 0) fillBox(x, top, z0 + 1, x, top + 2, z0 + 1, (X, Y) => Y === top + 2 ? REDP : DARK);      // rail posts
+  if (kind === 'engine') for (let x = x0 + 2; x <= x0 + 4; x++) for (let z = z0 + 3; z <= z1 - 3; z++) fillBox(x, top, z, x, top + 2 + (x === x0 + 3 ? 1 : 0), z, () => z % 3 === 0 ? DARK : HULL);      // a run of its casing
+  if (kind === 'hold') fillBox(x0 + 2, top, z0 + 2, x0 + 4, top + 2, z0 + 5, (X, Y) => Y === top + 2 ? DARK : PLASTIC);                                                     // a case still strapped down
+  if (kind === 'cabin') {                                                                          // two of its walls, and a bunk
+    for (let x = x0 + 1; x <= x1 - 1; x++) for (let z = z0 + 1; z <= z1 - 1; z++) { if (z < z1 - 1 && x < x1 - 1 || x + z < x0 + z0 + d + 3) continue; for (let y = top; y < top + 3 + Math.floor(hash2(x, z, 78) * 7); y++) set(x, y, z, (x + z) % 5 === 0 ? DARK : HULL); }
+    fillBox(x1 - 9, top, z1 - 5, x1 - 4, top + 1, z1 - 3, (X, Y) => Y === top + 1 ? PLASTIC : DARK);
+  }
+  if (kind === 'tank') {                                                                           // an air tank on its cradle, along the far edge
+    const cx = Math.floor(LEVEL.tank[0]), cz = Math.floor(LEVEL.tank[2]);
+    for (let x = cx - 7; x <= cx + 7; x++) for (let y = 0; y <= 6; y++) for (let b = -3; b <= 3; b++) if ((y - 3) ** 2 + b * b <= 11 - (Math.abs(x - cx) > 6 ? 5 : 0)) set(x, top + y, cz + b, Math.abs(x - cx) === 4 ? REDP : Math.abs(x - cx) > 6 ? DARK : HULL);
+  }
+}
+// The saw: a disc of frame seven cubes thick, plated on both faces with spokes, rings and a lit band, and toothed round the rim.
+function saw() {
+  const { x0, x1, cz, cy, r } = LEVEL.saw;
+  for (let y = 1; y < 62; y++) for (let z = cz - r - 6; z <= cz + r + 6; z++) {
+    const dy = y - cy, dz = z - cz, far = Math.hypot(dy, dz), turn = Math.atan2(dz, dy) / 6.2832 * 46, tooth = turn - Math.floor(turn);
+    if (far > r + tooth * 5) continue;
+    const rim = far > r - 3;
+    for (let x = x0; x <= x1; x++) {
+      const face = x < x0 + 2 || x > x1 - 2;
+      if (rim && (x < x0 + 2 || x > x1 - 2)) continue;                                             // the cutting edge is thinner than the plate
+      if (!face || y < 5 || (y % 6 === 0 && z % 6 === 0)) { frame(x, y, z); continue; }
+      const spoke = Math.abs(turn / 46 * 12 - Math.round(turn / 46 * 12)) * far < 1.4;
+      set(x, y, z, Math.abs(far - r + 9) < 1 ? CORE : spoke || Math.abs(far - r + 24) < 1.5 ? DARK : METAL);
+    }
+  }
+}
 function cut() {
-  for (const [x0, x1, z0, z1, top] of LEVEL.beams) frameBox(x0, S2.keel, z0, x1, top - 1, z1);
-  // What is left of the plating hangs over both edges.
-  for (const x of [484, 552]) for (let z = S2.zc - S2.half + 2; z < S2.zc + S2.half - 2; z++) { const n = Math.floor(hash2(z, x, 71) * 4); for (let k = 1; k <= n; k++) if (Math.abs(z - 128) > 6) frame(x === 484 ? x + k : x - k, FL - 1 - (k > 2 ? 1 : 0), z); }
-  // A piece of the ship that never drifted off: part of a cabin, north of the keel stumps. The jump to it can only be made out here.
-  const [wx0, wx1, wz0, wz1, wy] = LEVEL.wreck;
-  frameBox(wx0, wy - 2, wz0, wx1, wy - 1, wz1);
-  for (let x = wx0; x <= wx1; x++) for (let z = wz0; z <= wz1; z++) { const edge = x === wx0 || z === wz0; if (edge && hash2(x, z, 77) < .8) for (let y = wy; y < wy + 3 + Math.floor(hash2(x, z, 78) * 7); y++) set(x, y, z, (x + z) % 5 === 0 ? DARK : HULL); }
-  fillBox(wx0 + 3, wy, wz0 + 3, wx0 + 8, wy + 1, wz0 + 5, (X, Y) => Y === wy + 1 ? PLASTIC : DARK);            // a bunk
+  for (const [x0, x1, z0, z1] of LEVEL.lips) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const out = x1 < 518 ? x - 483 : 552 - x;                                                      // how far past the ship's own deck
+    if (out > 3 + hash2(x < 518 ? 1 : 2, z >> 1, 83) * 5) continue;
+    for (let y = FL - 4; y < FL - 1; y++) frame(x, y, z);
+    set(x, FL - 1, z, z === z0 + 2 || z === z1 - 2 ? CORE : plate(x, FL, z));
+  }
+  for (const p of LEVEL.debris) floater(p);
+  saw();
+  // Scraps too small to stand on, well over and well under the way across.
+  for (let k = 0; k < 26; k++) {
+    const x = 486 + Math.floor(hash2(k, 1, 91) * 62), z = 14 + Math.floor(hash2(k, 2, 91) * 228), y = k % 2 ? 40 + Math.floor(hash2(k, 3, 91) * 18) : 1, n = 1 + Math.floor(hash2(k, 4, 91) * 3);
+    if (Math.abs(x - 518) < 9) continue;
+    frameBox(x, y, z, x + n, y, z + Math.floor(hash2(k, 5, 91) * 4));
+  }
   // The ship's armoury, in the north end of the lock. The raiders got as far as setting a charge on its wall and laying a powder
   // trail back to cover. Nobody lit it. A spark or a blast on the powder will.
   const A = LEVEL.armoury;
@@ -371,22 +417,11 @@ function cut() {
   for (let z = A.wall + 3; z <= A.fuse; z++) { set(A.x, FL, z, GUN); if (z % 3 === 0) set(A.x + 1, FL, z, GUN); }
   fillBox(A.x - 1, FL, A.fuse + 1, A.x + 1, FL + 1, A.fuse + 2, (X, Y) => Y === FL + 1 ? REDP : DARK);              // the raiders' plunger box
   for (const z of [84, 85]) fillBox(462, FL, z, 473, FL + 7, z, (X, Y) => Y % 4 === 3 ? DARK : X % 4 === 2 ? 0 : METAL);    // racks along the back wall
-  // The lock on the near side: the gantry's console. The lock on the far side: stores.
-  const g = LEVEL.gantry.map(Math.floor);
-  fillBox(g[0] - 3, FL, g[2] + 2, g[0] + 3, FL + 4, g[2] + 4, (X, Y) => Y === FL + 4 ? CORE : Y === FL + 3 ? REDP : DARK);
   for (const [name, x, z, more] of [['crate', 462, 88], ['barrier', 464, 114, 1], ['crate', 562, 96], ['barrier', 566, 138, 1]])
     THINGS[name](x, z, more);
   for (const [x, z] of [[471, 88], [460, 168], [562, 86], [562, 168]]) lightPost(x, z, FL, 7);
 }
-function runBridge() { if (gantryStage < 0) gantryStage = 0; }
-function gantryTick() {
-  if (gantryStage < 0 || tick % 3) return;
-  const x = S2.cut[0] + gantryStage;
-  if (x > S2.cut[1]) { gantryStage = -1; return; }
-  for (let z = 123; z <= 132; z++) { frameLive(x, FL - 1, z); frameLive(x, FL - 2, z); }
-  if (x % 6 === 0) for (const z of [123, 132]) for (let y = FL; y <= FL + 2; y++) { const i = at(x, y, z); if (passable(i)) put(i, y === FL + 2 ? REDP : DARK); }      // rail posts
-  gantryStage++;
-}
+function runBridge() {}                                         // level one's: there is no bridge to run out here
 
 // ---- Engineering ----
 // A relay the machines built to feed the field across the bow: a lit core on a dark foot. cy: the middle of its core.
@@ -567,7 +602,7 @@ function power() {
 // The outer wall is cut into bays, between the ribs. A hole right through a bay lets the room's air out: for a few seconds everything
 // loose in the room is dragged to the hole and through it, fire and smoke go out, and then an emergency field closes the hole.
 // kind 0: a side wall (side -1 north, 1 south). kind 1: a pane of the roof. kind 2: the bridge's front window.
-const BAYS = [], VENTS = [], VENT_TICKS = 330;
+const BAYS = [], VENTS = [], VENT_TICKS = 165;      // how long a hole stays open: 2.75 seconds
 function findBays() {
   BAYS.length = 0;
   for (let x = S2.x0; x < S2.x1 - 2; x = (x >> 4) + 1 << 4) {
@@ -615,7 +650,7 @@ function breachTick() {
       v.bay.vent = null; VENTS.splice(k, 1);
       continue;
     }
-    const pull = Math.min(1, v.left / 90);
+    const pull = Math.min(1, v.left / 45);
     // Loose cubes near the hole fly at it. Farther off, fire, smoke and steam simply go out.
     for (let n = 0; n < 1100; n++) {
       const r = rnd(n, 60 + (tick & 255)), near = n < 820, reach = near ? 22 : 70;
@@ -703,7 +738,7 @@ function cutterHatch() {
 // ---- What the ship does as time passes ----
 let sweepAt = 0;
 function levelTick() {
-  rampTick(); gantryTick(); breachTick(); steamTick(); cutterTick();
+  rampTick(); breachTick(); steamTick(); cutterTick();
   for (let k = opening.length - 1; k >= 0; k--) {                           // fields that are going down, a row every other tick
     if (tick % 2) break;
     const f = opening[k].cells;
@@ -768,7 +803,7 @@ const VESSELS2 = [
 function buildLevel() {
   clear();
   weakSpot = weakSpot2;
-  CLIMBED.length = 0; TARGETS.length = 0; LIGHTS.length = 0; VENTS.length = 0; opening.length = 0; gantryStage = -1; sweepAt = 0; bayAt = 0; mouthOpen = false; cutterStage = -1; cutterAt = null; hatchWanted = false;
+  CLIMBED.length = 0; TARGETS.length = 0; LIGHTS.length = 0; VENTS.length = 0; opening.length = 0; sweepAt = 0; bayAt = 0; mouthOpen = false; cutterStage = -1; cutterAt = null; hatchWanted = false;
   for (const k in FIELDS) delete FIELDS[k];
   FIELDS.mouth = [];
   COMMANDS.act = levelAct;
@@ -786,13 +821,12 @@ function buildLevel() {
   solidsChanged = true;
 }
 // What the page is told with every picture: how much is left of each thing watched (0 to 1), then every hole the ship is losing
-// air through: room, x, y, z, and how much longer (0 to 1). Then how far the gantry has run, and the live cores.
+// air through: room, x, y, z, and how much longer (0 to 1). Then the live cores.
 function marks() {
   const out = [TARGETS.length];
   for (const t of TARGETS) out.push(held(t) / t[7]);
   out.push(VENTS.length);
   for (const v of VENTS) out.push(v.room, v.x, v.y, v.z, v.left / VENT_TICKS);
-  out.push(gantryStage < 0 ? -1 : S2.cut[0] + gantryStage);
   // Then the cores that are live: which one (its place among the things watched), its middle, its top, its foot, half its width, how much is left.
   const live = [];
   for (const n of CORES) {

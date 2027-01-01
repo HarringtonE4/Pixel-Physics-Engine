@@ -15,7 +15,7 @@ const STAGES = [
   { id: 'hangar', title: 'Open the inner door', hint: 'The door into the ship is sealed. Its switch is in the control booth, up on the raised deck along the north wall.' },
   { id: 'key', title: 'Find a command key', hint: 'The door at the far end of the cargo spine wants a command key. The cargo master kept one in his cage, up on the north gallery at the far end. The hold between is a pit: down the steps and through it, or up and along the galleries.' },
   { id: 'garden', title: 'Cross the garden', hint: 'The airlock at the far end leads on toward the bow. Mind the glass: a hole in the hull lets the air out of the whole room.' },
-  { id: 'cut', title: 'Cross the Cut', hint: 'The machines have sawn the ship in two. Run the gantry out from the console in the lock. There is no air out there, and your suit holds about forty seconds of it.' },
+  { id: 'cut', title: 'Cross the Cut', hint: 'The machines have sawn the ship in two. Their saw is still jammed in the gap. Jump from wreck to wreck round its rim: north past the air tank, or south by fewer and longer jumps. There is no other air out there, and your suit holds about forty seconds of it.' },
   { id: 'relays', title: 'Break the three relays', hint: 'A field bars the way to the bow. Three relays in engineering feed it: in the coolant pool, on the catwalk over the reactor, and in the crawlway under the deck.' },
   { id: 'fabs', title: 'Destroy the fabricators', hint: 'The crew deck is a foundry now. Three fabricators build scrappers out of the molten metal in their crucibles. Crack the crucibles, burst them, or quench them. Down the middle runs the trench where the machines dissolve what they strip; the walkways along the cabins pass above it.' },
   { id: 'helm', title: 'Take the helm', hint: 'The bridge is in the bow, and what the machines answer to stands before the helm. Its beam follows you and cuts through cover: keep moving across it. Jump the ring it sends along the deck, and keep off the red marks. Acid, blasts and the pulse strip its plate.' },
@@ -36,7 +36,7 @@ const POSTS = [
   P1('drone', 340, 100, 'trees'), P1('drone', 356, 150, 'trees'), P1('drone', 384, 96, 'trees'), P1('drone', 404, 158, 'trees'), P1('drone', 420, 112, 'trees'),
   P1('lancer', 362, 128, 'paths'), P1('lancer', 410, 128, 'paths'), P1('scrapper', 380, 146, 'pond'), P1('scrapper', 388, 110, 'pond'), P1('scrapper', 400, 136, 'pond'),
   // The Cut: wasps hang over the gap.
-  P1('drone', 505, 120, 'gap'), P1('drone', 520, 136, 'gap'), P1('drone', 540, 126, 'gap'),
+  P1('drone', 500, 72, 'gap'), P1('drone', 542, 72, 'gap'), P1('drone', 530, 190, 'gap'),
   // Engineering: lancers by the coolant, a pack round the reactor well, a turret before the field, two more scrappers in the crawlway.
   P1('lancer', 596, 132, 'pool'), P1('lancer', 632, 142, 'pool', { hold: true }), P1('drone', 616, 100, 'pool'),
   P1('scrapper', 690, 118, 'well'), P1('scrapper', 696, 132, 'well'), P1('scrapper', 686, 142, 'well'), P1('drone', 664, 96, 'well'), P1('drone', 700, 140, 'well'),
@@ -52,17 +52,17 @@ const CACHES = [
   ['arc', 146, 95, IN], ['medkit', 176, 168, IN], ['ammo', 108, 160, IN], ['melter', 296, 94, IN], ['medkit', 238, 168, IN], ['ammo', 188, 90, IN], ['medkit', 226, 100, IN], ['ammo', 330, 168, IN], ['arc', 384, 170, IN], ['medkit', 452, 100, IN],
   ['ammo', 466, 104, IN], ['medkit', 566, 166, IN], ['arc', 588, 152, IN], ['ammo', 648, 170, IN], ['medkit', 714, 168, 9], ['melter', 744, 170, IN], ['ammo', 782, 128, IN], ['medkit', 870, 170, IN],
   ['arc', 886, 88, IN], ['medkit', 890, 168, IN], ['ammo', 944, 128, IN],
-  ['arc', 464, 90, IN], ['medkit', 471, 92, IN], ['freezer', 512, 78, IN], ['ammo', 517, 80, IN]      // the armoury, the cabin adrift
+  ['arc', 464, 90, IN], ['medkit', 471, 92, IN], ['freezer', 513, 213, IN], ['ammo', 517, 218, IN]      // the armoury, the cabin adrift
 ];
 // Checkpoints: x, z, name, the height to look down from.
 const CHECKS = [[150, 128, 'the hangar door', IN], [298, 120, 'the cargo spine', IN], [446, 128, 'the garden', IN], [468, 128, 'the airlock', IN], [588, 128, 'engineering', IN], [728, 128, 'the bow field', IN], [870, 128, 'the foundry', IN], [946, 128, 'the bridge', IN]];
-const SECRETS = [[298.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', ['bomber', 'medkit']], [467, 89, 6, 'The ship\'s armoury', ['ammo']], [514, 77, 6, 'The cabin adrift in the Cut', ['medkit']], [724, 166, 7, 'The stash at the end of the crawlway', ['medkit', 'arc']]];
+const SECRETS = [[298.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', ['bomber', 'medkit']], [467, 89, 6, 'The ship\'s armoury', ['ammo']], [516, 215, 7, 'The cabin adrift in the Cut', ['medkit']], [724, 166, 7, 'The stash at the end of the crawlway', ['medkit', 'arc']]];
 
-// What the worker last said: how much is left of each thing it watches, where the ship is losing air, how far out the gantry is.
-const seen = { left: [], vents: [], gantry: -1, live: [] };
+// What the worker last said: how much is left of each thing it watches, where the ship is losing air, which cores are live.
+const seen = { left: [], vents: [], live: [] };
 GAME.seen2 = seen;
 let M = null;                                                  // this journey's own state
-const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, ran: false, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
+const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, round: false, foot: null, reel: null, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
   relays: 3, through6: false, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, boardQ: [], feud: 0, ventTold: 0, carried: false,
   cells: L.cells.map(() => ({ dead: false, t: rand(2, 5) })), steam: L.steam.map(() => ({ on: 0, hiss: 0 })), live: {}, spent: {}, scald: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Render.space = 1; } return M; };
@@ -115,7 +115,8 @@ function arrive(what, x, z) {
   e.born2 = true; Enemies.wake(e, false); e.wait = rand(.2, .8);
   return e;
 }
-const airless = (x, m) => (x >= 478 && x < 558) || (x >= 458 && x < 478 && m.doors[3]) || (x >= 558 && x < 578 && m.doors[4]);
+const BESIDE = (x, z) => x > 440 && x < 600 && Math.abs(z - S2.zc) > S2.half;      // out past the ship's side
+const airless = (x, z, m) => BESIDE(x, z) || (x >= 478 && x < 558) || (x >= 458 && x < 478 && m.doors[3]) || (x >= 558 && x < 578 && m.doors[4]);
 const tell = (big, small, secs = 5) => { say(big, small, secs); state().again = { big, small, secs, until: G.time + .25 }; };      // said again if level one's own words land on top of it
 
 const mission = {
@@ -136,7 +137,7 @@ const mission = {
     const T = Enemies.TYPES.lancer;
     mission.was = { gore: T.gore, col: T.col };
     T.gore = 30; T.col = [.6, .7, .8];
-    M = null; seen.left = []; seen.vents = []; seen.gantry = -1;
+    M = null; seen.left = []; seen.vents = [];
   },
   leave() { Object.assign(Enemies.TYPES.lancer, mission.was); },
 
@@ -153,8 +154,7 @@ const mission = {
     const n = k[0], nv = k[1 + n];
     seen.left = k.slice(1, 1 + n); seen.vents = [];
     for (let i = 0; i < nv; i++) { const o = 2 + n + i * 5; seen.vents.push({ room: k[o], x: k[o + 1], y: k[o + 2], z: k[o + 3], left: k[o + 4] }); }
-    seen.gantry = k[2 + n + nv * 5];
-    const lo = 3 + n + nv * 5, nl = k[lo] || 0;
+    const lo = 2 + n + nv * 5, nl = k[lo] || 0;
     seen.live = [];
     for (let i = 0; i < nl; i++) { const o = lo + 1 + i * 8; seen.live.push({ n: k[o], mid: [k[o + 1], k[o + 2], k[o + 3]], top: k[o + 4], foot: k[o + 5], half: k[o + 6], left: k[o + 7] }); }
   },
@@ -165,7 +165,6 @@ const mission = {
     if (!m.gate && near(L.booth, 9) && P.y > 16) return ['gate', 'Open the inner door'];
     if (!m.key && near(L.key, 8)) return ['key', 'Take the command key'];
     if (!m.door1 && near(doorAt(1), 13) && P.x < 312) return m.key ? ['door1', 'Use the command key'] : ['', 'Sealed. This door wants a command key.'];
-    if (!m.ran && near(L.gantry, 9)) return ['gantry', 'Run the gantry out'];
     const n = [2, 3, 4, 5].filter(d => !m.doors[d] && near(doorAt(d), 12)).sort((a, b) => Math.abs(doorAt(a)[0] - P.x) - Math.abs(doorAt(b)[0] - P.x))[0];
     if (n) return ['lock' + n, m.lockA || n !== 2 ? 'Cycle the airlock' : 'Open the airlock'];
     if (m.fabsDown && !m.helm && near(L.helm, 10)) return m.bossDown ? ['helm', 'Take the helm'] : ['', 'The helm answers to the overseer while it stands.'];
@@ -185,15 +184,12 @@ const mission = {
     } else if (id === 'door1') {
       m.door1 = true; cmd({ k: 'act', what: 'field', name: 'door1' }); Sound.door();
       say('The garden', 'The crew grew their food here. It has gone to seed, and to wasps.', 5);
-    } else if (id === 'gantry') {
-      m.ran = true; cmd({ k: 'bridge' }); Sound.door(); Sound.pickup();
-      say('The gantry is running out', 'Cycle the outer door when you are ready. There is no air beyond it.', 5);
     } else if (id.startsWith('lock')) {
       const n = +id.slice(4), o = PAIR[n];
       m.doors[n] = true; m.doors[o] = false; if (n === 2) m.lockA = true;
       cmd({ k: 'act', what: 'field', name: 'door' + o, up: true }, { k: 'act', what: 'field', name: 'door' + n }); Sound.door();
-      if (n === 3 && !m.ran) say('The gantry is not out', 'Its console is at the south end of this lock. Without it the only way over is along the stumps of the keel, to the north.', 6);
-      if (n === 3 || n === 4) tipOnce('vacuum', 'No air', 'Your suit holds about forty seconds of air. It fills again wherever there is air to breathe. Out in the Cut there is hardly any weight either: jumps carry a long way.');
+      if (n === 3) say('The Cut', 'The saw that did this is still in it. Go round: jump from wreck to wreck.', 6);
+      if (n === 3 || n === 4) tipOnce('vacuum', 'No air', 'Your suit holds about forty seconds of air. It fills again wherever there is air to breathe. Out in the Cut there is hardly any weight either: jumps carry a long way, and if you miss one your suit line reels you back in, for a fifth of your air.');
     } else if (id === 'heavy') {
       G.has.heavy = true; Sound.pickup();
       say('Heavy rounds', 'The machine gun now hits half again as hard, on plate and on cubes.', 5);
@@ -229,7 +225,7 @@ const mission = {
     if (id === 'hangar') return { p: [L.booth[0], L.booth[1] + 3, L.booth[2]], label: 'Control booth' };
     if (id === 'key') return m.key ? { p: doorAt(1), label: 'Sealed door' } : { p: [L.key[0], L.key[1] + 3, L.key[2]], label: 'Command key', find: true };
     if (id === 'garden') return { p: doorAt(2), label: 'Airlock' };
-    if (id === 'cut') return !m.ran ? { p: [L.gantry[0], 17, L.gantry[2]], label: 'Gantry console' } : !m.doors[3] && P.x < 478 ? { p: doorAt(3), label: 'Outer door' } : { p: doorAt(5), label: 'Far airlock' };
+    if (id === 'cut') return !m.doors[3] && P.x < 478 ? { p: doorAt(3), label: 'Outer door' } : !m.round ? { p: [L.tank[0], 20, L.tank[2]], label: 'Air tank, round the saw' } : { p: doorAt(5), label: 'Far airlock' };
     if (id === 'relays') { const left = L.relays.filter((r, n) => G.pylon[n].hp > 0); if (!left.length) return null; const r = near(left); return { p: [r[0], r[1] + 6, r[2]], label: 'Relay', find: true }; }
     if (id === 'fabs') { const left = L.fabs.filter((f, n) => m.fabs[n]).map(f => [f[0], FL + 14, f[1]]); return left.length ? { p: near(left), label: 'Fabricator' } : null; }
     if (id === 'helm') { const boss = G.enemies.find(e => e.type === 'overseer' && !e.dead); return boss ? { p: [boss.x, boss.y + 15, boss.z], label: 'The overseer' } : { p: [L.helm[0], L.helm[1] + 4, L.helm[2]], label: 'Helm' }; }
@@ -246,7 +242,7 @@ const mission = {
     if (m.again) { if (G.time > m.again.until) m.again = null; else if (!G.msg || G.msg.big !== m.again.big) say(m.again.big, m.again.small, m.again.secs); }
 
     // ---- Air ----
-    const room = roomAt2(P.x), vent = seen.vents.find(v => v.room === room), noAir = !!vent || airless(P.x, m);
+    const room = roomAt2(P.x), vent = seen.vents.find(v => v.room === room), byTank = Math.hypot(P.x - L.tank[0], P.z - L.tank[2]) < 14 && P.y > 9, noAir = !byTank && (!!vent || airless(P.x, P.z, m));
     m.noAir = noAir; m.vent = vent || null;
     m.air = clamp(m.air + (noAir ? -dt / 40 : dt / 4), 0, 1);
     if (m.air <= 0 && !P.dead) { G.hurt(16 * dt, null, 'air'); if ((m.gasp -= dt) < 0) { m.gasp = 1.2; Sound.hurt(); } }
@@ -275,10 +271,33 @@ const mission = {
       }
       if (Math.random() < dt * 30) { const a = [v.x + rand(-26, 26), v.y + rand(-8, 8), v.z + rand(-26, 26)]; Fx.tracer(a, [a[0] + (v.x - a[0]) * .35, a[1] + (v.y - a[1]) * .35, a[2] + (v.z - a[2]) * .35], [.75, .85, 1], .1, .18); }
     }
-    // Out in the Cut nothing weighs much.
-    if (P.x >= 480 && P.x < 556 && !P.ground && !P.dead) P.vy += 100 * dt;
-    // Off the ship is gone for good.
-    if (P.y < 2.8 && !P.dead) { say('Lost to space', '', 3); G.hurt(1e5, null, 'air'); }
+    // ---- The Cut ----
+    // Nothing weighs much out there, up to about the height of the roof: no jump carries over the saw or onto the ship's back.
+    const inCut = (P.x >= 480 && P.x < 556) || BESIDE(P.x, P.z);
+    if (inCut && !P.ground && !P.dead && P.y < 26) P.vy += 100 * dt;
+    if (inCut && P.ground && !P.dead) {                            // the middle of the piece last stood on: that is where the suit line is made fast
+      const on = [...L.debris, ...L.lips].find(d => P.x > d[0] - 2 && P.x < d[1] + 3 && P.z > d[2] - 2 && P.z < d[3] + 3 && P.y > d[4] - 3);
+      if (on) m.foot = { p: [(on[0] + on[1] + 1) / 2, on[4] + .05, (on[2] + on[3] + 1) / 2], t: G.time };
+    }
+    if (byTank || P.x > 524) m.round = true;
+    if (m.doors[3] || byTank) {                                    // the tank leaks: a white plume, and a pool of air to stand in
+      const t = L.tank;
+      if (Math.hypot(P.x - t[0], P.z - t[2]) < 130) { if (Math.random() < dt * 26) Fx.burst([t[0] - 8, t[1] + 4, t[2] + 1], 2, { c: [.85, .95, 1], speed: 14, dir: [-.5, .5, .8], wide: .3, life: 1.1, size: .35, glow: 0, g: -4 }); Fx.glow([t[0], t[1] + 5, t[2] + 6], 22, [.5, 1.2, 1.5]); }
+      if (byTank) tipOnce('tank', 'Air tank', 'It leaks enough to breathe. Your suit fills while you stand by it.');
+    }
+    if (m.reel) {                                                  // on the line, on the way back
+      const r = m.reel; r.t = Math.min(1, r.t + dt / .8);
+      const k = r.t * r.t * (3 - 2 * r.t);
+      P.x = r.a[0] + (r.b[0] - r.a[0]) * k; P.z = r.a[2] + (r.b[2] - r.a[2]) * k; P.y = r.a[1] + (r.b[1] + 1 - r.a[1]) * k + Math.sin(r.t * 3.1416) * 7;
+      P.vx = P.vy = P.vz = 0; P.fell = 0;
+      Fx.tracer([P.x, P.y + 5, P.z], r.b, [.7, .9, 1], .1, .05);
+      if (r.t >= 1 || P.dead) m.reel = null;
+    } else if (!P.dead && (P.y < 2.8 || (inCut && P.y > 34 && m.foot))) {      // or climbed the saw's teeth and is off over the ship's back
+      if (m.foot && (P.y > 34 || G.time - m.foot.t < 12)) {                       // missed a jump: the suit line holds
+        m.reel = { a: [P.x, P.y, P.z], b: m.foot.p, t: 0 }; m.air = Math.max(0, m.air - .2); Sound.vent();
+        say('', 'The suit line reels you in: a fifth of your air is gone', 2.5);
+      } else { say('Lost to space', '', 3); G.hurt(1e5, null, 'air'); }      // off the ship anywhere else is gone for good
+    }
     for (const e of G.enemies) {
       if (!e.dead && !e.T.fly && (e.y < 2.8 || e.y > 31.5)) Enemies.die(e, null);
       if (e.lit < .62) e.lit = .62;                                // under a roof everywhere: the ship's own lamps light them

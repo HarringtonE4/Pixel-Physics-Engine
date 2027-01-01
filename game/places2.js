@@ -36,9 +36,17 @@ const LEVEL2 = {
   cutter: [400, 112],
   loft: [291, 306, 166, 173, 20],                            // the block the ballast hopper stands on: x from, to, z from, to, the height of its top
   armoury: { x: 468, wall: 96, fuse: 112 },                  // in the lock before the Cut: its wall, and where the powder trail to the charge ends
-  wreck: [506, 522, 70, 84, 15],                             // a piece of the ship adrift in the Cut: x from, to, z from, to, the height of its floor                                       // the door the key opens
-  gantry: [468.5, 12, 164.5],                                // the console that runs the gantry out over the Cut
-  beams: [[485, 494, 96, 104, 9], [505, 512, 92, 100, 8], [524, 532, 97, 105, 8], [542, 551, 96, 104, 9]],   // what is left of the keel in the gap, to jump along: x from, to, z from, to, top
+  // The Cut. The machines' saw is still jammed in it: a disc on edge across the gap, too tall to climb, its middle far below the
+  // ship. x: the faces of it. cy and r: the height of its middle and how big it is round. The only way over is round its rim.
+  saw: { x0: 515, x1: 521, cz: 128, cy: -12, r: 74 },
+  // What floats there, to jump along: x from, to, z from, to, the height of its top (the first cube of air), and what it is.
+  // North about: five pieces, and the third carries an air tank. South about: three, further apart, and no air.
+  debris: [
+    [490, 503, 84, 97, 12, 'deck'], [488, 502, 48, 61, 15, 'engine'], [508, 530, 18, 34, 13, 'tank'], [535, 549, 46, 59, 16, 'deck'], [533, 546, 83, 97, 12, 'hold'],
+    [491, 503, 166, 178, 14, 'hold'], [506, 526, 208, 223, 16, 'cabin'], [536, 548, 170, 182, 12, 'deck']
+  ],
+  lips: [[480, 490, 118, 138, 12], [546, 555, 118, 138, 12]],   // the two stubs of deck under the doors, the same way
+  tank: [519.5, 13, 23.5],                                   // the air tank
   relays: [[615.5, 14, 105.5], [660.5, 15, 116.5], [708.5, 6, 160.5]],     // in the coolant pool, on the catwalk over the reactor, in the crawlway
   hatch: [694, 150],                                         // the way down to the crawlway
   bowField: [736, 128],
