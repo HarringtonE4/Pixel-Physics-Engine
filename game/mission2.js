@@ -4,7 +4,7 @@
 // where, and what it does each frame. The map itself is built by level2.js in the worker; places2.js says where things are.
 (() => {
 const { G, say, tipOnce, MATS } = GAME;
-const L = LEVEL2, S2 = SHIP2, FL = S2.floor, IN = 29;          // IN: the height to look down from to find a deck, not the roof
+const L = LEVEL2, S2 = SHIP2, FL = S2.floor, IN = 29, UP = 56;          // IN, UP: the heights to look down from to find a deck, not the roof, and to find the crown's floor
 const RAID = new Set(['slinger', 'pyro', 'sniper']);
 const cmd = (...m) => G.cmds.push(...m);                      // one or several at once
 const doorAt = n => [WALLS2[n][0] + 2, 18, 128];
@@ -13,12 +13,14 @@ const PAIR = { 2: 3, 3: 2, 4: 5, 5: 4 };                        // the two doors
 const STAGES = [
   { id: 'ramp', title: 'Lower the ramp', hint: 'The rescue ship is down in the hangar of the carrier Meridian. Nobody has answered since it docked. The switch is by the tail door.' },
   { id: 'hangar', title: 'Open the inner door', hint: 'The door into the ship is sealed. Its switch is in the control booth, up on the raised deck along the north wall.' },
-  { id: 'key', title: 'Find a command key', hint: 'The door at the far end of the cargo spine wants a command key. The cargo master kept one in his cage, up on the north gallery at the far end. The hold between is a pit: down the steps and through it, or up and along the galleries.' },
+  { id: 'key', title: 'Find a command key', hint: 'The door at the far end of the cargo spine wants a command key. The cargo master kept one in his cage, up on the north gallery at the far end. The machines have cut most of that gallery away: climb to the south gallery, by the steps at either end of the hold, and cross to it by the footbridge.' },
   { id: 'garden', title: 'Cross the garden', hint: 'The airlock at the far end leads on toward the bow. Mind the glass: a hole in the hull lets the air out of the whole room.' },
   { id: 'cut', title: 'Cross the Cut', hint: 'The machines have sawn the ship in two. Their saw is still jammed in the gap. Jump from wreck to wreck round its rim: north past the air tank, or south by fewer and longer jumps. There is no other air out there, and your suit holds about forty seconds of it.' },
   { id: 'relays', title: 'Break the three relays', hint: 'A field bars the way to the bow. Three relays in engineering feed it: in the coolant pool, on the catwalk over the reactor, and in the crawlway under the deck.' },
   { id: 'fabs', title: 'Destroy the fabricators', hint: 'The crew deck is a foundry now. Three fabricators build scrappers out of the molten metal in their crucibles. Crack the crucibles, burst them, or quench them. Down the middle runs the trench where the machines dissolve what they strip; the walkways along the cabins pass above it.' },
-  { id: 'helm', title: 'Take the helm', hint: 'The bridge is in the bow, and what the machines answer to stands before the helm. Its beam follows you and cuts through cover: keep moving across it. Jump the ring it sends along the deck, and keep off the red marks. Acid, blasts and the pulse strip its plate.' },
+  { id: 'helm', title: 'Start the jump drive', hint: 'The bridge is beyond the foundry. Start the drive from the helm, in the bow.' },
+  { id: 'overseer', title: 'Kill the overseer', hint: 'It holds the ship from the crown, the round room over the bridge. Stairs lead up along both walls. Its beam follows you and cuts through cover: keep moving across it. Jump the ring it sends along the deck, or stand on the terrace, and keep off the red marks. Acid, blasts and the pulse strip its plate, and the power cells by its plinth hurt it most.' },
+  { id: 'start', title: 'Back to the helm', hint: 'Nothing holds the ship now. Go back down to the bridge and start the jump drive.' },
   { id: 'hold', title: 'Hold the bridge', hint: 'The jump drive needs a minute to spin up. Everything aboard is coming for you.' }
 ];
 // Who lives where: kind, x, z, group, { from: the height to look down from, hold: stays on its spot }.
@@ -30,7 +32,7 @@ const POSTS = [
   // The cargo spine. Down in the pit: a lancer under the first hung pod, a pack under the second. Up on the galleries: a lancer on
   // the stub of the north one, a lancer and a turret along the south one, another lancer before the cage. A turret on the far landing.
   P1('lancer', 200, 128, 'pit', { hold: true }), P1('scrapper', 236, 125, 'pit'), P1('scrapper', 239, 131, 'pit'), P1('scrapper', 232, 128, 'pit'), P1('drone', 226, 140, 'pit'),
-  P1('lancer', 194, 94, 'high', { hold: true }), P1('lancer', 216, 164, 'high'), P1('turret', 270, 164, 'high', { hold: true }), P1('drone', 262, 138, 'high'),
+  P1('lancer', 189, 94, 'high', { hold: true }), P1('lancer', 216, 164, 'high'), P1('turret', 270, 164, 'high', { hold: true }), P1('drone', 262, 138, 'high'),
   P1('lancer', 248, 94, 'cage'), P1('turret', 296, 128, 'cage', { hold: true }),
   // The garden: wasps have nested in the trees, lancers walk the paths, scrappers are at the pond.
   P1('drone', 340, 100, 'trees'), P1('drone', 356, 150, 'trees'), P1('drone', 384, 96, 'trees'), P1('drone', 404, 158, 'trees'), P1('drone', 420, 112, 'trees'),
@@ -44,14 +46,17 @@ const POSTS = [
   // The foundry: lancers among the cabins, turrets down the middle, and the acid walker the machines keep to melt the ship down.
   P1('lancer', 772, 126, 'cabins'), P1('lancer', 784, 108, 'cabins'), P1('drone', 780, 140, 'cabins'), P1('drone', 830, 120, 'cabins'),
   P1('turret', 808, 128, 'melt', { hold: true }), P1('spitter', 846, 130, 'melt'), P1('lancer', 838, 148, 'melt'),
-  // The bridge: the overseer, bolted to the deck before the helm, and two lancers to keep it company.
-  P1('overseer', 944, 128, 'bridge', { hold: true }), P1('lancer', 906, 112, 'bridge'), P1('lancer', 906, 144, 'bridge')
+  // The bridge: two lancers and a pair of scrappers.
+  P1('lancer', 912, 112, 'bridge'), P1('lancer', 912, 144, 'bridge'), P1('scrapper', 930, 124, 'bridge'), P1('scrapper', 930, 134, 'bridge'),
+  // The crown, over it: the overseer on its plinth, and two wasps. They are put in place once somebody is on the stairs.
+  ['overseer', 900, 128, 'crown', { hold: true, from: UP }], ['drone', 876, 140, 'crown', { from: UP, top: 52 }], ['drone', 924, 138, 'crown', { from: UP, top: 52 }]
 ];
 // What lies about: kind, x, z, the height to look down from.
 const CACHES = [
   ['arc', 146, 95, IN], ['medkit', 176, 168, IN], ['ammo', 108, 160, IN], ['melter', 296, 94, IN], ['medkit', 238, 168, IN], ['ammo', 188, 90, IN], ['medkit', 226, 100, IN], ['ammo', 330, 168, IN], ['arc', 384, 170, IN], ['medkit', 452, 100, IN],
   ['ammo', 466, 104, IN], ['medkit', 566, 166, IN], ['arc', 588, 152, IN], ['ammo', 648, 170, IN], ['medkit', 714, 168, 9], ['melter', 744, 170, IN], ['ammo', 782, 128, IN], ['medkit', 870, 170, IN],
   ['arc', 886, 88, IN], ['medkit', 890, 168, IN], ['ammo', 944, 128, IN],
+  ['medkit', 842, 128, UP], ['ammo', 900, 72, UP], ['arc', 958, 128, UP], ['medkit', 900, 184, UP],                          // the crown: on its terrace
   ['arc', 464, 90, IN], ['medkit', 471, 92, IN], ['freezer', 513, 213, IN], ['ammo', 517, 218, IN]      // the armoury, the cabin adrift
 ];
 // Checkpoints: x, z, name, the height to look down from.
@@ -63,7 +68,7 @@ const seen = { left: [], vents: [], live: [] };
 GAME.seen2 = seen;
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, round: false, foot: null, reel: null, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
-  relays: 3, through6: false, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, boardQ: [], feud: 0, ventTold: 0, carried: false,
+  relays: 3, through6: false, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, tried: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, boardQ: [], feud: 0, ventTold: 0, carried: false,
   cells: L.cells.map(() => ({ dead: false, t: rand(2, 5) })), steam: L.steam.map(() => ({ on: 0, hiss: 0 })), live: {}, spent: {}, scald: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Render.space = 1; } return M; };
 
@@ -99,7 +104,7 @@ function burstCell(c, mid, P, m, k) {
   const far = Math.hypot(P.x - mid[0], P.z - mid[2]), top = cellTop(c);
   cmd({ k: 'boom', x: mid[0], y: mid[1], z: mid[2], r: 3.2, who: 1 });
   cmd({ k: 'gibs', x: mid[0], y: mid[1] + 1, z: mid[2], n: 34, t: 12, v: [0, .45, 0], wide: 1, size: 1 });        // embers: they light what will burn
-  for (const e of G.enemies) { if (e.dead) continue; const q = Enemies.chest(e); if (span(mid, q) < 14 && World.sees(top, q)) { bolt(mid, q, [1, .95, .5], .3, .3); if (e.idle) Enemies.wake(e, true); Enemies.shock(e, 62, 1.5); } }
+  for (const e of G.enemies) { if (e.dead) continue; const q = Enemies.chest(e); if (span(mid, q) < (e.T.boss ? 19 : 14) && World.sees(top, q)) { bolt(mid, q, [1, .95, .5], .3, .3); if (e.idle) Enemies.wake(e, true); Enemies.shock(e, 62, 1.5); } }
   const me = [P.x, P.y + P.tall * .6, P.z];
   if (!P.dead && span(mid, me) < 9 && World.sees(top, me)) { bolt(mid, me, [1, .95, .5], .3, .3); G.hurt(30, { x: mid[0], z: mid[2] }, 'shock'); }
   GAME.shock([mid[0] - 2, mid[1] - 3.5, mid[2]], null, false, 2);           // and on through water, and into a relay
@@ -110,8 +115,8 @@ function burstCell(c, mid, P, m, k) {
 }
 
 // Somebody arrives and hunts at once: put down inside the ship, not on its roof.
-function arrive(what, x, z) {
-  const e = Enemies.spawn(RAID.has(what) ? 'raider' : what, RAID.has(what) ? what : null, x, z, { x, z, group: 'new', from: IN });
+function arrive(what, x, z, from = IN) {
+  const e = Enemies.spawn(RAID.has(what) ? 'raider' : what, RAID.has(what) ? what : null, x, z, { x, z, group: 'new', from });
   e.born2 = true; Enemies.wake(e, false); e.wait = rand(.2, .8);
   return e;
 }
@@ -131,15 +136,27 @@ const mission = {
   pylonName: 'FIELD RELAY',
   traits: { 1: ['Outer hull', 'the keel, the ribs and the roof: nothing breaks them'], 23: ['Metal', 'the ship is built of it: hard, but beams, blasts and acid get through'], 24: ['Plastic', 'panels and lockers: bullets go straight through'], 19: ['Glass', 'a hole through the hull lets the air out'], 25: ['Hull plate', 'a hole through the hull lets the air out'], 33: ['Field', 'holds air in, and you out'], 26: ['Core', 'lit, and hard: blasts and electricity break it'], 36: ['Ceramic', 'cracks under fire, and holds molten metal'], 10: ['Molten metal', 'burns whatever stands in it; water turns it to stone'] },
 
+  // Is a force field that still stands between this monster and the marshal, with no way round it known? Then the x of the field, else 0.
+  fenced(e, P) {
+    const m = state(), shut = [!m.gate, !m.door1, !m.doors[2], !m.doors[3], !m.doors[4], !m.doors[5], !(G.domeDown || m.through6), !m.fabsDown];
+    for (let n = 0; n < 8; n++) { const x = WALLS2[n][0] + 2; if (shut[n] && (e.x - x) * (P.x - x) < 0) { const h = G.field.high(e.x, e.z, e.y); return h === null || Math.abs(h - e.y) > 12 || e.T.fly ? x : 0; } }      // the way may pass over the roof here: that is no way
+    return 0;
+  },
+  // The overseer's beam leaves the windows of its own room whole: it sweeps across them all the time, and every sweep would be a breach.
+  spared: c => inCrown2(c[0], c[1], c[2]) && (c[1] >= CROWN2.roof - 1 || crownFar2(c[0], c[2]) > CROWN2.r - 6),
+  // The crown lies over the bridge: nobody up there is put in place until the marshal is on the stairs.
+  waits: (p, P) => p[3] === 'crown' && !(P.y > 19 && P.x > 880),
+
   enter() {                                                    // the lancers aboard are machines through and through
-    G.overseerCalls = e => { if (G.enemies.filter(o => o.type === 'scrapper' && !o.dead).length < 5) { say('', 'The overseer is calling scrappers', 3); for (const z of [110, 146]) arrive('scrapper', 886, z); } };
-    G.overseerDown = () => { state().bossDown = true; say('The overseer is down', 'Nothing answers the machines now. The helm is yours.', 6); };
+    G.field = World.makeField(2);                              // two floors over one another: the bridge and the crown, pits and galleries
+    G.overseerCalls = e => { if (G.enemies.filter(o => o.type === 'scrapper' && !o.dead).length < 5) { say('', 'The overseer is calling scrappers', 3); for (const z of [110, 146]) arrive('scrapper', z < 128 ? 858 : 944, z, UP); } };
+    G.overseerDown = () => { state().bossDown = true; say('The overseer is down', 'Nothing holds the ship now. Back down to the helm.', 6); };
     const T = Enemies.TYPES.lancer;
     mission.was = { gore: T.gore, col: T.col };
     T.gore = 30; T.col = [.6, .7, .8];
     M = null; seen.left = []; seen.vents = [];
   },
-  leave() { Object.assign(Enemies.TYPES.lancer, mission.was); },
+  leave() { Object.assign(Enemies.TYPES.lancer, mission.was); G.field = World.makeField(1); },
 
   // A lancer's beam has landed on cube c: here it cuts.
   cut(c, d) {
@@ -167,7 +184,7 @@ const mission = {
     if (!m.door1 && near(doorAt(1), 13) && P.x < 312) return m.key ? ['door1', 'Use the command key'] : ['', 'Sealed. This door wants a command key.'];
     const n = [2, 3, 4, 5].filter(d => !m.doors[d] && near(doorAt(d), 12)).sort((a, b) => Math.abs(doorAt(a)[0] - P.x) - Math.abs(doorAt(b)[0] - P.x))[0];
     if (n) return ['lock' + n, m.lockA || n !== 2 ? 'Cycle the airlock' : 'Open the airlock'];
-    if (m.fabsDown && !m.helm && near(L.helm, 10)) return m.bossDown ? ['helm', 'Take the helm'] : ['', 'The helm answers to the overseer while it stands.'];
+    if (m.fabsDown && !m.helm && near(L.helm, 10) && P.y < 28) return m.bossDown ? ['helm', 'Start the jump drive'] : !m.tried ? ['tried', 'Start the jump drive'] : ['', 'Locked. The overseer holds the ship, from the crown overhead.'];
     if (!G.has.heavy && near([467, 0, 86], 6)) return ['heavy', 'Take the heavy rounds'];
     return null;
   },
@@ -193,6 +210,9 @@ const mission = {
     } else if (id === 'heavy') {
       G.has.heavy = true; Sound.pickup();
       say('Heavy rounds', 'The machine gun now hits half again as hard, on plate and on cubes.', 5);
+    } else if (id === 'tried') {
+      m.tried = true; Sound.alarm();
+      say('The helm is locked', 'The overseer holds the ship, from the round room over your head. Take the stairs, on either side of the bridge.', 6);
     } else if (id === 'helm') {
       m.helm = true; m.hold = 60; m.wave = 2; Sound.pickup(); Sound.alarm();
       say('You have the helm', 'The jump drive is spinning up. One minute. Everything aboard knows where you are.', 6);
@@ -217,7 +237,7 @@ const mission = {
       if (!m.lockA && P.x > 464) m.lockA = true;
       if (!m.through6 && !G.domeDown && P.x > 744) { m.through6 = true; own('The field across the bow still stands, and you are past it.'); }
     }
-    return [G.opened, m.gate, m.door1, m.lockA, m.crossed, G.domeDown || m.through6, m.fabsDown, m.helm];
+    return [G.opened, m.gate, m.door1, m.lockA, m.crossed, G.domeDown || m.through6, m.fabsDown, m.tried || m.bossDown, m.bossDown, m.helm];
   },
   goal(S, P) {
     const m = state(), id = S.id, near = list => list.reduce((a, b) => Math.hypot(a[0] - P.x, a[2] - P.z) < Math.hypot(b[0] - P.x, b[2] - P.z) ? a : b);
@@ -228,7 +248,9 @@ const mission = {
     if (id === 'cut') return !m.doors[3] && P.x < 478 ? { p: doorAt(3), label: 'Outer door' } : !m.round ? { p: [L.tank[0], 20, L.tank[2]], label: 'Air tank, round the saw' } : { p: doorAt(5), label: 'Far airlock' };
     if (id === 'relays') { const left = L.relays.filter((r, n) => G.pylon[n].hp > 0); if (!left.length) return null; const r = near(left); return { p: [r[0], r[1] + 6, r[2]], label: 'Relay', find: true }; }
     if (id === 'fabs') { const left = L.fabs.filter((f, n) => m.fabs[n]).map(f => [f[0], FL + 14, f[1]]); return left.length ? { p: near(left), label: 'Fabricator' } : null; }
-    if (id === 'helm') { const boss = G.enemies.find(e => e.type === 'overseer' && !e.dead); return boss ? { p: [boss.x, boss.y + 15, boss.z], label: 'The overseer' } : { p: [L.helm[0], L.helm[1] + 4, L.helm[2]], label: 'Helm' }; }
+    const up = P.y > 28, foot = near(L.stairs.map(s => [s[0], FL + 5, (s[1] + s[2] + 1) / 2])), head = near(L.stairs.map(s => [s[0] + 44, CROWN2.y + 4, (s[1] + s[2] + 1) / 2]));
+    if (id === 'overseer') { const boss = G.enemies.find(e => e.type === 'overseer' && !e.dead); return P.x < 880 && !up ? { p: [882, 18, 128], label: 'Bridge' } : !up ? { p: foot, label: 'Stairs to the crown' } : boss ? { p: [boss.x, boss.y + 15, boss.z], label: 'The overseer' } : null; }
+    if (id === 'helm' || id === 'start' || id === 'hold') return up ? { p: head, label: 'Stairs down to the bridge' } : id === 'hold' ? null : { p: [L.helm[0], L.helm[1] + 4, L.helm[2]], label: 'Helm' };
     return null;
   },
   note() {
@@ -242,14 +264,14 @@ const mission = {
     if (m.again) { if (G.time > m.again.until) m.again = null; else if (!G.msg || G.msg.big !== m.again.big) say(m.again.big, m.again.small, m.again.secs); }
 
     // ---- Air ----
-    const room = roomAt2(P.x), vent = seen.vents.find(v => v.room === room), byTank = Math.hypot(P.x - L.tank[0], P.z - L.tank[2]) < 14 && P.y > 9, noAir = !byTank && (!!vent || airless(P.x, P.z, m));
+    const room = roomAt2(P.x, P.y), vent = seen.vents.find(v => v.room === room), byTank = Math.hypot(P.x - L.tank[0], P.z - L.tank[2]) < 14 && P.y > 9, noAir = !byTank && (!!vent || airless(P.x, P.z, m));
     m.noAir = noAir; m.vent = vent || null;
     m.air = clamp(m.air + (noAir ? -dt / 40 : dt / 4), 0, 1);
     if (m.air <= 0 && !P.dead) { G.hurt(16 * dt, null, 'air'); if ((m.gasp -= dt) < 0) { m.gasp = 1.2; Sound.hurt(); } }
     // A hull breach: everything loose in the room is dragged to the hole. Boots hold a crouching player to the deck, and scrappers have magnets.
     for (const v of seen.vents) {
       const pull = (b, k) => {
-        if (roomAt2(b.x) !== v.room) return 1e9;
+        if (roomAt2(b.x, b.y) !== v.room) return 1e9;
         const dx = v.x - b.x, dy = v.y - (b.y + b.tall / 2), dz = v.z - b.z, far = Math.hypot(dx, dy, dz) || 1, s = k * clamp(1.25 - far / 110, .25, 1) * Math.min(1, v.left * 5) * dt;
         const nx = b.x + dx / far * s, nz = b.z + dz / far * s, ny = b.y + clamp(dy / far, -.2, 1) * s * .7;
         if (!World.touches(b, nx, b.y, b.z)) b.x = nx;
@@ -299,7 +321,7 @@ const mission = {
       } else { say('Lost to space', '', 3); G.hurt(1e5, null, 'air'); }      // off the ship anywhere else is gone for good
     }
     for (const e of G.enemies) {
-      if (!e.dead && !e.T.fly && (e.y < 2.8 || e.y > 31.5)) Enemies.die(e, null);
+      if (!e.dead && !e.T.fly && (e.y < 2.8 || (e.y > 31.5 && !inCrown2(e.x, e.y, e.z)))) Enemies.die(e, null);
       if (e.lit < .62) e.lit = .62;                                // under a roof everywhere: the ship's own lamps light them
     }
     P.lit = Math.max(P.lit, .7);
@@ -453,6 +475,7 @@ const mission = {
         const k = Math.floor((60 - m.hold) / 11), list = [['scrapper', 'scrapper', 'lancer'], ['slinger', 'slinger', 'pyro'], ['scrapper', 'scrapper', 'drone', 'drone'], ['sniper', 'slinger', 'lancer'], ['scrapper', 'scrapper', 'scrapper', 'pyro'], ['lancer', 'lancer', 'slinger', 'drone']][k % 6];
         Sound.wave();
         list.forEach((what, i) => { if (G.enemies.length < 30) arrive(what, 884 + (i % 2) * 5, 122 + i * 3); });
+        if (k > 0 && G.enemies.length < 30) arrive(k % 2 ? 'scrapper' : 'slinger', 936, k % 2 ? 94 : 161, UP);      // and somebody down the stairs from the crown
       }
       if (m.hold <= 0) {                                         // the jump: whoever is still aboard is left behind in the light
         m.hold = 0; m.endIn = 5; say('Jump', 'Hold on to something.', 5); Sound.door(); Sound.charge(0); G.shake = Math.max(G.shake, .8);
@@ -464,7 +487,8 @@ const mission = {
       Render.space = 2 + m.jump; G.shake = Math.max(G.shake, .25 + m.jump * .4);
       if (m.endIn <= 0) { m.endIn = 0; GAME.finish(true); }
     }
-    if (!m.bossDown && m.fabsDown && P.x > 880 && !G.enemies.some(e => e.type === 'overseer') && G.posts.every(o => o.p[0] !== 'overseer' || o.done)) m.bossDown = true;      // it is gone, however that happened
+    for (const e of G.enemies) if (e.type === 'overseer') e.deck = CROWN2.y;      // its rings run along the floor, not along its plinth
+    if (!m.bossDown && m.fabsDown && P.y > 30 && P.x > 880 && !G.enemies.some(e => e.type === 'overseer') && G.posts.every(o => o.p[0] !== 'overseer' || o.done)) m.bossDown = true;      // it is gone, however that happened
 
     // ---- Secrets, and how tense the music is ----
     SECRETS.forEach(([x, z, r, name, loot], k) => {

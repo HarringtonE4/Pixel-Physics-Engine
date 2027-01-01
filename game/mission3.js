@@ -403,6 +403,10 @@ const mission = {
       const tip = beamTip(), far = Math.hypot(P.x - tip[0], P.y - tip[1], P.z - tip[2]);
       Fx.tracer(L.lens, tip, [1, .55, .2], .55 + Math.sin(m.t * 30) * .15, .05); Fx.glow(tip, 70, [2.6, 1.3, .5]);
       if (Math.random() < dt * 20) Fx.burst(tip, 3, { c: [1, .8, .4], c2: [1, .4, .1], speed: 20, up: 6, life: .5, size: .2 });
+      // Whoever touches the beam is burned through: the marshal, and anybody else.
+      const d = [Math.sign(tip[0] - L.lens[0]) || 1, 0, 0], long = Math.abs(tip[0] - L.lens[0]) + 1, hitBy = b => { const t = World.hitBox(L.lens, d, b, .8); return t >= 0 && t < long; };
+      if (!P.dead && hitBy(P)) { G.hurt(400 * dt, { x: P.x, z: L.lens[2] }, 'fire'); G.shake = Math.max(G.shake, .4); tipOnce('mining', 'The mining laser', 'It melts a tunnel through fused sand. It goes through a marshal a good deal faster. Keep out of the beam, and lead raiders into it.'); }
+      for (const e of G.enemies) if (!e.dead && hitBy(e)) Enemies.damage(e, 400 * dt, d, null, 'fire');
       if ((m.hum -= dt) < 0) { m.hum = .9; Sound.charge(far * .5 + 10); }
       // Raiders with a clear shot at it wear it down, and at nothing it trips out.
       let n = 0;

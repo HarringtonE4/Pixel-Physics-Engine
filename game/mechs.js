@@ -80,7 +80,7 @@ BRAINS.scrapper = (e, dt, P, dx, dz, far) => {
   }
 };
 
-// The overseer: what the machines aboard answer to. It stands bolted to the deck of the bridge, between the door and the helm.
+// The overseer: what the machines aboard answer to. It stands bolted to a plinth in the middle of the crown, the round room over the bridge.
 // It is plated: acid, blasts and the pulse strip the plate, electricity does it double harm, bullets ring off until the plate is gone.
 // Three attacks, each with its own warning, and each asking something different of its target:
 //   the beam: a thin line first, then a cutting beam that follows its target, in height too: standing, crouched or behind a
@@ -92,7 +92,7 @@ TYPES.overseer = {
   name: 'The overseer', hp: 900, shield: 0, armor: .9, speed: 0, half: 4.6, tall: 13, step: 0, jump: 0, pace: 0, blob: 6, gore: DARK, bits: 90, eye: 8, col: [1, .5, .1], big: true, fixed: true, boss: true, clamped: true, head: 1.4,
   bare: 'Its plate is gone. Now the gun bites.',
   onDie(e, c, far) {
-    G.cmds.push({ k: 'boom', x: c[0], y: c[1], z: c[2], r: 8, who: 2 }, { k: 'boom', x: c[0], y: e.y + 3, z: c[2], r: 5, who: 2 }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 50, t: DARK, wide: .7, size: 3 }, { k: 'gibs', x: c[0], y: c[1] + 3, z: c[2], n: 30, t: METAL, wide: .6, size: 2 });
+    G.cmds.push({ k: 'boom', x: c[0], y: e.y + 3, z: c[2], r: 7, who: 2 }, { k: 'gibs', x: c[0], y: c[1], z: c[2], n: 50, t: DARK, wide: .7, size: 3 }, { k: 'gibs', x: c[0], y: c[1] + 3, z: c[2], n: 30, t: METAL, wide: .6, size: 2 });
     Sound.growl(far); G.shake = Math.max(G.shake, 1);
     if (G.overseerDown) G.overseerDown(e);
   }
@@ -121,7 +121,7 @@ BRAINS.overseer = (e, dt, P, dx, dz, far) => {
       Fx.beam(o, end, [1, .5, .15], .5, 2.6); Fx.beam(o, end, [1, .95, .75], .18, 3); Fx.glow(end, 26, [2.4, 1, .3]);
       if ((e.tick -= dt) < 0) {                                // it cuts what it lands on
         e.tick = .08;
-        if (h) G.cmds.push({ k: 'smash', x: end[0], y: end[1], z: end[2], r: 1.7, d, force: .5, chance: 1, only: .92 }, { k: 'burn', c: h.c, n: h.n }, { k: 'act', what: 'cut', c: h.c, d, r: 1.7 });      // metal too: there is nothing aboard to hide behind
+        if (h && !(G.mission && G.mission.spared && G.mission.spared(h.c))) G.cmds.push({ k: 'smash', x: end[0], y: end[1], z: end[2], r: 1.7, d, force: .5, chance: 1, only: .92 }, { k: 'burn', c: h.c, n: h.n }, { k: 'act', what: 'cut', c: h.c, d, r: 1.7 });      // metal too: there is nothing aboard to hide behind
       }
       // The player is hit when the line passes through any part of them, head to foot.
       const along = (P.x - o[0]) * d[0] + (P.y + P.tall / 2 - o[1]) * d[1] + (P.z - o[2]) * d[2], q = [o[0] + d[0] * along, o[1] + d[1] * along, o[2] + d[2] * along];
@@ -135,7 +135,7 @@ BRAINS.overseer = (e, dt, P, dx, dz, far) => {
   } else if (e.state === 'windR') {                             // the ring: its plates spin up and the deck round it lights
     Fx.glow([e.x, e.y + 2, e.z], 34, [.9, 1.5, 2.6].map(v => v * (.4 + .6 * Math.abs(Math.sin(G.time * 20)))));
     if (Math.random() < dt * 30) { const a = rand(6.283); Fx.burst([e.x + Math.cos(a) * 8, e.y + .5, e.z + Math.sin(a) * 8], 1, { c: [.6, .9, 1], speed: 16, dir: [-Math.cos(a), .2, -Math.sin(a)], wide: .1, life: .4, size: .2, g: 0 }); }
-    if (e.clock < 0) { e.rings.push({ r: 5, y: e.y }); e.again = hot ? .5 : 0; e.state = 'rest'; e.clock = hot ? 1.6 : 2.2; Sound.zap(far); Sound.thump(far); G.shake = Math.max(G.shake, far < 40 ? .4 : .1); }
+    if (e.clock < 0) { e.rings.push({ r: 5, y: e.deck || e.y }); e.again = hot ? .5 : 0; e.state = 'rest'; e.clock = hot ? 1.6 : 2.2; Sound.zap(far); Sound.thump(far); G.shake = Math.max(G.shake, far < 40 ? .4 : .1); }
   } else if (e.state === 'windM' || e.state === 'mortar') {     // the mortars: the masts light, then the shells go up one after another
     Fx.glow([e.x, e.y + 13, e.z], 22, [2.4, .8, .2].map(v => v * (.5 + .5 * Math.abs(Math.sin(G.time * 16)))));
     if (e.state === 'windM') { if (e.clock < 0) { e.state = 'mortar'; e.shells = hot ? 5 : 3; e.clock = 0; e.first = true; } }
@@ -157,7 +157,7 @@ BRAINS.overseer = (e, dt, P, dx, dz, far) => {
     else { e.state = 'warn'; e.clock = 1.2; }
   }
   // Rings on their way out. A ring is low: whoever is on the deck when it passes is shocked, whoever is in the air over it is not.
-  if (e.again > 0 && (e.again -= dt) <= 0) { e.rings.push({ r: 5, y: e.y }); Sound.zap(far); }
+  if (e.again > 0 && (e.again -= dt) <= 0) { e.rings.push({ r: 5, y: e.deck || e.y }); Sound.zap(far); }
   for (let k = e.rings.length - 1; k >= 0; k--) {
     const q = e.rings[k], r0 = q.r;
     q.r += RING_SPEED * dt;
@@ -172,7 +172,7 @@ BRAINS.overseer = (e, dt, P, dx, dz, far) => {
     }
     if (q.r > RING_OUT) e.rings.splice(k, 1);
   }
-  if ((e.call -= dt) < 0) { e.call = hot ? 10 : 15; if (G.overseerCalls) G.overseerCalls(e); }
+  if (G.time - e.sawAt < 12 && (e.call -= dt) < 0) { e.call = hot ? 10 : 15; if (G.overseerCalls) G.overseerCalls(e); }
 };
 
 // The model: a low wedge of plate on four legs, one orange eye slit, and a saw as tall as itself out in front.

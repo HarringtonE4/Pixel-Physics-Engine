@@ -752,6 +752,19 @@ function idle(e, dt, P, far) {
   if ((e.ptime -= dt) < 0) { e.ptime = rand(3, 9); const a = rand(6.283), r = rand(2, T.big ? 14 : 9); e.tx = post.x + Math.cos(a) * r; e.tz = post.z + Math.sin(a) * r; }
   if (Math.hypot(e.tx - e.x, e.tz - e.z) > 2.5) { if (go(e, dt, e.tx, e.tz, T.speed * .35, null) > 1) e.ptime = 0; } else stand(e, dt);
 }
+// A force field stands between it and the marshal, and no way round is known. It does not push at the field: it goes back to its
+// post, or well clear of the field if its post is on the far side, and waits there until the way is open.
+// at: the x of the field (a mission says so: see fenced).
+function waitBehind(e, dt, P, far, at) {
+  if (e.fence !== at) {
+    const side = e.x < at ? -1 : 1, post = e.post || { x: e.x, z: e.z }, clear = at + side * 18;
+    e.fence = at; e.state = 'move'; e.den = { ...post, hold: false, x: (post.x - at) * side > 18 ? post.x : clear };
+    e.tx = e.den.x; e.tz = e.den.z; e.ptime = rand(5, 9); e.hear = null; e.aim = 0;
+  }
+  const post = e.post;
+  e.post = e.den;
+  try { idle(e, dt, P, 999); } finally { e.post = post; }
+}
 // A noise at x, z: whoever is idle within r comes to look.
 function noise(x, z, r) {
   for (const e of G.enemies) if (e.idle && !e.hear && Math.hypot(e.x - x, e.z - z) < r) e.hear = { x: x + rand(-4, 4), z: z + rand(-4, 4), t: 10 };
@@ -802,6 +815,11 @@ function update(dt) {
     if (e.idle) {
       if (e.wakeIn !== undefined && (e.wakeIn -= dt) < 0) wake(e, false);
       else { if (far < 260) idle(e, dt, P, far); continue; }
+    }
+    if (!e.foe && !e.T.fixed && G.mission && G.mission.fenced) {
+      const at = G.mission.fenced(e, P);
+      if (at) { waitBehind(e, dt, P, far, at); continue; }
+      e.fence = 0;
     }
     if (e.foe && GRUDGES.has(e.type)) {                     // it is fighting another monster: that one stands in for the marshal
       const f = e.foe, fx = f.x - e.x, fz = f.z - e.z;

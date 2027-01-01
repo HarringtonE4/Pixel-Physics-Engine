@@ -252,20 +252,20 @@ function cargo() {
   build(H.x0, FL, 82, H.x1, UPY - 1, H.z0 - 1, raised(UPY - 1)); build(H.x0, FL, H.z1 + 1, H.x1, UPY - 1, 173, raised(UPY - 1));
   carve(H.x0, LOW, H.z0, H.x1, FL - 1, H.z1);
   carve(n0, LOW, 82, n1, UPY - 1, H.z0 - 1);
-  // Steps: down from each landing into the pit, as wide as the doorways; up from the landings to the galleries; and up the
-  // north side of the notch, from the pit to what is left of the north gallery beyond it.
+  // Steps: down from each landing into the pit, as wide as the doorways; and up from the landings to the
+  // galleries. Nothing leads up to the far end of the north gallery, where the key is, but the footbridge.
   for (let i = 0; i < FL - LOW - 1; i++) { build(H.x0 + 2 * i, LOW, DOOR2.z0, H.x0 + 2 * i + 1, FL - 2 - i, DOOR2.z1); build(H.x1 - 2 * i - 1, LOW, DOOR2.z0, H.x1 - 2 * i, FL - 2 - i, DOOR2.z1); }
   for (let i = 0; i < UPY - FL; i++) {
     for (const [z0, z1] of [[88, 99], [156, 167]]) build(H.x0 - 8 + 2 * i, FL, z0, H.x0 - 7 + 2 * i, FL + i, z1);
     build(H.x1 + 7 - 2 * i, FL, 150, H.x1 + 8 - 2 * i, FL + i, 153);
   }
-  for (let i = 0; i < UPY - LOW; i++) build(n0 + 2 * i, LOW, 82, n0 + 2 * i + 1, LOW + i, 91);
   // Rails: along the galleries over the pit, and along the landings either side of their steps.
   const rail = (x, y, z, post) => { for (let Y = y; Y <= y + 2; Y++) if (Y === y + 2 || post) set(x, Y, z, METAL); };
   for (let x = H.x0; x <= H.x1; x++) for (const z of [H.z0 - 1, H.z1 + 1]) if (!(x >= b0 && x <= b1) && !(z < 128 && x >= n0 && x <= n1)) rail(x, UPY, z, x % 4 === 0);
   for (let z = H.z0; z <= H.z1; z++) if (z < DOOR2.z0 || z > DOOR2.z1) for (const x of [H.x0 - 1, H.x1 + 1]) rail(x, FL, z, z % 4 === 0);
-  // The footbridge: metal plate between the galleries, which a blast can hole.
+  // The footbridge: metal plate between the galleries, which a blast can hole. Two beams of frame run under it, so there is always a way over.
   fillBox(b0, UPY - 2, H.z0, b1, UPY - 1, H.z1, (X, Y, Z) => Z % 6 === 0 || X === b0 || X === b1 ? DARK : METAL);
+  for (const x of [b0 + 2, b1 - 3]) for (let z = H.z0 - 1; z <= H.z1 + 1; z++) for (const X of [x, x + 1]) { hollow(at(X, UPY - 2, z), EMPTY); frame(X, UPY - 2, z); }
   for (let z = H.z0; z <= H.z1; z++) for (const x of [b0, b1]) for (let Y = UPY; Y <= UPY + 2; Y++) if (Y === UPY + 2 || z % 4 === 0) set(x, Y, z, Y === UPY + 2 ? REDP : DARK);
   // Crane frames across the pit. A cargo pod hangs beside each cross beam from two red clamps: shoot them away and it comes down.
   for (const x of [196, 236, 276]) {
@@ -276,7 +276,7 @@ function cargo() {
   // The cargo master's cage, across the far end of the north gallery: bars, a plastic door, a desk, and the command key on the desk.
   const [x0, x1, z0, z1] = LEVEL.cage, bars = (x, Y, z) => (x + z) % 2 === 0 || Y === UPY + 6 || Y === UPY + 12 ? DARK : 0;
   for (let Y = UPY; Y <= UPY + 12; Y++) {
-    for (let z = z0; z <= z1; z++) { set(x0, Y, z, z >= 90 && z <= 97 && Y < UPY + 11 ? PLASTIC : bars(x0, Y, z)); set(x1, Y, z, bars(x1, Y, z)); }
+    for (let z = z0; z <= z1; z++) { set(x0, Y, z, z >= 90 && z <= 97 && Y < UPY + 11 ? PLASTIC : bars(x0, Y, z)); set(x1, Y, z, plate(x1, Y, z)); }
     for (let x = x0; x <= x1; x++) set(x, Y, z1, bars(x, Y, z1));
   }
   const k = LEVEL.key.map(Math.floor);
@@ -289,14 +289,13 @@ function cargo() {
   { const [cx, , cz] = LEVEL.cells[9]; build(cx - 1, LOW, cz - 1, cx + 3, LOW, cz + 3, () => DARK); }                   // a foot for the cell that stands in it
   for (const [name, x, z, more, y] of [
     ['barrier', 168, 112], ['tank', 164, 84, OIL],                                                                                                       // the near landing
-    ['container', 204, 112, 0, LOW], ['container', 206, 138, 0, LOW], ['barrel', 232, 138, 0, LOW], ['crate', 278, 112, 0, LOW],
-    ['container', 206, 94, 0, LOW],                                    // in the notch: this one is a step between the stub of the gallery and the steps
-    ['barrier', 186, 100, 0, UPY], ['crate', 232, 84, 0, UPY],                                                                                            // the north gallery
+    ['container', 184, 112, 0, LOW], ['container', 206, 138, 0, LOW], ['barrel', 232, 138, 0, LOW], ['crate', 278, 112, 0, LOW],
+    ['barrier', 186, 100, 0, UPY], ['crate', 254, 84, 0, UPY],                                                                                            // the north gallery
     ['desk', 284, 84, 1, UPY],                                                                                                                           // in the cage
     ['container', 190, 160, 0, UPY], ['barrier', 224, 158, 1, UPY], ['tank', 254, 166, WATER, UPY],                                                       // the south gallery
     ['barrier', 292, 112]])                                                                                                                              // the far landing
     THINGS[name](x, z, more, y);
-  for (const [x, z, y, high] of [[166, 116], [166, 138], [300, 114], [300, 142], [222, 128, LOW], [248, 108, LOW], [186, 84, UPY, 8], [236, 90, UPY, 8], [200, 152, UPY, 8], [250, 168, UPY, 8]]) lightPost(x, z, y, high);
+  for (const [x, z, y, high] of [[166, 116], [166, 138], [300, 114], [300, 142], [222, 128, LOW], [248, 108, LOW], [186, 84, UPY, 8], [242, 86, UPY, 8], [200, 152, UPY, 8], [250, 168, UPY, 8]]) lightPost(x, z, y, high);
   // The ballast hopper: an open-topped glass bin of sand on a block of plate too high to climb, with a pier either side of
   // the ground in front of it. Break the glass front and the sand runs out between the piers into a slope that can be walked up,
   // into the bin, where the cargo master kept what was not on the manifest.
@@ -535,6 +534,42 @@ function bridge() {
   for (const [x, z] of [[884, 108], [884, 146], [920, 126], [950, 104], [950, 150]]) lightPost(x, z);
 }
 
+// ---- The crown ----
+// The round room over the bridge, where the overseer stands. Its floor slab is the ship's roof, carried out past the sides; its wall,
+// ribs and roof are ship's frame, with windows all round and a great round one overhead. Inside: a plinth in the middle, a
+// terrace round the edge in two steps (the ring of current runs underneath it), cover, and four power cells close to the plinth.
+const pane2 = (x, z) => { const far = crownFar2(x, z); return far < CROWN2.oculus && Math.abs(x - CROWN2.x) > 1 && Math.abs(z - CROWN2.z) > 1 && (far < 11.5 || far > 13.5); };
+function crown() {
+  const C = CROWN2, CF = C.y;
+  for (let x = C.x - C.r; x <= C.x + C.r; x++) for (let z = C.z - C.r; z <= C.z + C.r; z++) {
+    const far = crownFar2(x, z);
+    if (far >= C.r) continue;
+    frame(x, RF, z); frame(x, RF + 1, z);
+    const turn = (Math.atan2(z - C.z, x - C.x) / 6.28319 + 1) * 24 % 1, arc = Math.min(turn, 1 - turn) * 6.28319 / 24 * far;      // arc: how far from the nearest rib
+    // The roof, and the round window in the middle of it, in four quarters.
+    const pane = pane2(x, z), lip = pane && !(pane2(x - 1, z) && pane2(x + 1, z) && pane2(x, z - 1) && pane2(x, z + 1));      // it rests on a lip of the frame all round
+    for (let y = C.roof; y < C.roof + 2; y++) if (pane && !(lip && y === C.roof)) set(x, y, z, GLASS); else frame(x, y, z);
+    if (far >= C.r - 3) { for (let y = CF - 1; y < C.roof; y++) if (far > C.r - 2.8 && arc > 1.6 && y >= CF + 7 && y <= CF + 18) { if (far >= C.r - 2.5) set(x, y, z, GLASS); } else frame(x, y, z); continue; }
+    set(x, CF - 1, z, far < C.r - 4 && Math.abs(far - 48) < .7 ? CORE : plate(x, CF, z));
+    if (far >= 50) { const top = CF + (far < 54 ? 2 : 5); for (let y = CF; y <= top; y++) set(x, y, z, y === top ? plate(x, y, z) : Math.round(arc) % 6 === 0 ? METAL : PLASTIC); }
+    if (far < 7.5) for (let y = CF; y < CF + 3; y++) set(x, y, z, far > 6.5 && y === CF + 1 ? REDP : DARK);      // the plinth
+  }
+  // The stairs up from the bridge, and the openings they come up through, railed on three sides.
+  for (const [x0, z0, z1] of LEVEL.stairs) {
+    const last = CF - 1 - FL;
+    carve(x0 + 10, RF, z0, x0 + 2 * last + 1, CF - 1, z1);
+    for (let i = 0; i <= last; i++) build(x0 + 2 * i, FL, z0, x0 + 2 * i + 1, FL + i, z1);
+    const rail = (x, y, z, along) => { if (y === CF + 4 || y === CF + 2 || along % 4 === 0) set(x, y, z, y === CF + 4 ? REDP : DARK); };      // five high: no machine steps over it
+    for (let y = CF; y <= CF + 4; y++) {
+      for (let x = x0 + 9; x <= x0 + 2 * last + 1; x++) for (const z of [z0 - 2, z0 - 1, z1 + 1, z1 + 2]) rail(x, y, z, x);
+      for (let z = z0 - 2; z <= z1 + 2; z++) for (const x of [x0 + 8, x0 + 9]) rail(x, y, z, z);
+    }
+  }
+  for (const [x, z] of [[866, 110], [866, 143], [936, 104], [936, 149]]) lightPost(x, z, CF, 9);
+  for (const [name, x, z, more] of [['container', 874, 92], ['container', 872, 156], ['barrier', 876, 122, 1], ['barrier', 924, 124, 1], ['desk', 932, 124, 1], ['barrier', 893, 170], ['barrier', 893, 84], ['crate', 941, 126]])
+    THINGS[name](x, z, more, CF);
+}
+
 // ---- Power cells and steam ----
 // A power cell: a lit rod in a glass jar between two dark caps, with a red terminal on top. The jar is all that keeps it in.
 // The page watches the jar: once it is broken the cell lets go of everything it holds (see mission2.js).
@@ -613,12 +648,21 @@ function findBays() {
   }
   for (let x = 320; x < 448; x += 16) for (let z = 96; z < 160; z += 16) BAYS.push({ kind: 1, x0: x + 3, x1: x + 14, z0: z + 3, z1: z + 14 });
   BAYS.push({ kind: 2 });
+  // The crown: its round wall's windows, in sectors, and the glass in the middle of its roof, in quarters. Each is a list of pairs, inner cube and outer.
+  const C = CROWN2, sectors = Array.from({ length: 24 }, () => []), panes = [[], [], [], []];
+  for (let x = C.x - C.r; x <= C.x + C.r; x++) for (let z = C.z - C.r; z <= C.z + C.r; z++) {
+    const far = crownFar2(x, z);
+    if (far >= C.r - 2.5 && far < C.r - 1.5) { const X = Math.round(C.x + (x - C.x) / far * (far + 1)), Z = Math.round(C.z + (z - C.z) / far * (far + 1)), k = Math.floor((Math.atan2(z - C.z, x - C.x) / 6.28319 + 1) * 24) % 24; for (let y = C.y + 7; y <= C.y + 18; y++) if (typeAt(at(x, y, z)) === GLASS && typeAt(at(X, y, Z)) === GLASS) sectors[k].push([x, y, z, at(x, y, z), at(X, y, Z)]); }
+    if (far < C.oculus && typeAt(at(x, C.roof, z)) === GLASS) panes[(x < C.x ? 0 : 1) + (z < C.z ? 0 : 2)].push([x, C.roof, z, at(x, C.roof, z), at(x, C.roof + 1, z)]);
+  }
+  for (const cells of [...sectors, ...panes]) if (cells.length) BAYS.push({ kind: 4, room: 6, cells });
 }
 const sideZ = (x, side, k) => side < 0 ? S2.zc - shipHalf2(x) + k : S2.zc + shipHalf2(x) - 1 - k;      // the k-th cube of the side wall, counted from outside
 // The cubes of a bay, as lists that run from the inside face to the outside face. each(cells, x, y, z of the inner cube)
 function bayHoles(b, each) {
   if (b.kind === 0) { for (let x = b.x0; x <= b.x1; x++) for (let y = FL + 4; y <= RF - 5; y++) each([at(x, y, sideZ(x, b.side, 1)), at(x, y, sideZ(x, b.side, 0))], x, y, sideZ(x, b.side, 1)); }
   else if (b.kind === 1) { for (let x = b.x0; x <= b.x1; x++) for (let z = b.z0; z <= b.z1; z++) each([at(x, RF, z), at(x, RF + 1, z)], x, RF, z); }
+  else if (b.kind === 4) for (const [x, y, z, i, j] of b.cells) each([i, j], x, y, z);
   else if (b.kind === 3) { for (const i of FIELDS.mouth) each([i, i], i & XM, i >> YS, i >> XB & ZM); }
   else { const hb = shipHalf2(S2.x1 - 1); for (let z = S2.zc - hb + 2; z < S2.zc + hb - 2; z++) for (let y = FL + 2; y <= RF - 3; y++) each([at(S2.x1 - 2, y, z), at(S2.x1 - 1, y, z)], S2.x1 - 2, y, z); }
 }
@@ -637,9 +681,9 @@ function breachTick() {
     let holes = 0, sx = 0, sy = 0, sz = 0;
     bayHoles(b, (cells, x, y, z) => { if (passable(cells[0]) && passable(cells[1])) { holes++; sx += x; sy += y; sz += z; } });
     if (holes < 6) continue;
-    const x = sx / holes, y = sy / holes, z = sz / holes, room = roomAt2(Math.round(x));
+    const x = sx / holes, y = sy / holes, z = sz / holes, room = b.room || roomAt2(Math.round(x));
     if (room < 0 || VENTS.some(v => v.room === room)) continue;            // one hole at a time empties a room
-    const out = b.kind === 0 ? [0, 0, b.side] : b.kind === 1 ? [0, 1, 0] : [1, 0, 0];
+    const out = b.kind === 0 ? [0, 0, b.side] : b.kind === 1 || (b.kind === 4 && y >= CROWN2.roof - 1) ? [0, 1, 0] : b.kind === 4 ? [(x - CROWN2.x) / CROWN2.r, 0, (z - CROWN2.z) / CROWN2.r] : [1, 0, 0];
     b.vent = { room, x, y, z, out, left: VENT_TICKS, bay: b };
     VENTS.push(b.vent);
   }
@@ -655,7 +699,7 @@ function breachTick() {
     for (let n = 0; n < 1100; n++) {
       const r = rnd(n, 60 + (tick & 255)), near = n < 820, reach = near ? 22 : 70;
       const x = Math.round(v.x + ((r & 255) / 127.5 - 1) * reach), y = Math.round(v.y + ((r >>> 8 & 255) / 127.5 - 1) * (near ? 14 : 18)), z = Math.round(v.z + ((r >>> 16 & 255) / 127.5 - 1) * reach);
-      if (x < rx0 || x > rx1 || !inShip2(x, y, z) || y < 1 || y > MAPH - 2) continue;
+      if (x < rx0 || x > rx1 || !inShip2(x, y, z) || y < 1 || y > MAPH - 2 || (v.room === 6) !== (y > S2.top - 2)) continue;
       const i = at(x, y, z), t = typeAt(i);
       if (t === EMPTY || t === WALL || t === FIELD) continue;
       if (t === FIRE || t === SMOKE || t === STEAM || t === BURNOIL || t === EMBER) { put(i, t === BURNOIL ? OIL : EMPTY); continue; }
@@ -757,7 +801,7 @@ function openGate() { dropField('door0'); }                                 // t
 function dropDome() { dropField('door6'); }                                 // the field across the bow, when the last relay dies
 function lightBeacon() { }
 // Is this cube part of the outer shell (the side walls, the roof, the stern and the bow), or outside the ship altogether?
-const shellAt = (x, y, z) => y >= RF || x < S2.x0 + 2 || x >= S2.x1 - 2 || z < S2.zc - shipHalf2(x) + 2 || z > S2.zc + shipHalf2(x) - 3;
+const shellAt = (x, y, z) => inCrown2(x, y, z) ? y < CROWN2.y - 1 || y >= CROWN2.roof || crownFar2(x, z) > CROWN2.r - 3 : y >= RF || x < S2.x0 + 2 || x >= S2.x1 - 2 || z < S2.zc - shipHalf2(x) + 2 || z > S2.zc + shipHalf2(x) - 3;
 // A cutting beam stands on cube c: it burns out that cube and the ones round it, whatever they are made of. Plastic, wood and glass
 // go at once; metal takes a moment longer. It leaves the outer shell alone (a beam does not let the air out), and the two things
 // the player cannot do without: the command key and the helm.
@@ -793,7 +837,7 @@ function buildLevel() {
   FIELDS.mouth = [];
   COMMANDS.act = levelAct;
   hullShell(); crossWalls(); raiseField('mouth');
-  hangar(); cargo(); garden(); cut(); engineering(); foundry(); bridge();
+  hangar(); cargo(); garden(); cut(); engineering(); foundry(); bridge(); crown();
   power();                                                                  // after everything else: the page counts on the order of what is watched
   for (const [x, y, z] of LEVEL.cells) watch(x + 1, y + 1, z + 1, x + 1, y + 4, z + 1, CORE);          // the rod in each cell (WATCH2.rods)
   CORES.length = 0;

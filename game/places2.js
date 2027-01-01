@@ -8,10 +8,15 @@
 const SHIP2 = { x0: 24, x1: 1000, zc: 128, half: 48, floor: 12, roof: 30, top: 32, keel: 3, bow: 900, cut: [485, 551] };
 const shipHalf2 = x => x < SHIP2.bow ? SHIP2.half : Math.round(SHIP2.half - (x - SHIP2.bow) * 26 / 100);
 // Is this place inside the hull? Between the two halves of the ship there is no hull at all.
-const inShip2 = (x, y, z) => x >= SHIP2.x0 && x < SHIP2.x1 && (x < SHIP2.cut[0] - 5 || x > SHIP2.cut[1] + 5) && y >= SHIP2.keel && y < SHIP2.top && Math.abs(z - SHIP2.zc + .5) < shipHalf2(x);
+const inShip2 = (x, y, z) => inCrown2(x, y, z) && y < CROWN2.roof + 2 || x >= SHIP2.x0 && x < SHIP2.x1 && (x < SHIP2.cut[0] - 5 || x > SHIP2.cut[1] + 5) && y >= SHIP2.keel && y < SHIP2.top && Math.abs(z - SHIP2.zc + .5) < shipHalf2(x);
 // The rooms that hold air, stern to bow: name, first and last x of the inside. The locks either side of the Cut hold none.
-const ROOMS2 = [['the hangar', 26, 157], ['the cargo spine', 162, 307], ['the garden', 312, 455], ['engineering', 580, 735], ['the foundry', 740, 875], ['the bridge', 880, 998]];
-const roomAt2 = x => ROOMS2.findIndex(r => x >= r[1] - 2 && x <= r[2] + 2);
+const ROOMS2 = [['the hangar', 26, 157], ['the cargo spine', 162, 307], ['the garden', 312, 455], ['engineering', 580, 735], ['the foundry', 740, 875], ['the bridge', 880, 998], ['the crown', 834, 966]];
+// The crown: a round room on the ship's back, over the bridge and the end of the foundry. x, z: its middle. r: out to the outer face
+// of its wall. y: the first cube of air over its floor. roof: the first cube of its roof. Its floor slab is the ship's own roof.
+const CROWN2 = { x: 900, z: 128, r: 66, y: 33, roof: 58, oculus: 24 };
+const crownFar2 = (x, z) => Math.hypot(x - CROWN2.x, z - CROWN2.z);
+const inCrown2 = (x, y, z) => y > SHIP2.top - 1 && crownFar2(x, z) < CROWN2.r;
+const roomAt2 = (x, y = 12) => y > SHIP2.top - 2 && Math.abs(x - CROWN2.x) < CROWN2.r ? 6 : ROOMS2.findIndex((r, n) => n < 6 && x >= r[1] - 2 && x <= r[2] + 2);
 // The walls across the ship: x of the first of their four cubes, and what stands in the doorway (0 nothing, 1 a field that has to be opened).
 const WALLS2 = [[158, 1], [308, 1], [456, 1], [476, 1], [556, 0], [576, 1], [736, 1], [876, 1]];
 const DOOR2 = { z0: 121, z1: 134, top: 25 };                  // every doorway: across, and its highest cube of air
@@ -26,8 +31,8 @@ const LEVEL2 = {
   gallery: [100, 157, 82, 99, 18],                           // x from, to, z from, to, the height of its deck
   // The cargo spine has two storeys: a pit down to the keel plates in the middle, and a gallery along each wall. x and z: the pit.
   // low, up: the first cube of air over the pit's floor and over the galleries. notch: the stretch of the north gallery the machines
-  // cut away (the steps from the pit to the rest of it stand there). bridge: the footbridge over the pit.
-  hold: { x0: 182, x1: 289, z0: 106, z1: 149, low: 4, up: 16, notch: [204, 227], bridge: [244, 251], sump: [252, 272, 112, 143] },
+  // cut away, too wide to jump. bridge: the footbridge over the pit, which is the only way onto the far end of the north gallery.
+  hold: { x0: 182, x1: 289, z0: 106, z1: 149, low: 4, up: 16, notch: [197, 238], bridge: [244, 251], sump: [252, 272, 112, 143] },
   key: [276.5, 19, 92.5],                                    // the command key, on the cargo master's desk
   cage: [262, 289, 82, 105],                                 // on the north gallery, at its far end
   keyDoor: [308, 128],
@@ -55,9 +60,13 @@ const LEVEL2 = {
   // standing on the causeway. low: the first cube of air over the trench's floor.
   melt: { x0: 750, x1: 866, z0: 112, z1: 144, low: 4, cause: [804, 811], vat: [804, 134, 811, 143] },
   helm: [976.5, 15, 128.5],
+  // The stairs from the bridge up to the crown, one along each side wall: x of the first step, z from, to. Two cubes of x to a step. Just one square
+  // of the path field wide, its middle in the middle, with two-cube rails on the next squares' middles: machines keep to the middle of it.
+  stairs: [[886, 91, 97], [886, 159, 165]],
   // Power cells: the corner of each one's 3 x 3 foot, the height it stands at, and 1 if its jar is cracked (that one arcs by itself).
   cells: [[104, 12, 125, 1], [142, 12, 152, 0], [624, 12, 96, 1], [606, 12, 156, 0], [606, 12, 162, 0], [784, 4, 128, 0], [840, 4, 122, 1], [890, 12, 116, 0], [890, 12, 140, 0],
-    [260, 5, 126, 0], [214, 4, 103, 1], [264, 16, 156, 0]],                      // the cargo spine: in the sump, at the foot of the notch steps, by the turret on the south gallery
+    [260, 5, 126, 0], [214, 4, 103, 1], [264, 16, 156, 0],
+    [890, 33, 118, 0], [907, 33, 118, 0], [890, 33, 135, 0], [907, 33, 135, 0]],                      // the cargo spine: in the sump, under the gap in the north gallery, by the turret on the south gallery
   // Steam: the pipes, as the two ends of each one's middle line, and the sight glasses on them: x, y, z, the way the steam blows
   // (x and z), and which way the pipe runs there (0 along x, 1 up, 2 along z).
   pipes: [[129, 12, 172, 129, 29, 172], [593, 12, 83, 593, 29, 83], [689, 12, 83, 689, 29, 83], [657, 12, 172, 657, 29, 172], [801, 12, 83, 801, 29, 83], [833, 12, 172, 833, 29, 172], [200, 9, 148, 274, 9, 148]],

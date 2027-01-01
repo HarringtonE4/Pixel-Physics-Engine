@@ -246,15 +246,22 @@ function makeField(layers = 1) {
       if (id < 0) return null;
       let cx = Math.floor(x / G), cz = Math.floor(z / G);
       for (let hop = 0; hop < 2; hop++) {                 // look two squares ahead, which rounds the corners
-        let best = live.dist[id], bid = id, bx = cx, bz = cz;
+        let best = live.dist[id], bid = id, bx = cx, bz = cz, shut = live.dist[id], sid = -1, sx = 0, sz = 0;
         for (const [dx, dz] of DIRS) {
           const nx = cx + dx, nz = cz + dz;
           if (nx < 0 || nz < 0 || nx >= NX || nz >= NZ) continue;
           for (let l = 0; l < L; l++) {
             const n = nx + nz * NX + l * NN, up = live.high[n] - live.high[id];
-            if (live.dist[n] < best && (L === 1 || (up <= 4 && up >= -10))) { best = live.dist[n]; bid = n; bx = nx; bz = nz; }      // a walker climbs four and drops ten
+            if (live.dist[n] >= best || (L > 1 && (up > 4 || up < -10))) continue;      // a walker climbs four and drops ten
+            // Where floors lie over one another, the next square can be the near side of a rail or the flank of a stair: is the way into it open?
+            if (L > 1) {
+              const mx = cx * G + 2, mz = cz * G + 2, top = Math.max(live.high[n], live.high[id]);
+              if (!open(mx + dx, top, mz + dz) || !open(mx + dx * 2, top, mz + dz * 2) || !open(mx + dx * 3, top, mz + dz * 3)) { if (live.dist[n] < shut) { shut = live.dist[n]; sid = n; sx = nx; sz = nz; } continue; }
+            }
+            best = live.dist[n]; bid = n; bx = nx; bz = nz;
           }
         }
+        if (bid === id && sid >= 0) { bid = sid; bx = sx; bz = sz; }      // everything is shut: the old way, whatever stands in it
         const level = live.high[bid] === live.high[id];
         id = bid; cx = bx; cz = bz;
         if (L > 1 && !level) break;                            // on stairs and ledges, keep to the middle of the next square
