@@ -11,6 +11,8 @@ const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2
 const K = { frost: rgb('#d6f1fb'), frost2: rgb('#8fc3e0'), deep: rgb('#3a5878'), vein: rgb('#35e0e6'), iron: rgb('#56606e'), iron2: rgb('#39414d'), lamp: rgb('#ffb020'), crown: rgb('#f4fbff') };
 const HOT = new Set([10, 12, 13, 16]);                         // lava, embers, fire, burning oil
 
+const turn4 = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + Math.max(-k, Math.min(k, d)); };
+
 // Is anything burning beside it?
 function byFire(e) {
   const x = Math.floor(e.x), y = Math.floor(e.y), z = Math.floor(e.z);
@@ -23,18 +25,32 @@ TYPES.rime = {
   takes(e, amount, how) { return how === 'ice' || how === 'cold' ? 0 : amount; }
 };
 WEAK.rime = 'fire';
+// One of the brood with an errand (e.task: a pump to wreck, a joint of the pipe to freeze) goes there and not for the marshal, until he
+// hurts it: then it turns on him for a few seconds. The mission says whether an errand still makes sense, and what a bite does.
+function errand(e, dt) {
+  const M = game().mission, t = e.task, [x, , z] = t.p, dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz) || .01;
+  e.bite -= dt; if (e.act > 0) { e.act += dt * 4; if (e.act >= 1) e.act = 0; }
+  if (d > t.r + e.half + 1) { if (Enemies.go(e, dt, x, z, e.T.speed, null) > 1.2 && (e.tick -= dt) < 0) { Enemies.batter(e, 1.7, .4, .8); e.tick = .5; } return; }
+  Enemies.stand(e, dt); e.yaw = turn4(e.yaw, Math.atan2(dx, dz), dt * 10);
+  if ((e.gnaw = (e.gnaw || 0) - dt) < 0) { e.gnaw = .75; e.act = .01; M.bitten(e, t); }
+}
 BRAINS.rime = (e, dt, P, dx, dz, far) => {
   const G = game(), M = G.mission, warmth = M && M.warm ? M.warm(e) : false;
   if ((e.feel = (e.feel || 0) - dt) < 0) { e.feel = .25; if (e.burn > 0 || warmth || byFire(e)) e.hot = 1.6; }
   e.hot = Math.max(0, (e.hot || 0) - dt);
+  if (e.hp < (e.was || e.hp) - 1.5) e.cross = 5;
+  e.was = e.hp; e.cross = Math.max(0, (e.cross || 0) - dt);
+  if (e.task && !M.errandFor(e)) e.task = null;
+  const busy = e.task && !(e.cross > 0);
   if (e.hot > 0) {                                           // fire stops it: no frost, no mending, half its pace
+    if (busy) { errand(e, dt * .45); e.flash = Math.max(e.flash, .35); e.flashC = [1, .6, .2]; return; }
     BRAINS.skitter(e, dt * .45, P, dx, dz, far);
     e.flash = Math.max(e.flash, .35); e.flashC = [1, .6, .2];
     return;
   }
   const bit = e.bite;
-  BRAINS.skitter(e, dt, P, dx, dz, far);
-  if (e.bite > bit + .3) P.chill = Math.max(P.chill || 0, 1.2);           // its bite is cold
+  if (busy) errand(e, dt); else BRAINS.skitter(e, dt, P, dx, dz, far);
+  if (!busy && e.bite > bit + .3) P.chill = Math.max(P.chill || 0, 1.2);           // its bite is cold
   if (e.hp < e.top) e.hp = Math.min(e.top, e.hp + 7 * dt);
   if ((e.rimeIn = (e.rimeIn || 0) - dt) < 0) {
     e.rimeIn = .3;
@@ -144,33 +160,95 @@ BRAINS.cinder = (e, dt, P, dx, dz, far) => {
 }
 
 // ---- The hailer ----
-// It hangs by its hooks from a ledge of ice, and never leaves it. From there it throws spikes of ice a long way, and every spike
-// stays where it lands: a few of them are a wall. It is only as safe as its ledge. Melt the ledge or shoot it out and the
-// hailer comes down with it and breaks. The mission puts each one on its ledge and gives it e.home and e.perch.
-TYPES.hailer = { name: 'Hailer', hp: 70, shield: 0, armor: 1, speed: 0, half: 2, tall: 5, step: 0, jump: 0, pace: 0, blob: 0, gore: 6, bits: 26, eye: 1.2, col: [.75, .92, 1], fly: true };
+// It hangs by its hooks under a ledge high on a wall of glacier, shut up in plates of ice that hardly anything gets through, and
+// throws spikes of ice a long way. Every spike stays where it lands: a few of them are a wall. What brings it down is to part it from
+// its ledge: a blast close by, or the ledge melted or shot away. It lands on its back with its soft red heart showing, lies there for
+// a moment, and then runs for another ledge further from the marshal and climbs back up. On the ground and on the climb it is as soft
+// as anything. It likes him far away: when he comes close under it, it leaps across the valley to a ledge he is not near.
+// The mission puts each one on its ledge (e.spot, a number in HAIL4) and names the ledges in its valley.
+TYPES.hailer = {
+  name: 'Hailer', hp: 150, shield: 0, armor: 1, speed: 29, half: 2, tall: 5, step: 4, jump: 46, pace: 1.3, blob: 2.6, gore: 6, bits: 26, eye: 1.2, col: [.75, .92, 1], fly: true,
+  takes(e, amount, how) {
+    if (e.how === 'down') return amount * 2.2;
+    if (e.how === 'run' || e.how === 'climb' || e.how === 'leap') { if (how === 'blast' && amount > 20) e.knocked = true; return amount * 1.2; }
+    if ((how === 'blast' && amount > 14) || how === 'pulse') e.knocked = true;      // off its hooks, and hardly hurt: the fall is what opens it
+    e.rang = .5;
+    return amount * (how === 'blast' ? .12 : .04);
+  }
+};
 WEAK.hailer = 'fire';
-const HAIL_REACH = 78;
+const HAIL_REACH = 84;
+const ledgeHolds = k => { const [px, py, pz] = HAIL4[k]; let n = 0; for (let y = py; y <= py + 1; y++) for (let z = pz - 1; z <= pz + 1; z++) for (let x = px - 1; x <= px + 1; x++) if (World.mat(x, y, z) === 1) n++; return n >= 13; };
+const ledgeAt = k => { const [x, y, z, nx, nz] = HAIL4[k]; return [x + .5 + nx * 1.5, y - 5.2, z + .5 + nz * 1.5]; };
+// Another ledge in the same valley that is whole and not taken: the one furthest from the marshal, and never one he stands near.
+function freeLedge(e, P, room) {
+  let best = -1, far = room;
+  for (let k = 0; k < HAIL4.length; k++) {
+    if (k === e.spot || HAIL4[k][5] !== HAIL4[e.spot][5] || game().enemies.some(o => o !== e && !o.dead && o.type === 'hailer' && (o.spot === k && o.how !== 'run' && o.how !== 'down' || o.how === 'run' && o.goal === k)) || !ledgeHolds(k)) continue;
+    const d = Math.hypot(HAIL4[k][0] - P.x, HAIL4[k][2] - P.z); if (d > far) { far = d; best = k; }
+  }
+  return best;
+}
+const look = (e, name) => { e.model = name; };
 BRAINS.hailer = (e, dt, P, dx, dz, far) => {
   const G = game();
-  if (!e.home) return;
-  const [hx, hy, hz] = e.home;
-  if (!e.loose && (e.feel = (e.feel || 0) - dt) < 0) {
-    e.feel = .3;
-    const [px, py, pz] = e.perch;
-    let n = 0;
-    for (let y = py; y <= py + 1; y++) for (let z = pz - 1; z <= pz + 1; z++) for (let x = px - 1; x <= px + 1; x++) if (World.mat(x, y, z) === 1) n++;
-    if (n < 13 || Math.hypot(e.x - hx, e.y - hy, e.z - hz) > 1.5) { e.loose = true; e.vy = 0; Sound.hit('glass', e.far); }      // its ledge has gone, or it has been knocked off it
-  }
-  if (e.loose) {                                             // it falls, and breaks where it lands
-    e.vy -= World.gravity * dt;
-    const y = e.y + e.vy * dt;
-    if (y < 2 || World.touches(e, e.x, y, e.z)) { Enemies.damage(e, 9999, null, null, 'blast'); return; }
-    e.y = y; e.yaw += dt * 5;
+  if (e.spot === undefined) return;
+  e.rang = Math.max(0, (e.rang || 0) - dt);
+  e.how = e.how || 'hang'; e.how2 = (e.how2 || 0) + dt;
+  const set = how => { e.how = how; e.how2 = 0; e.act = 0; e.knocked = false; };
+  const drop = () => { const [, , , nx, nz] = HAIL4[e.spot]; set('fall'); look(e, 'hailerdown'); e.vx = nx * 15; e.vz = nz * 15; e.vy = 6; e.dorm = false; Sound.hit('glass', far); Sound.screech(far); Fx.burst([e.x, e.y + 4, e.z], 24, { c: [.8, .94, 1], speed: 20, up: 6, life: .8, size: .4, glow: 0 }); };
+  if (e.how !== 'hang' && e.how !== 'fall') { const q = .6 + .4 * Math.sin(e.t * 9); Fx.glow([e.x, e.y + 3.4, e.z], e.how === 'down' ? 9 : 6, [2 * q, .25, .2]); }      // the heart shows
+  if (e.how === 'fall') {
+    e.vy -= World.gravity * 1.6 * dt; e.yaw += dt * 5;
+    const x = e.x + e.vx * dt, y = e.y + e.vy * dt, z = e.z + e.vz * dt;
+    if (!World.touches(e, x, e.y, z)) { e.x = x; e.z = z; } else e.vx = e.vz = 0;
+    if (y > 2 && !World.touches(e, e.x, y, e.z)) { e.y = y; return; }
+    if (e.vy > 0) { e.vy = 0; return; }
+    set('down'); e.vx = e.vy = e.vz = 0; G.shake = Math.max(G.shake, .3 * Math.max(0, 1 - far / 60)); Sound.thump(far);
+    Fx.burst([e.x, e.y + 1, e.z], 30, { c: [.8, .94, 1], c2: [1, .4, .35], speed: 22, up: 12, life: .8, size: .4, glow: 0 });
     return;
   }
+  if (e.how === 'down') {                                     // on its back: the time to hurt it
+    Enemies.stand(e, dt); e.swing = 1; e.walk += dt * 16;
+    if (e.how2 > 2.8) { set('run'); look(e, 'hailerrun'); e.goal = freeLedge(e, P, 30); }
+    return;
+  }
+  if (e.how === 'run') {
+    if ((e.pick = (e.pick || 0) - dt) < 0) { e.pick = 1; if (e.goal < 0 || e.goal === undefined || !ledgeHolds(e.goal) || Math.hypot(HAIL4[e.goal][0] - P.x, HAIL4[e.goal][2] - P.z) < 22) { const k = freeLedge(e, P, 30); if (k >= 0 || !(e.goal >= 0 && ledgeHolds(e.goal))) e.goal = k; } }
+    let tx, tz;
+    if (e.goal >= 0) {
+      const [x, , z, nx, nz] = HAIL4[e.goal]; tx = x + nx * 4; tz = z + nz * 4;
+      if (Math.hypot(tx - e.x, tz - e.z) < 4.5) { set('climb'); e.spot = e.goal; return; }
+    } else { tx = e.x - dx / far * 30; tz = e.z - dz / far * 30; }      // no ledge left for it: it only keeps away
+    if (far < 26) { const k = 26 - far; tx -= dx / far * k * 1.5; tz -= dz / far * k * 1.5; }
+    if (e.goal >= 0 || far < 60) Enemies.go(e, dt, tx, tz, e.T.speed * (e.burn > 0 ? .7 : 1), null); else { Enemies.stand(e, dt); e.yaw = Math.atan2(dx, dz); }
+    if (far < 100 && Math.random() < dt * 12) Fx.burst([e.x, e.y + .5, e.z], 1, { c: [.8, .95, 1], speed: 6, up: 6, life: .5, size: .3, glow: 0 });
+    return;
+  }
+  const [hx, hy, hz] = ledgeAt(e.spot);
+  if (e.how === 'climb') {                                    // up the face to its new ledge
+    if (e.knocked || !ledgeHolds(e.spot)) { drop(); return; }
+    const k = Math.min(1, dt * 5); e.x += (hx - e.x) * k; e.z += (hz - e.z) * k; e.vx = e.vy = e.vz = 0; e.yaw = Math.atan2(-HAIL4[e.spot][3], -HAIL4[e.spot][4]);
+    e.y = Math.min(hy, e.y + 11 * dt); e.swing = 1; e.walk += dt * 20;
+    if ((e.tick -= dt) < 0) { e.tick = .25; Sound.hit('glass', far + 20); Fx.burst([e.x, e.y + 2, e.z], 3, { c: [.8, .95, 1], speed: 8, life: .5, size: .25, glow: 0 }); }
+    if (e.y >= hy - .01) { set('hang'); look(e, 'hailer'); e.wait = 1.6; }
+    return;
+  }
+  if (e.how === 'leap') {                                     // from wall to wall, high over the valley
+    const q = Math.min(1, e.how2 / 1.7), a = e.from;
+    if (e.knocked) { e.vx = (hx - a[0]) / 1.7 * .5; e.vz = (hz - a[2]) / 1.7 * .5; set('fall'); look(e, 'hailerdown'); e.vy = 0; return; }
+    e.x = a[0] + (hx - a[0]) * q; e.z = a[2] + (hz - a[2]) * q; e.y = a[1] + (hy - a[1]) * q + 4 * 13 * q * (1 - q); e.yaw = Math.atan2(hx - a[0], hz - a[2]); e.swing = 1; e.walk += dt * 20;
+    if (q >= 1) { set('hang'); look(e, 'hailer'); e.wait = 1.4; Sound.hit('glass', far); }
+    return;
+  }
+  // On its ledge.
+  if ((e.feel = (e.feel || 0) - dt) < 0) { e.feel = .25; if (!ledgeHolds(e.spot)) e.knocked = true; }
+  if (e.knocked) { drop(); return; }
   e.x = hx; e.y = hy; e.z = hz; e.vx = e.vy = e.vz = 0;
   const reach = far < HAIL_REACH && e.sees && !P.dead;
-  e.dorm = !reach;
+  e.dorm = !reach && !(e.shown > 0);
+  e.crowd = far < 34 && !P.dead ? (e.crowd || 0) + dt : 0;    // he is right under it: away to the other side
+  if (e.crowd > 2.2 && !(e.act > 0)) { const k = freeLedge(e, P, 48); e.crowd = 0; if (k >= 0) { e.from = [e.x, e.y, e.z]; set('leap'); e.spot = k; look(e, 'hailerrun'); Sound.screech(far); return; } }
   if (!reach) { e.act = 0; return; }
   e.yaw = Math.atan2(dx, dz);
   if (e.act > 0) {
@@ -203,26 +281,46 @@ BRAINS.hailer = (e, dt, P, dx, dz, far) => {
     } },
     hook(1), hook(-1)
   ]);
+  // Down: the same bulb on its back with the plates burst open and the heart showing, its hooks waving in the air. And on the run:
+  // right way up on four hooked legs, the heart still bare on its back until the ice has grown over it again on the next ledge.
+  const red = rgb('#ff4a3a'), red2 = rgb('#ff9a7a'), flesh = rgb('#7a2a34');
+  const limb = (s, z, up) => ({ at: [3 * s, up ? 4 : 5, z], fill: Models.side(s, set => { set.box(0, 0, 0, 1, 0, 0, K.frost2); if (up) { set.box(2, 0, 0, 2, 3, 0, K.frost2); set.box(1, 4, 0, 2, 4, 0, K.crown); } else { set.box(2, -3, 0, 2, 0, 0, K.frost2); set.box(3, -5, 0, 3, -3, 0, K.crown); } }) });
+  const open = (y0, up) => ({ at: [0, y0, 0], fill: set => {
+    set.ball(0, 0, 0, 3.6, 2.9, 3.8, (x, y, z) => y < 1 ? ((x + y + z + 30) % 3 === 0 ? K.frost2 : K.frost) : Math.hypot(x, z) < 2.6 ? flesh : K.frost2);
+    set.ball(0, 2.6, 0, 1.7, 1.6, 1.7, (x, y, z) => (x + z + 20) % 2 ? red : red2, 1);
+    for (const [x, z] of [[-3, -1], [3, 1], [-1, 3], [1, -3]]) set.box(x, 2, z, x, 4, z, K.crown);      // the edges of the burst plates
+  } });
+  const parts = (y0, up) => [open(y0, up), { at: [0, y0, 3], fill: set => { set.box(-1, -1, 0, 1, 0, 2, K.deep); set(0, 0, 3, K.vein, 1); } }, limb(1, 2, up), limb(-1, 2, up), limb(1, -2, up), limb(-1, -2, up), { at: [1, y0, 4], fill: set => set(0, 0, 0, K.crown) }, { at: [-1, y0, 4], fill: set => set(0, 0, 0, K.crown) }];
+  Models.MODELS.hailerdown = Models.build(.5, parts(3, true));
+  Models.MODELS.hailerrun = Models.build(.5, parts(5, false));
+  Models.RIGS.hailerdown = Models.RIGS.hailerrun = Models.RIGS.skitter;
 }
 
 // ---- The rime queen ----
-// What the crawlers are the brood of: a crawler the size of a truck, crowned with spines. She does not mend. She is too heavy for thin ice: going through it
-// costs her an eighth of her health (the mission does that), and in the water every hit counts double.
-// Besides the brute's charge and slam she has a breath of frost, which freezes open water and the marshal's feet, and a slab
-// she tears out of the lake and throws. Her charge scores the ice behind her: where she has run, it is one cube thick.
-const turn4 = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + Math.max(-k, Math.min(k, d)); };
+// What the crawlers are the brood of: a crawler the size of a truck, crowned with spines. She sits on the Well among her nests and
+// does not leave them. Nothing hurts her there: the cold water under her keeps a coat of frost on her that mends as fast as it is
+// broken. Dropping her through thin ice cracks it for good, a little each time. When the pumps have drunk the Well dry she comes
+// out, and then the coat can be knocked off (fire and blasts do it, bullets hardly), and what is under it can be killed.
+// Her attacks: the brute's charge and slam, a breath of frost that freezes the marshal's feet, and a slab she tears out and throws.
 TYPES.queen = {
   theme: 'boss',                                               // the level's boss music plays while she is up
-  name: 'Rime queen', hp: 1800, shield: 0, armor: 1, speed: 15, half: 3.8, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.4, gore: 6, bits: 90, eye: 12, col: [.7, .9, 1], big: true, head: 1.3,
+  name: 'Rime queen', hp: 1800, coat: 620, shield: 0, armor: 1, speed: 15, half: 3.8, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.4, gore: 6, bits: 90, eye: 12, col: [.7, .9, 1], big: true, head: 1.3,
   takes(e, amount, how) {
-    if (how === 'cold') return 0;                             // the water is her brood's, and hers
-    if (how === 'plunge') return amount;                      // going through the ice: the mission says how much
-    return e.wet > .3 ? amount * 2 : amount;                  // in the water every shot counts double
+    if (how === 'cold') return 0;
+    if (e.coat === undefined) e.coat = e.T.coat;
+    if (!(e.coat > 0)) return amount;
+    if (how === 'plunge') { e.coat = Math.max(1, e.coat - amount); return 0; }
+    if (!e.dry) { e.rang = .6; return 0; }                    // the Well still has water in it
+    e.coat -= amount * (how === 'fire' ? 1 : how === 'blast' ? 1.3 : how === 'pulse' || how === 'acid' || how === 'shock' ? 1 : .3);      // (fire already counts double: it is her weakness)
+    e.rang = .3;
+    if (e.coat <= 0) e.stripped = true;                       // the mission says so, and she is drawn without it from now on
+    return 0;
   }
 };
 WEAK.queen = 'fire';
 BRAINS.queen = (e, dt, P, dx, dz, far) => {
-  const G = game(), dy = P.y - e.y, sin = Math.sin(e.yaw), cos = Math.cos(e.yaw), ice = BASE4.lakeIce;
+  const G = game(), M = G.mission, dy = P.y - e.y, sin = Math.sin(e.yaw), cos = Math.cos(e.yaw), ice = Math.floor(e.y) - 1;
+  e.rang = Math.max(0, (e.rang || 0) - dt);
   if (e.breath > 0) {                                         // the breath: she sets herself, then blows for a second and a bit
     e.breath -= dt; Enemies.stand(e, dt);
     const m = [e.x + sin * 10, e.y + 8, e.z + cos * 10];
@@ -260,14 +358,40 @@ BRAINS.queen = (e, dt, P, dx, dz, far) => {
     if (e.slab <= 0) { e.next = 3 + Math.random() * 2.5; e.torn = e.threw = false; }
     return;
   }
-  // She keeps to the Lake. At its edge with the marshal beyond it she stands and throws.
-  const out = Math.hypot(e.x - LAKE4.x, e.z - LAKE4.z), outP = Math.hypot(P.x - LAKE4.x, P.z - LAKE4.z), edge = LAKE4.r - 7;
-  if (out > edge && outP > out && !(e.wet > .3) && !(e.act > 0)) {
-    if (e.state === 'ram' || e.state === 'windup') { e.state = 'tired'; e.clock = 1; }
-    if (e.state === 'move') {
-      Enemies.stand(e, dt); e.yaw = turn4(e.yaw, Math.atan2(dx, dz), dt * 3);
-      if ((e.next = (e.next === undefined ? 2 : e.next) - dt * 1.5) < 0 && e.sees && !P.dead && far < 120) { e.slab = 1.4; Sound.growl(far); }
+  const sulk = () => { if (e.state === 'ram' || e.state === 'windup') { e.state = 'tired'; e.clock = 1; } };
+  if (!e.dry) {
+    // At home. Until something rouses her (the mission keeps count) she only turns from one nest to the next. Roused, she fights
+    // from the Well: at its edge, with the marshal beyond it, she stands and throws.
+    const out = Math.hypot(e.x - LAKE4.x, e.z - LAKE4.z), outP = Math.hypot(P.x - LAKE4.x, P.z - LAKE4.z), edge = LAKE4.r - 7;
+    if (!M.roused() && !(e.wet > .3)) {
+      if (e.state !== 'move') { e.state = 'move'; } e.act = 0;
+      const a = G.time * .12, tx = LAKE4.x + Math.cos(a) * 14, tz = LAKE4.z + Math.sin(a) * 14;
+      if (Math.hypot(tx - e.x, tz - e.z) > 5) Enemies.go(e, dt, tx, tz, e.T.speed * .3, null); else Enemies.stand(e, dt);
       return;
+    }
+    if (out > edge && outP > out && !(e.wet > .3) && !(e.act > 0)) {
+      sulk();
+      if (e.state === 'move') {
+        Enemies.stand(e, dt); e.yaw = turn4(e.yaw, Math.atan2(dx, dz), dt * 3);
+        if ((e.next = (e.next === undefined ? 2 : e.next) - dt * 1.5) < 0 && e.sees && !P.dead && far < 125) { e.slab = 1.4; Sound.growl(far); }
+        return;
+      }
+    }
+  } else {
+    // Out of the Well. She goes for the ship and for the marshal by turns; the mission says which, and what her blows do to the hull.
+    const h = M.quarry(e);
+    if (h) {
+      const hx = h[0] - e.x, hz = h[2] - e.z, d = Math.hypot(hx, hz) || .01;
+      if (e.state !== 'move') { if (e.state !== 'ram') sulk(); }
+      if (e.state === 'move') {
+        if (e.act > 0) {
+          const was = e.act; e.act += dt * 1.3; Enemies.stand(e, dt);
+          if (was < .5 && e.act >= .5) { const p = Enemies.front(e, e.half + 3, 5); G.cmds.push({ k: 'smash', x: p[0], y: p[1], z: p[2], r: 4, d: [sin, .4, cos], force: .5, chance: .7, only: .97 }); Sound.stomp(far * .6); G.shake = Math.max(G.shake, .7 * Math.max(0, 1 - far / 90)); Fx.burst(p, 30, { c: [.8, .94, 1], c2: [1, .8, .4], speed: 30, up: 14, life: .7, size: .4, glow: 0 }); M.struckHull(e); }
+          if (e.act >= 1) { e.act = 0; e.wait2 = G.time + 1.5; }
+        } else if (d > 7) { if (Enemies.go(e, dt, h[0], h[2], e.T.speed * (e.coat > 0 ? 1.6 : 1.9), null) > .35) { Enemies.batter(e, 4.6, .96, .9, .6, 80); e.stuck = .1; } if ((e.tick -= dt) < 0) { e.tick = .4; Sound.stomp(far); if (far < 60) G.shake = Math.max(G.shake, .2 * (1 - far / 60)); } }
+        else { Enemies.stand(e, dt); e.yaw = turn4(e.yaw, Math.atan2(hx, hz), dt * 5); if ((e.wait2 || 0) < G.time) { e.act = .01; Sound.growl(far); } }
+        return;
+      }
     }
   }
   if (e.wet > .3) e.wait = Math.max(e.wait, .6);              // wading: no charge from the water
@@ -276,7 +400,7 @@ BRAINS.queen = (e, dt, P, dx, dz, far) => {
     else if (far > 26) { e.slab = 1.4; Sound.growl(far); }
     else e.next = 1.2;
   }
-  BRAINS.brute(e, dt, P, dx, dz, far);
+  BRAINS.brute(e, dt * (e.dry ? 1.25 : 1), P, dx, dz, far);
   if (e.state === 'ram' && e.onLake && (e.score = (e.score || 0) - dt) < 0) {      // the track she has just run: old ice loses its upper cube
     e.score = .45;
     G.cmds.push({ k: 'act', what: 'score', x: e.x - e.lx * 5, z: e.z - e.lz * 5, dx: -e.lx, dz: -e.lz, len: 24, w: 3 });
@@ -284,9 +408,10 @@ BRAINS.queen = (e, dt, P, dx, dz, far) => {
 };
 {
   // A crawler grown huge: plates of frost over a dark belly, a crown of clear spines behind the head, jaws, six-cube legs.
-  const leg = (s, z) => ({ at: [4 * s, 7, z], fill: Models.side(s, set => { set.box(0, 0, -1, 3, 1, 0, K.frost2); set.box(3, -2, -1, 4, 1, 0, K.frost); set.box(4, -7, -1, 4, -3, 0, K.crown); }) });
-  const blade = s => ({ at: [3 * s, 9, 5], fill: Models.side(s, set => { set.box(0, 0, 0, 0, 4, 1, K.frost2); set.box(0, 4, 1, 0, 5, 6, K.crown); set.box(0, 2, 6, 0, 4, 9, K.crown); set(0, 1, 9, K.vein, 1); }) });
-  Models.MODELS.queen = Models.build(1, [
+  let legK = K;
+  const leg = (s, z) => ({ at: [4 * s, 7, z], fill: Models.side(s, set => { set.box(0, 0, -1, 3, 1, 0, legK.frost2); set.box(3, -2, -1, 4, 1, 0, legK.frost); set.box(4, -7, -1, 4, -3, 0, legK.crown); }) });
+  const blade = s => ({ at: [3 * s, 9, 5], fill: Models.side(s, set => { set.box(0, 0, 0, 0, 4, 1, legK.frost2); set.box(0, 4, 1, 0, 5, 6, legK.crown); set.box(0, 2, 6, 0, 4, 9, legK.crown); set(0, 1, 9, legK.vein, 1); }) });
+  const queenIn = K => Models.build(1, [
     { at: [0, 7, 0], fill: set => {
       set.ball(0, 0, -1, 3.6, 3.4, 6.4, (x, y, z) => y > 1 ? ((z + 30) % 3 === 0 ? K.frost2 : K.frost) : K.deep);
       for (let z = -6; z <= 3; z += 2) { set.box(0, 3, z, 0, 5, z, K.crown); set(0, 6, z, K.vein, 1); }
@@ -296,6 +421,12 @@ BRAINS.queen = (e, dt, P, dx, dz, far) => {
     { at: [0, 7, 6], fill: set => { set.box(-3, -2, 0, 3, 2, 4, K.frost2); set.box(-2, 3, 0, 2, 3, 3, K.frost); for (const x of [-3, 3]) { set.box(x, -2, 5, x, -1, 7, K.crown); set(x, 1, 4, K.vein, 1); set(x - Math.sign(x), 1, 4, K.vein, 1); } set.box(-2, -3, 1, 2, -3, 4, K.deep); } },
     leg(1, 4), leg(-1, 4), leg(1, -4), leg(-1, -4), blade(1), blade(-1)
   ]);
+  Models.MODELS.queen = queenIn(K);
+  // Without her coat: dark hide, red veins, and the spines broken off short of their frost.
+  const hide = rgb('#3a2430'), hide2 = rgb('#54303c');
+  legK = { frost: hide2, frost2: hide, deep: rgb('#1c1218'), vein: rgb('#ff4a3a'), crown: rgb('#8a6a72') };
+  Models.MODELS.queenbare = queenIn(legK);
+  Models.RIGS.queenbare = Models.RIGS.skitter;
   Models.RIGS.queen = Models.RIGS.skitter;
 }
 })();

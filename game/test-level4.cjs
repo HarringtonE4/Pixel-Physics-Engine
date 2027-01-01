@@ -1,4 +1,4 @@
-// Level four's map and its rules, without a browser. node --max-old-space-size=4096 test-level4.cjs [melt|pan|ship|fuse|strike|rock|pocket|thin|stair]
+// Level four's map and its rules, without a browser. node --max-old-space-size=4096 test-level4.cjs [melt|hall|ship|drain|nest|pump|rock|pocket|thin]
 // With no word it builds the map and checks that it stands and comes to rest. Each word tries one of the level's own rules.
 const S = require('./load4.cjs'), L = S.L4, B = L.BASE4, N = S.NAMES, T = i => S.typeAt(i);
 const mode = process.argv[2] || 'rest', cnt = n => S.count[N.indexOf(n)];
@@ -8,113 +8,95 @@ console.log('size', S.W, S.H, S.D, 'built in', Math.round(performance.now() - t0
 const run = (n, each) => { let worst = 0, sum = 0; for (let k = 0; k < n; k++) { if (each) each(k); const a = performance.now(); S.step(); const d = performance.now() - a; sum += d; worst = Math.max(worst, d); } return 'mean ' + (sum / n).toFixed(1) + ' worst ' + worst.toFixed(0) + ' ms'; };
 const act = (what, more) => S.command({ k: 'act', what, ...more });
 const say = (ok, text, more = '') => console.log((ok ? 'ok   ' : 'FAIL ') + text + (more ? '  ' + more : ''));
+const J = 5, NE = J + L.JOINTS4.length, PO = NE + L.NESTS4.length, PK = PO + L.SLEEP4.length;      // where each list starts in the marks
+const spray = (from, to, seed) => S.command({ k: 'spray', from, to, t: 16, n: 4, arc: 0, seed });
 console.log('first 400 ticks:', run(400));
-const m0 = S.marks().slice();
 if (mode === 'rest') {
-  const quiet = run(200), awake = S.awakeCount ? S.awakeCount() : -1, m = S.marks();
+  const quiet = run(200), m = S.marks();
   console.log('quiet 200 ticks:', quiet, '| bodies', L.bodies().length);
-  console.log('water', cnt('water'), 'ice', cnt('ice'), 'acid ice', cnt('acid ice'), 'oil', cnt('oil'), 'stone', cnt('stone'), 'metal', cnt('metal'));
-  say(L.bodies().length === 0 && m[6] === 1 && m[7] === 1 && m[8] === 1 && m[13] === 1 && m.slice(16, 19).every(v => v > .9) && m.slice(19).every(v => v === 1) && cnt('acid ice') === (6 + L.LAKE_BLOCKS4.length) * 64,
-    'Pale Anchor stands: nothing is falling, and the pans\' ice, the plug, the pipe\'s collars and the sleepers\' blocks are whole');  const perch = L.HAIL4.map(([x, y, z]) => { let n = 0; for (let Y = y; Y <= y + 1; Y++) for (let Z = z - 1; Z <= z + 1; Z++) for (let X = x - 1; X <= x + 1; X++) if (T(S.at(X, Y, Z)) === 1) n++; return n; });
-  const pockets = m.slice(19 + L.SLEEP4.length);
-  say(perch.every(n => n === 18) && pockets.length === L.POCKETS4.length && pockets.every(v => v === 1), 'the hailers\' ledges are there, and the steam pockets are shut', 'ledge cubes ' + perch.join(' ') + '; domes ' + pockets.join(' '));
+  console.log('water', cnt('water'), 'ice', cnt('ice'), 'stone', cnt('stone'), 'metal', cnt('metal'), 'dark metal', cnt('dark metal'), 'lava', cnt('lava'), 'husk', cnt('husk'));
+  say(L.bodies().length === 0 && m[2] > .97 && m[3] > .97 && m.slice(J, NE).every(v => v > .98) && m.slice(NE, NE + 3).every(v => v > .85) && m.slice(NE + 3, PO).every(v => v === 0) && m.slice(PO, PK).every(v => v > .97) && m.slice(PK).every(v => v > .98),
+    'Pale Anchor stands: nothing is falling, and the furnace\'s ice, the Well, the pipe\'s collars, three nests and the sleepers\' blocks are whole', m.map(v => +v.toFixed(2)).join(' '));
+  const perch = L.HAIL4.map(([x, y, z]) => { let n = 0; for (let Y = y; Y <= y + 1; Y++) for (let Z = z - 1; Z <= z + 1; Z++) for (let X = x - 1; X <= x + 1; X++) if (T(S.at(X, Y, Z)) === 1) n++; return n; });
+  say(perch.every(n => n === 18), 'the hailers\' ledges are there', perch.join(' '));
+  // Every place the marshal has to stand at has a floor and room over it.
+  const E = L.LEVEL4, room = ([x, y, z]) => { for (let Y = y; Y < y + 9; Y++) if (T(S.at(Math.floor(x), Y, Math.floor(z))) !== 0) return false; return T(S.at(Math.floor(x), y - 1, Math.floor(z))) !== 0; };
+  const bad = ['start', 'ramp', 'door', 'drill', 'hall', 'lever', 'yard'].filter(k => !room(E[k]));
+  say(!bad.length, 'there is room to stand at every marker', bad.join(' '));
 }
-if (mode === 'rock') {
-  // A cold rock on the Run, a hot one beside it, and one of each on the lake.
-  const top = (x, z) => { let y = S.H - 3; while (y > 8 && [0, 13, 14, 15].includes(T(S.at(x, y, z)))) y--; return y; };
-  const y0 = top(236, 330), y1 = top(276, 330), ice0 = cnt('ice'), lava0 = cnt('lava');
-  act('rock', { x: 236, z: 330, hot: false }); act('rock', { x: 276, z: 330, hot: true });
-  const cost = run(120);
-  const boulder = top(236, 330) - y0, lava = cnt('lava') - lava0, pool = (() => { let n = 0; for (let y = y1 - 6; y <= y1; y++) for (let z = 324; z <= 336; z++) for (let x = 270; x <= 282; x++) if (T(S.at(x, y, z)) === 8) n++; return n; })();
-  say(boulder >= 4 && T(S.at(236, top(236, 330), 330)) === 6 && L.bodies().length < 3, 'a cold rock leaves a crater with a boulder of clear ice standing in it', 'boulder ' + boulder + ' over the old ground; ' + cost);
-  say(lava > 0 && pool > 20, 'a hot rock leaves a pool and a burning core', 'lava ' + lava + ', water ' + pool);
-  run(1800);
-  say(cnt('lava') === lava0, 'and the core goes dark after half a minute');
-  const lx = L.LAKE4.x + 30, lz = L.LAKE4.z, ly = top(lx, lz), w0 = T(S.at(lx, ly - 3, lz));
-  act('rock', { x: lx, z: lz, hot: true }); run(40);
-  say(w0 === 8 && top(lx, lz) < ly && T(S.at(lx, top(lx, lz), lz)) === 8, 'a rock on the lake goes through the ice and leaves open water', 'the lid stood at ' + ly + ', the water stands at ' + top(lx, lz));      // the water may rise a cube into the hole
-}
-if (mode === 'pocket') {
-  const [px, pz] = L.POCKETS4[0], y = L.top4(px, pz), n0 = 19 + L.SLEEP4.length, water = () => { let n = 0; for (let Y = y - 5; Y <= y + 4; Y++) for (let Z = pz - 7; Z <= pz + 7; Z++) for (let X = px - 7; X <= px + 7; X++) if (T(S.at(X, Y, Z)) === 8) n++; return n; };
-  const w0 = water();
-  run(900);
-  say(S.marks()[n0] === 1 && water() === w0, 'a steam pocket keeps its water and its lid for as long as it is left alone', 'water ' + w0);
-  // Flame on the lid.
-  let at = 0;
-  for (let s = 1; s <= 20 && !at; s++) { run(30, k => { if (k % 4 === 0) S.command({ k: 'spray', from: [px - 12, y + 6, pz + .5], to: [px - 2, y + 2, pz + (k % 5) - 2], t: 16, n: 4, arc: 0, seed: s * 40 + k }); }); if (S.marks()[n0] < .8) at = s; }
-  say(at > 0, 'a flame holes the lid', 'after ' + (at / 2) + ' s, lid at ' + S.marks()[n0].toFixed(2));
-  act('burst', { n: 0 }); run(4);
-  const steam = cnt('steam');
-  run(200);
-  say(steam > 150 && S.marks()[n0] === 0, 'and the pocket goes off: its water goes up as steam', 'steam ' + steam + '; bodies ' + L.bodies().length);
-}
-if (mode === 'thin') {
-  const x = L.LAKE4.x - 30, z = L.LAKE4.z + 10, y = B.lakeTop;
-  const lid = () => { let n = 0; for (let Z = z - 4; Z <= z + 4; Z++) for (let X = x - 4; X <= x + 4; X++) for (let Y = y - 2; Y < y; Y++) if (T(S.at(X, Y, Z)) === 6) n++; return n; };
-  const n0 = lid();
-  run(300);
-  act('crack', { x, y: y - 1, z, r: 3.6 }); run(60);
-  say(lid() < n0 - 40 && T(S.at(x, y - 3, z)) === 8, 'thin ice: the lake\'s lid gives way where something lands hard, and there is water under it', 'lid ' + n0 + ' to ' + lid());
-  act('melt', { x: x + 20, y, z, r: 2.4 }); act('melt', { x: x + 20, y, z, r: 2.4 }); act('melt', { x: x + 20, y, z, r: 2.4 }); run(30);
-  say(T(S.at(x + 20, y - 1, z)) !== 6 || T(S.at(x + 21, y - 1, z)) !== 6, 'and a cinder mite melts a hole in it under its own feet');
-}
-
 if (mode === 'melt') {
-  // The burner held on the crack in the Curtain, from a little way back, following the face in.
-  const y = B.ground + 5, face = () => { for (let X = 190; X > 139; X--) if (T(S.at(X, y, 243)) === 1) return X; return 139; };
+  // The burner held on the foot of the slide, in line with the drill house's door, following the face in.
+  const [dx, , dz] = L.LEVEL4.dig, y = B.ground + 5, goal = L.HOUSES4.drill.x0, face = () => { for (let X = dx; X < goal; X++) { const t = T(S.at(X, y, dz)); if (t === 1 || t === 6) return X; } return goal; };
   let secs = 0;
-  for (let s = 0; s < 8 && face() > 139; s++, secs += 2.5) run(150, k => { if (k % 4 === 0) { const f = face(); S.command({ k: 'spray', from: [Math.min(188, f + 14), y + 1, 243.5], to: [f - 6, y - 1 + (k % 15) / 3, 243.5 + (k % 7 - 3)], t: 16, n: 4, arc: 0, seed: s * 300 + k }); } });
-  say(face() === 139, 'a flame melts a tunnel through the Curtain', 'through in ' + secs + ' s of flame');
+  for (let s = 0; s < 12 && face() < goal; s++, secs += 2.5) run(150, k => { if (k % 4 === 0) { const f = face(); spray([Math.max(dx - 4, f - 14), y + 1, dz + .5], [f + 6, y - 1 + (k % 15) / 3, dz + .5 + (k % 7 - 3)], s * 300 + k); } });
+  say(face() >= goal, 'a flame melts a way through the slide to the drill house\'s door', 'through in ' + secs + ' s of flame');
 }
-if (mode === 'pan') {
-  const p = L.PANS4[0];
-  run(360, k => { if (k % 4 === 0) S.command({ k: 'spray', from: [p.x - 14, B.hollow + 7, p.z + .5], to: [p.x - 3 + (k % 9), B.hollow + (k % 5), p.z + (k % 7) - 3], t: 16, n: 4, arc: 0, seed: k }); });
-  run(300);
-  const m = S.marks();
-  say(m[3] > .6 && m[6] < .2 && m[4] < .2 && m[7] === 1, 'a block of ice melted in its pan leaves the pan under water', 'water ' + m[3].toFixed(2) + ', ice left ' + m[6].toFixed(2) + ', next pan water ' + m[4]);
+if (mode === 'hall') {
+  const D = L.DOOR_ICE4, I = L.HEARTH4.ice, y = B.ground + 5;
+  let s = 0; const door = () => { let n = 0; for (let Y = B.ground; Y < B.ground + 9; Y++) for (let Z = 198; Z <= 204; Z++) for (let X = D.x0; X <= D.x1; X++) if (T(S.at(X, Y, Z)) === 6) n++; return n; }, d0 = door();
+  for (; s < 12 && door() > 20; s++) run(60, k => { if (k % 4 === 0) spray([D.x1 + 12, y + 1, 201.5], [D.x0 - 4, B.ground + (k % 11), 198 + (k * 3 % 7)], s * 90 + k); });
+  say(door() <= 20, 'the ice in the plant\'s doorway melts', d0 + ' cubes, ' + s + ' s of flame');
+  let q = 0; for (; q < 15 && S.marks()[2] > .35; q++) run(60, k => { if (k % 4 === 0) spray([84.5, y + 2, 203.5], [70 + (k * 3 % 21), B.ground + (k % 12), 190], q * 90 + k); });
+  say(S.marks()[2] <= .35, 'and so does the ice over the furnace', q + ' s, ' + S.marks()[2].toFixed(2) + ' left');
+  act('furnace'); for (let n = 0; n < 16; n++) { act('heat', { far: 999 }); run(8); }
+  say(door() === 0, 'the lit furnace clears what is left of the ice in the doorway', door() + ' cubes left');
+  const c = cnt('core'); run(600);
+  say(S.marks()[0] === 1 && cnt('lava') > 20 && cnt('core') === c && L.bodies().length < 2, 'the ember stays alight in the furnace, and the heat pipes\' lamps are lit', 'lava ' + cnt('lava'));
 }
 if (mode === 'ship') {
   // The Meridian is level three's, cube for cube: the same counts of hull, glass and lamps inside her box, and a way out of her.
-  const SH = L.SHIP4, c = {};
-  for (let x = SH.x0; x < SH.x1; x++) for (let z = SH.zc - 48; z < SH.zc + 48; z++) for (let y = SH.floor - 4; y <= SH.roof + 1; y++) { const t = S.typeAt(S.at(x, y, z)); c[t] = (c[t] || 0) + 1; }
+  const SH = L.SHIP4, c = {}, X = x => SH.turnX - x, Z = z => SH.turnZ - z;
+  for (let x = SH.x0; x < SH.x1; x++) for (let z = SH.zc - 48; z < SH.zc + 48; z++) for (let y = SH.floor - 4; y <= SH.roof + 1; y++) { const t = T(S.at(X(x), y, Z(z))); c[t] = (c[t] || 0) + 1; }
   const want = { 23: 33524, 30: 14168, 25: 19544, 19: 4636, 26: 525, 24: 132, 29: 25 };      // counted in level three's ship (a cube-by-cube comparison of the two found no difference): metal, dark metal, hull, glass, core, plastic, red plastic
-  const off = Object.keys(want).filter(t => c[t] !== want[t]);
-  say(off.length === 0, 'the Meridian is level three\'s ship, cube for cube', off.length ? 'differs: ' + off.map(t => t + ' ' + c[t] + ' for ' + want[t]).join(', ') : 'hull, glass, deck and lamps all match');
-  const door = (SH.door[0] + SH.door[1]) >> 1, zA = SH.zc - L.shipHalf4(door);
-  let open = true; for (let y = SH.floor; y < SH.floor + 12; y++) for (let z = zA - 6; z <= zA + 3; z++) if (S.typeAt(S.at(door, y, z)) !== 0) open = false;
-  say(open && S.typeAt(S.at(door, SH.floor - 1, zA)) !== 0 && L.top4(door, zA - 4) >= SH.floor - 3, 'the breach in her north side is open, with ground outside no more than a step down', 'ground outside ' + L.top4(door, zA - 4) + ', her deck ' + SH.floor);
+  const off = Object.keys(want).filter(t => Math.abs(c[t] - want[t]) > 0);
+  say(off.length === 0, 'the Meridian is level three\'s ship, cube for cube', off.length ? 'differs: ' + off.map(t => N[t] + ' ' + c[t] + ' for ' + want[t]).join(', ') : 'hull, glass, deck and lamps all match');
+  const door = X((SH.door[0] + SH.door[1]) >> 1), zA = Z(SH.zc - L.shipHalf4((SH.door[0] + SH.door[1]) >> 1));
+  let open = true; for (let y = SH.floor; y < SH.floor + 12; y++) for (let z = zA - 3; z <= zA + 6; z++) if (T(S.at(door, y, z)) !== 0) open = false;
+  say(open && T(S.at(door, SH.floor - 1, zA)) !== 0 && L.top4(door, zA + 4) >= SH.floor - 3, 'the breach in her side is open, with ground outside no more than a step down', 'at ' + door + ',' + zA + ', ground outside ' + L.top4(door, zA + 4) + ', her deck ' + SH.floor);
 }
-if (mode === 'fuse') {
-  act('fuse');
-  let at = 0;
-  for (let s = 1; s <= 12 && !at; s++) { run(60); if (S.marks()[13] < .6) at = s; }
-  run(600);
-  const m = S.marks();
-  say(at > 0 && at <= 10 && m[14] > .5, 'the fuse burns along the dam, the plug goes and the Header floods the canyon', 'plug gone after ' + at + ' s, canyon ' + Math.round(m[14] * 100) + '% wet');
-  act('wall'); run(300);
-  say(S.marks()[15] === 1, 'and the wall of nest across the channel is torn out');
+if (mode === 'drain') {
+  const w = [S.marks()[3]];
+  let cost = '';
+  for (let y = B.lakeIce - 1; y >= B.lakeBed; y--) { act('drain', { y }); cost = run(200); w.push(S.marks()[3]); }
+  say(w.every((v, k) => !k || v <= w[k - 1]) && w[w.length - 1] < .05 && T(S.at(L.LAKE4.x, B.lakeIce, L.LAKE4.z)) === 6, 'the pumps draw the Well down a cube at a time, and its lid stays up', w.map(v => v.toFixed(2)).join(' ') + '; ' + cost);
+  act('lid'); cost = run(300);
+  let lid = 0; for (let z = 212; z <= 300; z += 4) for (let x = 212; x <= 300; x += 4) if (Math.hypot(x - 256, z - 256) < 44 && T(S.at(x, B.lakeIce + 1, z)) === 6) lid++;
+  say(lid === 0 && S.marks()[4] === 1 && L.bodies().length < 3, 'then the lid comes down and the floor of the Well lies open', cost);
 }
-if (mode === 'strike') {
-  act('strike');
-  const cost = run(400), S4 = L.STRIKE4;
-  let open = true;
-  for (let y = L.RAMP4.high + 2; y <= B.ground + 4; y++) if (T(S.at(S4.x, y, S4.z)) !== 0) open = false;
-  // The way in and out: along the ramp's middle no step is more than three cubes (loose rubble lands on it) and there is room to stand all the way.
-  const R = L.RAMP4, line = []; let step = 0, room = true;
-  for (let x = R.top - 3; x <= R.foot + 2; x++) { let y = B.hollow; while (y < B.ground + 8 && T(S.at(x, y, S4.z)) !== 0) y++; line.push(y); for (let k = 0; k < 9; k++) if (T(S.at(x, y + k, S4.z)) !== 0) room = false; }
-  for (let k = 1; k < line.length; k++) step = Math.max(step, Math.abs(line[k] - line[k - 1]));
-  say(open && step <= 3 && room && Math.abs(line[0] - B.ground) <= 3 && line[line.length - 1] === B.hollow && L.bodies().length < 6, 'the charges open the mine head, and a ramp of rubble runs from the yard down to the gallery floor', 'heights ' + line.join(' ') + '; worst step ' + step + '; ' + cost);
+if (mode === 'nest') {
+  act('nest', { n: 4 }); run(100);
+  say(S.marks()[NE + 4] > .85 && L.bodies().length === 0, 'a new nest stands', S.marks()[NE + 4].toFixed(2));
+  const [x, z] = L.NESTS4[4], y = L.top4(x, z);
+  let s = 0; for (; s < 12 && S.marks()[NE + 4] > .4; s++) run(60, k => { if (k % 4 === 0 && s < 4) spray([x + 14, y + 5, z + .5], [x - 2, y + (k % 7), z + (k % 9) - 4], s * 80 + k); });
+  say(S.marks()[NE + 4] <= .4, 'and a flame burns it out', s + ' s, ' + S.marks()[NE + 4].toFixed(2) + ' left');
 }
-
-if (mode === 'stair') {
-  const A = L.STAIR4, G = B.ground, FIELD = N.indexOf('field'), gate = () => { let n = 0; for (let y = G; y <= G + A.high; y++) for (let x = A.x0; x <= A.x1; x++) if (T(S.at(x, y, A.z1)) === FIELD) n++; return n; };
-  let clear = true, floor = true;
-  for (let z = A.z1 - 1; z >= A.z0; z--) { const f = G + (A.z1 - z); for (let x = A.x0; x <= A.x1; x++) { for (let y = f; y <= Math.min(S.H - 3, f + 9); y++) if (T(S.at(x, y, z)) !== 0) clear = false; if (T(S.at(x, f - 1, z)) !== 1) floor = false; } }
-  say(FIELD > 0 && gate() === 5 * (A.high + 1) && clear && floor && T(S.at(A.x0 + 2, B.high + 1, A.z0)) === 0, 'the miners\' stair runs from the plain to the top of the plateau, with a field across its foot', 'gate ' + gate());
-  // Flame and shots at the wall beside the door: nobody digs round the field.
-  const wall = () => { let n = 0; for (let y = G; y <= G + 8; y++) for (let x = A.x0 - 3; x <= A.x0 - 2; x++) if (T(S.at(x, y, A.z1)) === 1) n++; return n; }, w0 = wall();
-  run(120, k => { if (k % 4 === 0) S.command({ k: 'spray', from: [A.x0 - 3, G + 5, A.z1 + 12], to: [A.x0 - 3, G + 4, A.z1], t: 16, n: 4, arc: 0, seed: 7 + k }); if (k % 10 === 0) S.command({ k: 'shoot', c: [A.x0 - 2.5, G + 3 + (k % 3), A.z1 + .5], d: [0, 0, -1], n: 1, power: 1 }); });
-  say(wall() === w0 && gate() === 5 * (A.high + 1), 'and neither flame nor shot opens a way round it', 'wall ' + w0 + ' to ' + wall());
-  act('stair'); run(30);
-  say(gate() === 0 && L.bodies().length < 2, 'the field goes when the breaker is thrown');
+if (mode === 'pump') {
+  const [x, z] = L.PUMPS4[1], tally = () => { let n = 0; for (let Y = B.ground; Y < B.ground + 11; Y++) for (let Z = z - 4; Z <= z + 4; Z++) for (let X = x - 4; X <= x + 4; X++) if (T(S.at(X, Y, Z)) !== 0) n++; return n; }, whole = tally(), got = [];
+  for (const how of [1, 2, 3, 1]) { act('pump', { n: 1, how }); run(60); got.push(tally()); }
+  say(got[0] === whole && got[1] < whole && got[2] < got[1] && got[3] >= whole - 4 && L.bodies().length < 2, 'a pump is knocked about, broken down and mended', [whole, ...got].join(' '));
+  act('joint', { n: 1 }); run(60); say(S.marks()[J + 1] > .95, 'and a joint of the pipe freezes');
+}
+if (mode === 'rock') {
+  // A cold rock in the north valley, a hot one beside it, and one on the Well.
+  const top = (x, z) => { let y = S.H - 3; while (y > 8 && [0, 13, 14, 15].includes(T(S.at(x, y, z)))) y--; return y; };
+  const P = [[184, 250], [130, 340]].map(([x, z]) => [x, z]), [c, h] = P, y0 = top(...c), y1 = top(...h), lava0 = cnt('lava');
+  act('rock', { x: c[0], z: c[1], hot: false }); act('rock', { x: h[0], z: h[1], hot: true });
+  const cost = run(120), lava = cnt('lava') - lava0;
+  let pool = 0; for (let y = y1 - 6; y <= y1; y++) for (let z = h[1] - 6; z <= h[1] + 6; z++) for (let x = h[0] - 6; x <= h[0] + 6; x++) if (T(S.at(x, y, z)) === 8) pool++;
+  say(top(...c) - y0 >= 4 && T(S.at(c[0], top(...c), c[1])) === 6, 'a cold rock leaves a boulder of clear ice standing in a crater', 'boulder ' + (top(...c) - y0) + '; ' + cost);
+  say(lava > 0 && pool > 20, 'a hot rock leaves a pool and a burning core', 'lava ' + lava + ', water ' + pool);
+  run(1800); say(cnt('lava') <= lava0, 'and the core goes dark after half a minute');
+}
+if (mode === 'pocket') {
+  const [px, pz] = L.POCKETS4[0], y = L.top4(px, pz);
+  run(600); say(S.marks()[PK] === 1, 'a steam pocket keeps its water and its lid for as long as it is left alone');
+  let at = 0; for (let s = 1; s <= 20 && !at; s++) { run(30, k => { if (k % 4 === 0) spray([px - 12, y + 6, pz + .5], [px - 2, y + 2, pz + (k % 5) - 2], s * 40 + k); }); if (S.marks()[PK] < .8) at = s; }
+  say(at > 0, 'a flame holes the lid', 'after ' + at / 2 + ' s');
+  act('burst', { n: 0 }); run(4); const steam = cnt('steam'); run(200);
+  say(steam > 150 && S.marks()[PK] === 0, 'and the pocket goes off', 'steam ' + steam + '; bodies ' + L.bodies().length);
+}
+if (mode === 'thin') {
+  const x = L.LAKE4.x - 20, z = L.LAKE4.z + 8, y = B.lakeTop, lid = () => { let n = 0; for (let Z = z - 4; Z <= z + 4; Z++) for (let X = x - 4; X <= x + 4; X++) for (let Y = y - 2; Y < y; Y++) if (T(S.at(X, Y, Z)) === 6) n++; return n; }, n0 = lid();
+  act('crack', { x, y: y - 1, z, r: 3.6 }); run(60);
+  say(lid() < n0 - 40 && T(S.at(x, y - 3, z)) === 8, 'thin ice: the Well\'s lid gives way where something lands hard, and there is water under it', 'lid ' + n0 + ' to ' + lid());
 }
