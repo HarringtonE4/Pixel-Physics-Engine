@@ -1046,7 +1046,7 @@ function step() {
   moveChunks();
   moveBodies();
   press();
-  levelTick(); poolTick();
+  levelTick(); poolTick(); vesselTick();
   for (let y = 1; y < H - 1; y++) {
     const r = rnd(y, 7), flipX = r & 1, flipZ = r & 2;
     for (let a = 0; a < CD; a++) {
@@ -1225,6 +1225,10 @@ const setLife = (i, v) => { cell[i] = (cell[i] & 0xFFFF00FF | v << 8) >>> 0; };
 
 function flow(i, t) {
   const d = DENSITY[t];
+  if (t === OIL) {                                              // oil clings: the cube that touches the ground stays there, and only what lies on top runs on. So a slick stays where it was spilt, on a slope too
+    const u = typeAt(i - UP);
+    if (u !== EMPTY && u !== OIL && KIND[u] <= 1) return;
+  }
   if (!lighter(i - UP, d) && !roomBeside(i, d)) return;
   const onTop = COHESIVE(t) && typeAt(i - UP) === t;
   const left = COHESIVE(t) && !onTop ? Math.min(lifeOf(i), BUDGET) : lifeOf(i);
@@ -1377,7 +1381,7 @@ function grow(i) {
 
 function clear() {
   cell.fill(0); count.fill(0); stamped.fill(-1); tick = now = 0; recount.fill(1);
-  piece.fill(0); chunks = []; bodies = []; bodyById.clear(); calm.clear(); kicks.clear(); booms = []; debris = []; bangs = nextPiece = 0; lastPress = 0; pressGap = 4; lastAwake.fill(0); solidsChanged = true; lastSearch = -100;
+  vessels.length = 0; piece.fill(0); chunks = []; bodies = []; bodyById.clear(); calm.clear(); kicks.clear(); booms = []; debris = []; bangs = nextPiece = 0; lastPress = 0; pressGap = 4; lastAwake.fill(0); solidsChanged = true; lastSearch = -100;
   for (let y = 0; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++)
     if (!x || !y || !z || x === W - 1 || y === H - 1 || z === D - 1) cell[at(x, y, z)] = WALL;
   count[EMPTY] = (W - 2) * (H - 2) * (D - 2); count[WALL] = N - count[EMPTY];
@@ -1706,6 +1710,83 @@ function spillTick() {
   }
 }
 
+// ---- Drums and tanks ----
+// Things that stand about near the fights with something in them. oil: a drum with a strip of glass, its spill burns. acid: a
+// glass carboy. cold: a coolant tank, which freezes what it spills on. power: a stack of batteries, which arcs. water: a tower of
+// water on legs. urn: a smaller tank of water, for decks where a tower has no room.
+// Each has a size, the cube that belongs at (a, y, b), and how many cubes of its casing must go before it counts as broken.
+// The page is told when one breaks (see onVessel in game.js): what is in the cubes spills by itself, and the page does the rest.
+const edge5 = (a, b) => (a === 0 || a === 4) && (b === 0 || b === 4), side5 = (a, b) => a === 0 || a === 4 || b === 0 || b === 4;
+const VESSELS = {
+  oil: { w: 5, h: 7, d: 5, breaks: 3, cube: (a, y, b) => edge5(a, b) ? 0 : side5(a, b) ? (y === 1 || y === 5 ? DARK : y === 3 ? GLASS : PLASTIC) : y === 0 || y === 6 ? PLASTIC : OIL },
+  acid: { w: 5, h: 6, d: 5, breaks: 3, cube: (a, y, b) => y === 0 || y === 5 ? (edge5(a, b) ? 0 : PLASTIC) : side5(a, b) ? GLASS : ACID },
+  cold: { w: 5, h: 8, d: 5, breaks: 4, cube: (a, y, b) => y === 0 || y === 7 ? METAL : edge5(a, b) ? METAL : side5(a, b) ? GLASS : ICE },
+  power: { w: 5, h: 6, d: 5, breaks: 4, cube: (a, y, b) => y === 0 || y === 5 || edge5(a, b) ? DARK : side5(a, b) ? (y === 3 ? DARK : GLASS) : CORE },
+  urn: { w: 6, h: 8, d: 6, breaks: 4, cube: (a, y, b) => y === 0 || y === 7 ? PLASTIC : a === 0 || a === 5 || b === 0 || b === 5 ? GLASS : y < 6 ? WATER : 0 },
+  water: { w: 9, h: 15, d: 9, breaks: 4, cube: (a, y, b) => {
+    if (y < 8) return (a === 1 || a === 2 || a === 6 || a === 7) && (b === 1 || b === 2 || b === 6 || b === 7) ? WOOD : 0;
+    const out = Math.max(Math.abs(a - 4), Math.abs(b - 4)), cut = Math.abs(a - 4) + Math.abs(b - 4);
+    return cut > 6 ? 0 : y === 8 || y === 14 ? WOOD : out === 4 || cut === 6 ? (y === 9 || y === 13 ? DARK : WOOD) : y < 13 ? WATER : 0;
+  } }
+};
+const vessels = [];
+// Stands one on the ground at x, z (its corner), looking for that ground from just over y downward. A gap under it is made up with
+// what the ground is made of. Returns false, and stands nothing, where there is no room.
+function vessel(kind, x, z, y) {
+  const V = VESSELS[kind], tops = [];
+  let base = 0;
+  for (let b = 0; b < V.d; b++) for (let a = 0; a < V.w; a++) {
+    let Y = y + 3;
+    while (Y > y - 5 && typeAt(at(x + a, Y, z + b)) === EMPTY) Y--;
+    if (Y === y + 3 || Y === y - 5) return false;                // something in the way, or no ground
+    tops.push(Y + 1); base = Math.max(base, Y + 1);
+  }
+  for (let Y = base; Y < base + V.h + 1; Y++) for (let b = 0; b < V.d; b++) for (let a = 0; a < V.w; a++) if (!inside(x + a, Y, z + b) || typeAt(at(x + a, Y, z + b)) !== EMPTY) return false;
+  for (let b = 0, k = 0; b < V.d; b++) for (let a = 0; a < V.w; a++, k++) if (V.cube(a, 0, b)) for (let Y = tops[k]; Y < base; Y++) { const u = typeAt(at(x + a, tops[k] - 1, z + b)); put(at(x + a, Y, z + b), u === WALL || KIND[u] > 1 ? STONE : u); }
+  const id = nextPiece = nextPiece % 65535 + 1, shell = [];
+  let n = 0;
+  for (let Y = 0; Y < V.h; Y++) for (let b = 0; b < V.d; b++) for (let a = 0; a < V.w; a++) {
+    const t = V.cube(a, Y, b), i = at(x + a, base + Y, z + b);
+    if (!t) continue;
+    put(i, t);
+    if (SOLID[t]) { piece[i] = id; n++; if (t !== ICE && t !== CORE && (kind !== 'water' || Y >= 8)) shell.push(i, t); }
+  }
+  calm.set(id, { n, touches: 1e9 });
+  vessels.push({ kind, x: x + V.w / 2, y: base + (kind === 'water' ? 10 : V.h / 2), z: z + V.d / 2, base, shell, breaks: V.breaks });
+  solidsChanged = true;
+  return true;
+}
+// A level's whole list: [kind, x, z, y]. Returns those that found no room.
+function standVessels(list) { return list.filter(v => !vessel(...v)); }
+function vesselTick() {
+  if (tick % 6) return;
+  for (let k = vessels.length - 1; k >= 0; k--) {
+    const v = vessels[k];
+    let gone = 0;
+    for (let n = 0; n < v.shell.length && gone < v.breaks; n += 2) if (typeAt(v.shell[n]) !== v.shell[n + 1]) gone++;
+    if (gone < v.breaks) continue;
+    vessels.splice(k, 1);
+    const X = Math.floor(v.x), Y = Math.floor(v.base), Z = Math.floor(v.z);
+    if (v.kind === 'acid') spilt(v.x, v.y, v.z, 14);
+    else if (v.kind === 'power') { for (let y = Y; y < Y + 6; y++) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (typeAt(at(X + a, y, Z + b)) === CORE) put(at(X + a, y, Z + b), DARK); }      // the glow goes out of it
+    else if (v.kind === 'cold') {                                // flames go out, water turns to ice, and the floor round it gets a skin of ice
+      for (let a = -7; a <= 7; a++) for (let b = -7; b <= 7; b++) {
+        const far = Math.hypot(a, b);
+        if (far > 7) continue;
+        let skin = far < 5.5 || rnd(a * 31 + b, 64) % 100 < 50;
+        for (let y = Y + 7; y > Y - 4; y--) {
+          if (!inside(X + a, y, Z + b)) break;
+          const i = at(X + a, y, Z + b), t = typeAt(i);
+          if (t === FIRE || t === EMBER || t === BURNOIL) put(i, SMOKE);
+          else if (t === WATER) { put(i, ICE); skin = false; }
+          else if (t !== EMPTY && KIND[t] < 2) { if (skin && y < Y + 2 && typeAt(i + UP) === EMPTY) put(i + UP, ICE); break; }
+        }
+      }
+    }
+    events.push({ vessel: v.kind, x: v.x, y: v.y, z: v.z });
+  }
+}
+
 // Cubes thrown out from a point: what is left of a creature, or sparks of metal from a machine.
 function gibs({ x, y, z, n, t = GORE, v = [0, 0, 0], wide = .3, size = 1.5 }) {
   for (let k = 0; k < n && debris.length < MAX_DEBRIS; k++) {
@@ -1715,6 +1796,36 @@ function gibs({ x, y, z, n, t = GORE, v = [0, 0, 0], wide = .3, size = 1.5 }) {
     count[t]++;
     debris.push({ t, x: px, y: py, z: pz, vx: v[0] + w(0) * wide, vy: v[1] + .1 + Math.abs(w(8)) * wide, vz: v[2] + w(16) * wide });
   }
+}
+
+// The marshal's blow through a puddle: the liquid in reach ahead of the feet is flung forward as a spray that comes down about
+// fifteen cubes on. d: the way, level. hot: an overheated gun lights the oil it throws. The page is told what flew (see onSplash).
+const SPLASH_MOST = 90, FLUID = new Uint8Array(NAMES.length); for (const t of [WATER, OIL, LAVA, ACID, BURNOIL]) FLUID[t] = 1;
+function splash({ x, y, z, d, hot }) {
+  const found = [], n = new Int32Array(NAMES.length);
+  for (let Y = 5; Y >= -3; Y--) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) {
+    const px = Math.floor(x + d[0] * 4.5) + a, py = Math.floor(y) + Y, pz = Math.floor(z + d[2] * 4.5) + b;
+    if (!inside(px, py, pz) || a * a + b * b > 27) continue;
+    const i = at(px, py, pz);
+    if (FLUID[typeAt(i)]) found.push(i);      // from the top down
+  }
+  if (found.length < 4) return;
+  const lift = Math.floor(y) + 2;
+  for (let k = 0; k < found.length && k < SPLASH_MOST && debris.length < jetRoom; k++) {
+    const i = found[k], r = rnd(i, 63), u = (r & 255) / 127.5 - 1, v = (r >>> 8 & 255) / 255, w = (r >>> 16 & 255) / 127.5 - 1;
+    let t = typeAt(i);
+    const px = (i & XM) + .5, pz = (i >> XB & ZM) + .5; let py = (i >> YS) + .5;
+    put(i, EMPTY);
+    if (hot && t === OIL) t = BURNOIL;
+    while (py < lift + 2 && !airy(at(Math.floor(px), Math.floor(py), Math.floor(pz)))) py++;      // out over the rim of the puddle
+    if (!airy(at(Math.floor(px), Math.floor(py), Math.floor(pz)))) { put(i, t); continue; }
+    n[t]++; count[t]++;
+    debris.push({ t, jet: true, x: px, y: py, z: pz, vx: d[0] * (.42 + .24 * v) - d[2] * u * .14, vy: .42 + .14 * w, vz: d[2] * (.42 + .24 * v) + d[0] * u * .14 });
+  }
+  let most = 0; for (let t = 1; t < n.length; t++) if (n[t] > n[most]) most = t;
+  if (!most) return;
+  if (most === ACID) spilt(x + d[0] * 15, y, z + d[2] * 15, 12);
+  events.push({ splash: most, n: n[most], x, y, z, dx: d[0], dz: d[2] });
 }
 
 // The kinetic pulse: throws loose pieces, rubble and grains away from a point. Nothing that is fixed breaks.
@@ -1752,7 +1863,7 @@ function pulse({ x, y, z, r, d, force = 1 }) {
   }
 }
 
-const COMMANDS = { shoot, smash, burn, plasma, fill, pool, dig, gibs, pulse, spray, boom: b => { direct.push({ ...b, r0: b.r, r: b.exact ? b.r : Math.min(30, b.r * BLAST_SCALE) }); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
+const COMMANDS = { shoot, smash, burn, plasma, fill, pool, dig, gibs, pulse, splash, spray, boom: b => { direct.push({ ...b, r0: b.r, r: b.exact ? b.r : Math.min(30, b.r * BLAST_SCALE) }); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
 function command(m) { const f = COMMANDS[m.k]; if (f) f(m); }
 
 // ---- Handing the picture to the page ----
@@ -1855,7 +1966,7 @@ if (typeof WorkerGlobalScope !== 'undefined') {
   buildLevel();
   loop();
 } else {
-  module.exports = { W, H, D, N, NAMES, cell, count, at, typeAt, step, put, box, clear, stroke, place, spray, shove, refresh, vox, info, command, buildLevel, LEVEL, BORE, BORE2, PLUGS, HANG, GORGE, gorgeHalf, streamX, rimX, GIANTS,
+  module.exports = { vessel, vessels, VESSELS, W, H, D, N, NAMES, cell, count, at, typeAt, step, put, box, clear, stroke, place, spray, shove, refresh, vox, info, command, buildLevel, LEVEL, BORE, BORE2, PLUGS, HANG, GORGE, gorgeHalf, streamX, rimX, GIANTS,
     marks, awakeBlocks: () => next.reduce((a, b) => a + b, 0), setSkip: v => { skipResting = v; }, events: () => events, changed: () => changed,
     chunkList: () => chunks, piece, debrisList: () => debris, bodyList: () => bodies, bangs: () => bangs, tick: () => tick };
 }

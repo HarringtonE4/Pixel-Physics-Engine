@@ -406,7 +406,7 @@ const mission = {
     const m = state();
     if (!m.carried) {                                          // what was brought from level three
       m.carried = true;
-      if (G.carry && G.time < 1) { P.alt = G.carry.alt ? { ...G.carry.alt } : null; P.nades = Math.max(P.nades, G.carry.nades || 0); P.oil = Math.max(P.oil, G.carry.oil || 0); G.has.heavy = !!G.carry.heavy; }
+      if (G.carry && G.time < 1) G.unpack(G.carry);
     }
     if (!G.opened) { G.opened = true; G.intro = false; }
     if (inBox(P, YARD4.x0, YARD4.x1, YARD4.z0, YARD4.z1 + 6)) m.atWorks = true;

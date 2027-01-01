@@ -660,6 +660,36 @@ function marks() { return [LEAKS3.length, ...LEAKS3.map((l, n) => opened3.leaks[
   lift3.at, Math.max(0, Math.min(1, (lift3.sand / BIN3.full - .2) / .8)), lift3.binOpen ? 1 : 0, lift3.chuteOpen ? 1 : 0, opened3.freight ? 1 : 0,
   tube3.on ? 1 : 0, Math.max(0, tube3.head - TUBE3.x0) / (TUBE3.x1 - TUBE3.x0), tube3.done ? 1 : 0, heartLeft3(), opened3.shield ? 1 : 0, ...RELAYS3.map(relayLeft3), opened3.oculus ? 1 : 0]; }
 
+// ---- Drums and tanks (see "Drums and tanks" in sim.js) ----
+// [what, x, z, the height of the floor there]: on clear flat ground close to where its monsters wait, off every
+// door, marker and way through. They were found by a script that looked over the finished map; one that no longer has room is left out.
+const VESSELS3 = [
+  ['oil', 156, 87, 4], ['power', 152, 107, 28], ['cold', 129, 157, 77], ['power', 154, 159, 77], ['cold', 156, 159, 28], ['oil', 131, 174, 78],
+  ['acid', 157, 181, 28], ['acid', 157, 217, 28], ['power', 124, 247, 79], ['oil', 135, 250, 28], ['cold', 155, 264, 28], ['oil', 158, 277, 79],
+  ['oil', 123, 284, 78], ['oil', 159, 284, 28], ['cold', 133, 308, 79], ['cold', 150, 362, 79], ['oil', 143, 397, 77], ['power', 152, 399, 4],
+  ['acid', 167, 119, 4], ['acid', 172, 121, 78], ['oil', 191, 128, 80], ['power', 170, 130, 28], ['power', 193, 145, 79], ['acid', 163, 200, 28],
+  ['power', 190, 209, 4], ['oil', 166, 223, 4], ['cold', 185, 234, 78], ['oil', 176, 239, 28], ['power', 176, 267, 28], ['oil', 179, 276, 4],
+  ['acid', 185, 291, 28], ['power', 165, 308, 80], ['oil', 191, 342, 28], ['oil', 193, 358, 75], ['cold', 192, 370, 28], ['acid', 189, 375, 75],
+  ['power', 169, 376, 77], ['oil', 165, 387, 28], ['cold', 195, 394, 4], ['oil', 196, 403, 79], ['oil', 185, 410, 4], ['acid', 236, 98, 76],
+  ['cold', 200, 100, 4], ['power', 216, 111, 78], ['acid', 210, 111, 28], ['oil', 238, 138, 28], ['oil', 205, 157, 28], ['oil', 214, 159, 4],
+  ['acid', 219, 178, 4], ['cold', 216, 179, 77], ['acid', 234, 196, 78], ['oil', 203, 204, 40], ['acid', 215, 228, 78], ['oil', 214, 229, 4],
+  ['power', 225, 242, 28], ['cold', 217, 249, 4], ['power', 216, 252, 80], ['power', 214, 271, 4], ['oil', 231, 273, 28], ['acid', 226, 305, 81],
+  ['cold', 228, 317, 4], ['power', 230, 339, 28], ['oil', 226, 346, 4], ['acid', 208, 353, 28], ['oil', 228, 356, 28], ['power', 226, 386, 75],
+  ['oil', 220, 402, 78], ['acid', 239, 417, 79], ['power', 271, 115, 4], ['cold', 249, 115, 4], ['acid', 247, 126, 78], ['oil', 272, 140, 4],
+  ['acid', 272, 151, 28], ['acid', 250, 158, 80], ['acid', 250, 159, 28], ['oil', 262, 194, 79], ['cold', 275, 203, 4], ['oil', 244, 226, 28],
+  ['acid', 243, 246, 4], ['power', 268, 251, 4], ['cold', 261, 267, 28], ['oil', 253, 280, 79], ['oil', 248, 287, 28], ['acid', 273, 289, 4],
+  ['power', 259, 297, 79], ['water', 275, 309, 78], ['acid', 242, 333, 4], ['power', 274, 339, 28], ['oil', 260, 356, 77], ['cold', 244, 364, 28],
+  ['power', 278, 372, 4], ['cold', 243, 386, 76], ['power', 266, 405, 4], ['acid', 261, 421, 78], ['power', 261, 456, 79], ['power', 306, 125, 28],
+  ['power', 288, 179, 28], ['cold', 283, 199, 28], ['cold', 317, 203, 4], ['power', 307, 212, 28], ['acid', 287, 265, 28], ['cold', 295, 318, 78],
+  ['oil', 310, 351, 28], ['acid', 307, 355, 78], ['power', 290, 358, 4], ['acid', 281, 360, 78], ['oil', 289, 360, 28], ['cold', 318, 360, 4],
+  ['acid', 296, 383, 4], ['oil', 318, 385, 4], ['oil', 308, 386, 79], ['power', 285, 390, 78], ['acid', 308, 399, 4], ['oil', 285, 406, 4],
+  ['oil', 294, 415, 76], ['acid', 316, 429, 76], ['power', 314, 453, 79], ['acid', 307, 473, 82], ['power', 337, 92, 78], ['oil', 339, 118, 78],
+  ['oil', 330, 216, 28], ['acid', 350, 244, 77], ['acid', 329, 368, 28], ['acid', 337, 380, 77], ['cold', 332, 404, 78], ['power', 331, 462, 80],
+  ['power', 377, 203, 4], ['power', 368, 223, 79], ['oil', 391, 233, 4], ['power', 384, 238, 80], ['acid', 386, 274, 80], ['power', 378, 292, 79],
+  ['power', 363, 393, 78], ['oil', 434, 137, 28], ['acid', 412, 154, 28], ['oil', 433, 155, 28], ['oil', 400, 157, 81], ['cold', 421, 160, 80],
+  ['acid', 410, 175, 80], ['cold', 413, 209, 4], ['power', 426, 283, 4], ['oil', 404, 297, 80], ['power', 409, 308, 4], ['power', 413, 349, 28],
+  ['oil', 436, 361, 28], ['acid', 468, 163, 28], ['oil', 443, 198, 4], ['acid', 465, 215, 4], ['oil', 471, 277, 28], ['cold', 443, 299, 4]
+];
 function buildLevel() {
   clear();
   weakSpot = weakSpot3;
@@ -676,5 +706,6 @@ function buildLevel() {
   for (const [x, z] of FALLS3) drift3(x + 1, z + 1, B3.up, B3.roof - B3.up);
   if (typeof process !== 'undefined' && process.env && process.env.PROPS3) console.log('pieces put down by room:', stood.join(', '), '| on the dunes:', lying);
   sky3.glass = skyGlass3(); sky3.gone = false;
+  standVessels(VESSELS3);
   solidsChanged = true;
 }

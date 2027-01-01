@@ -204,6 +204,11 @@ const MODELS = {
   medkit: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.white); set.box(-1, 3, 0, 1, 3, 0, C.green, 1); set.box(0, 3, -1, 0, 3, 1, C.green, 1); set.box(-3, 0, 0, -3, 1, 0, C.green, 1); set.box(3, 0, 0, 3, 1, 0, C.green, 1); } }]),
   ammo: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.olive); set.box(-1, 3, -1, 1, 3, 1, C.orange, 1); set.box(-3, 0, -1, -3, 1, 1, C.orange, 1); set.box(3, 0, -1, 3, 1, 1, C.orange, 1); } }]),
   grenade: build(.3, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 1.6, 1.6, C.olive2); set(0, 2, 0, C.red, 1); } }]),
+  // The four specials, as they fly and as they lie: a fat can of oil, a round flask, a coil between two plates, a finned cold charge.
+  oil: build(.42, [{ at: [0, 2, 0], fill: set => { set.ball(0, 0, 0, 1.6, 2.3, 1.6, C.khaki); set.box(-2, 0, -2, 2, 0, 2, C.orange, 1); set.box(0, 3, 0, 0, 4, 0, C.dark); } }]),
+  acid: build(.42, [{ at: [0, 2, 0], fill: set => { set.ball(0, 0, 0, 2.3, 2, 2.3, C.acid, 1); set.box(0, 2, 0, 0, 3, 0, C.white); set.box(-1, 4, -1, 1, 4, 1, C.dark); } }]),
+  coil: build(.42, [{ at: [0, 2, 0], fill: set => { set.box(-2, -2, -2, 2, -2, 2, C.steel2); set.box(-2, 2, -2, 2, 2, 2, C.steel2); set.ball(0, 0, 0, 1.4, 1.6, 1.4, C.yellow, 1); set.box(0, 3, 0, 0, 4, 0, C.yellow, 1); } }]),
+  frost: build(.42, [{ at: [0, 2, 0], fill: set => { set.box(-1, -2, -1, 1, 2, 1, C.ice, 1); set.box(-3, 0, 0, 3, 0, 0, C.white); set.box(0, 0, -3, 0, 0, 3, C.white); set.box(0, 3, 0, 0, 3, 0, C.steel); } }]),
   bomb: build(.45, [{ at: [0, 0, 0], fill: set => { set.ball(0, 0, 0, 1.6, 2.2, 1.6, C.steel); set(0, -3, 0, C.red, 1); set.box(-1, 2, 0, 1, 2, 0, C.steel2); } }]),
   // A raider drop pod on its way down: the same shape, cube for cube, as the one that stands where it lands (podShape in level.js),
   // with its doors still on and its brakes burning under it.

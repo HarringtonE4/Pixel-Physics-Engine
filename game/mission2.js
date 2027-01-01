@@ -209,7 +209,7 @@ const mission = {
     const m = state();
     if (!m.carried) {                                          // what was brought up from level one
       m.carried = true;
-      if (G.carry && G.time < 1) { P.alt = G.carry.alt ? { ...G.carry.alt } : null; P.nades = Math.max(P.nades, G.carry.nades || 0); P.oil = Math.max(P.oil, G.carry.oil || 0); G.has.heavy = !!G.carry.heavy; }
+      if (G.carry && G.time < 1) G.unpack(G.carry);
     }
     if (P.x > 580) m.crossed = true;
     // Everything inside the hull can be broken, the walls across the ship too. Whoever cuts a way through one has got past its

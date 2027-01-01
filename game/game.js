@@ -99,14 +99,37 @@ const FIRST_NEST = NEST_N - 1;         // the mound by the crash site, which the
 // The guns raiders drop. ammo: shots in one. gap: seconds between shots.
 const ALTS = {
   burner: { name: 'Burner', ammo: 110, gap: .07 },
-  freezer: { name: 'Freezer', ammo: 14, gap: .4 },
-  bomber: { name: 'Bomber', ammo: 6, gap: .7 },
+  freezer: { name: 'Freezer', ammo: 21, gap: .4 },
+  bomber: { name: 'Bomber', ammo: 9, gap: .7 },
   stoner: { name: 'Slinger', ammo: 36, gap: .2 },
-  arc: { name: 'Arc caster', ammo: 12, gap: .42 },         // found, or off a sniper: a bolt of electricity
-  melter: { name: 'Melter', ammo: 10, gap: .5 },           // found, or off anything that spits: it lobs acid
+  arc: { name: 'Arc caster', ammo: 18, gap: .42 },         // found, or off a sniper: a bolt of electricity
+  melter: { name: 'Melter', ammo: 15, gap: .5 },           // found, or off anything that spits: it lobs acid
   plasma: { name: 'Plasma cutter', ammo: 70, gap: .09 }    // found: hotter than fire. It burns sand away and fuses the sand round the hole into glass
 };
 G.ALTS = ALTS;
+// ---- The special belt: four things to throw, one of them in hand ----
+// oil: a slick that one spark turns into a wall of fire. acid: a splash that eats into what it lands on. coil: it lies there and
+// arcs at whatever is near, and through any water. frost: it freezes what stands near, makes a sheet of water, and puts fire out.
+const BELT = {
+  oil: { name: 'Oil grenade', many: 'oil grenades', col: '#c98a35', rgb: [.79, .54, .2] },
+  acid: { name: 'Acid flask', many: 'acid flasks', col: '#8fe03a', rgb: [.56, .88, .23] },
+  coil: { name: 'Shock coil', many: 'shock coils', col: '#ffe14d', rgb: [1, .88, .3] },
+  frost: { name: 'Frost charge', many: 'frost charges', col: '#9fe4ff', rgb: [.62, .9, 1] }
+};
+const KINDS = Object.keys(BELT), BELT_MOST = 4;
+// What the marshal starts each level with, and what its ammo boxes hold: the kinds that level's monsters are weak to.
+const STOCK = { 1: { oil: 2, acid: 1, coil: 1, frost: 1 }, 2: { oil: 1, acid: 2, coil: 2, frost: 1 }, 3: { oil: 2, acid: 1, coil: 1, frost: 1 }, 4: { oil: 2, acid: 1, coil: 2, frost: 1 } };
+const REFILL = { 1: ['oil', 'acid', 'coil'], 2: ['acid', 'coil'], 3: ['oil', 'frost'], 4: ['oil', 'coil', 'frost'] };
+G.BELT = BELT; G.KINDS = KINDS;
+// What a monster always leaves behind: a charge of what it used.
+G.chargeOf = e => e.type === 'raider' ? { pyro: 'oil', sniper: 'coil', cryo: 'frost' }[e.kind] : { spitter: 'acid', spit: 'acid', flyer: 'acid', drone: 'coil', cinder: 'oil', hailer: 'frost' }[e.type];
+// What is carried from one level to the next, and back out of the save. A save from before the belt only knew the oil grenades.
+const packed = () => { const P = G.player; return { alt: P.alt ? { ...P.alt } : null, nades: P.nades, belt: { ...P.belt }, heavy: !!G.has.heavy }; };
+G.unpack = kit => {
+  const P = G.player, had = kit.belt || { oil: kit.oil || 0 };
+  P.alt = kit.alt ? { ...kit.alt } : null; P.nades = Math.max(P.nades, kit.nades || 0); G.has.heavy = !!kit.heavy;
+  for (const k of KINDS) P.belt[k] = Math.min(BELT_MOST, Math.max(P.belt[k], had[k] || 0));
+};
 G.dropOf = { pyro: 'burner', cryo: 'freezer', grenadier: 'bomber', slinger: 'stoner', sniper: 'arc' };
 // What the player is told the first time each kind of enemy turns up.
 const TIPS = {
@@ -146,7 +169,7 @@ function newPlayer() {
   const [x, y, z] = LEVEL.start;
   return { x, y, z, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0, yaw: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw, pitch: 0,
     walk: 0, swing: 0, aim: 0, act: 0, kick: 0, t: 0, hp: 100, shield: 100, calm: 9, heat: 0, cool: 0, quiet: 9, venting: 0, low: 0, crouch: false,
-    nades: 3, oil: 2, melee: 0, steam: 0, nadeWait: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0, alt: null, gun: 0, face: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw };
+    nades: 3, belt: { ...STOCK[G.levelNo] || STOCK[1] }, special: 'oil', melee: 0, steam: 0, nadeWait: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0, alt: null, gun: 0, face: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw };
 }
 G.player = newPlayer();
 
@@ -211,7 +234,8 @@ function press(code) {
   if (act === 'fire') fireHeld = true;
   if (act === 'use') use();
   if (act === 'grenade') grenade();
-  if (act === 'special') grenade(true);
+  if (act === 'special') special();
+  if (act === 'switch') switchSpecial();
   if (act === 'melee') melee();
   if (act === 'vent') vent();
   if (act === 'take') take();
@@ -376,7 +400,7 @@ function finish(won) {
   $('endBest').hidden = !won;
   if (won) {
     const P = G.player, rated = /rating ([SABC])\b/.exec($('endTitle').textContent), n = G.levelNo;
-    const news = Save.win(n, { rating: rated && rated[1], time: G.time, clean: !G.debugRun, kit: { alt: P.alt ? { ...P.alt } : null, nades: P.nades, oil: P.oil, heavy: !!G.has.heavy }, more });
+    const news = Save.win(n, { rating: rated && rated[1], time: G.time, clean: !G.debugRun, kit: packed(), more });
     const r = Save.record(n), lines = [];
     if (G.debugRun) lines.push('Debug run: no rating or time saved');
     else if (!news.first) {
@@ -397,7 +421,7 @@ const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStar
 function restart() {
   if (worker) G.epoch = (G.epoch || 0) + 1;                 // the map is built afresh: what the old one still reports is not about this one
   tell({ level: G.epoch, paused: false });
-  G.enemies.length = G.shots.length = G.pickups.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
+  G.enemies.length = G.shots.length = G.pickups.length = live.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
   G.player = newPlayer(); G.msg = null; G.shake = 0; G.marks.length = 0; G.tips.length = 0;
   G.zapAt = G.beamAt = 0;
   G.kills = 0; G.time = 0; G.phase = 'intro'; G.intro = true; G.seen.clear();
@@ -406,8 +430,8 @@ function restart() {
 }
 // Up again at the last checkpoint. The map stays as it was left; enemies that were chasing go back to where they live.
 function revive() {
-  const P = G.player, c = G.check || [LEVEL.start[0], LEVEL.start[2], 'the ship'], had = { alt: P.alt, nades: P.nades, oil: P.oil };
-  G.player = Object.assign(newPlayer(), { x: c[0], z: c[1], alt: had.alt, nades: Math.max(2, had.nades), oil: Math.max(1, had.oil || 0) });
+  const P = G.player, c = G.check || [LEVEL.start[0], LEVEL.start[2], 'the ship'], had = { alt: P.alt, nades: P.nades, belt: P.belt, special: P.special };
+  G.player = Object.assign(newPlayer(), { x: c[0], z: c[1], alt: had.alt, nades: Math.max(2, had.nades), belt: had.belt, special: had.special });
   G.player.y = c === G.check ? World.floorAt(c[0], c[1], c[3] || 40 + lift1(), 9) : LEVEL.start[1];
   G.shots.length = 0; G.dirs.length = 0; G.msg = null; G.shake = 0;
   for (let k = G.enemies.length - 1; k >= 0; k--) {
@@ -447,7 +471,7 @@ function setLevel(n, carry, menu) {
   if (worker) { worker.terminate(); worker = null; }
   G.ready = false; G.epoch = 0; G.marksNow = null; fresh = false; changed.clear();
   if (World.vox) World.vox.fill(0);
-  G.enemies.length = G.shots.length = G.pickups.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
+  G.enemies.length = G.shots.length = G.pickups.length = live.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
   G.player = newPlayer(); G.msg = null; G.shake = 0; G.marks.length = 0; G.tips.length = 0; G.zapAt = G.beamAt = 0;
   G.kills = 0; G.time = 0; G.phase = 'intro'; G.intro = true; G.seen.clear();
   newJourney();
@@ -485,7 +509,7 @@ addEventListener('keydown', e => {
     e.preventDefault();
   }
 });
-$('next').onclick = () => { const P = G.player; setLevel(G.levelNo + 1, { alt: P.alt, nades: P.nades, oil: P.oil, heavy: G.has.heavy }); };
+$('next').onclick = () => { setLevel(G.levelNo + 1, packed()); };
 $('go').onclick = begin;
 $('resume').onclick = () => pause(false);
 $('retry').onclick = revive;
@@ -547,9 +571,11 @@ const pose = { }, posed = () => Object.assign(pose, G.player, { yaw: G.player.fa
 const muzzle = () => Models.point('hero', posed(), 2, [1.5, 0, 16]);
 
 // ---- The gun ----
+const HOT_ROUNDS = .75, HOT_TRACE = [1, .42, .12], LIGHTS = new Set([3, 5, 7, 9, 17, 24, 29, 32, 34, 35]);      // what a round from a hot gun sets alight: wood, gunpowder, plants, oil, TNT, plastic, leaves, a nest's comb and husk
+const ablaze = e => { e.burn = Math.max(e.burn || 0, e.oiled > 0 ? 5 : 0); };      // only a monster covered in oil catches from a round
 const TRACE = [1, .8, .45], PIERCE_KEEPS = .6;             // what a bullet has left after going through thin cover
 function fire() {
-  const P = G.player, m = muzzle(), a = G.aim;
+  const P = G.player, m = muzzle(), a = G.aim, hotGun = P.heat > HOT_ROUNDS;
   let d = unit([a.p[0] - m[0], a.p[1] - m[1], a.p[2] - m[2]]);
   if (d[0] * cam.f[0] + d[1] * cam.f[1] + d[2] * cam.f[2] < .5) d = cam.f;
   const wide = (.016 + P.heat * .02 + (P.swing > .3 ? .007 : 0) + (P.ground ? 0 : .015)) * (P.crouch ? .55 : 1), sx = (rand() + rand() - 1) * wide, sy = (rand() + rand() - 1) * wide;
@@ -563,12 +589,13 @@ function fire() {
   if (who) {
     const shielded = who.shield > 0, r = Enemies.damage(who, G.has.heavy ? 15 : 10, d, end);
     G.hitMark = r === 3 ? .35 : .14; G.hitKind = r;
+    if (hotGun) ablaze(who);
     Fx.burst(end, shielded ? 5 : 4, shielded ? { c: [.3, .6, 1], speed: 14, life: .25, size: .18 } : { c: who.T.col, c2: who.T.gore === 28 ? [.6, .1, .3] : [1, .8, .3], speed: 16, dir: [-d[0], .3, -d[2]], life: .4, size: .22, glow: who.T.gore === 28 ? 0 : 1 });
     if (G.time - (G.lastHitSound || 0) > .07) { G.lastHitSound = G.time; Sound.hit(shielded ? 'shield' : who.T.gore === 28 ? 'flesh' : 'metal', 0); }
     if (!shielded && who.T.gore === 28 && Math.random() < .35) G.cmds.push({ k: 'gibs', x: end[0], y: end[1], z: end[2], n: 1, t: 28, v: [d[0] * .2, .1, d[2] * .2], wide: .15, size: .5 });
   } else if (hit) {
     G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: G.has.heavy ? 1.6 : 1, deep: thru > 0 ? Math.ceil(thru - hit.t) : 0 });
-    if (hit.m === 35 && G.player.heat > .6) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });       // rounds from a hot gun light the dry husk of a mound
+    if (hotGun ? LIGHTS.has(hit.m) : hit.m === 35 && P.heat > .6) { G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); if (hotGun) tipOnce('hotgun', 'Burning rounds', 'Above three quarters heat the gun\'s rounds set fire to whatever burns: wood, plants, oil, gunpowder.'); }
     if (G.atGenerator(hit.c)) { hitGenerator(G.has.heavy ? 15 : 10); G.hitMark = .14; G.hitKind = 1; }
     { const n = G.atPylon(hit.c); if (n >= 0) { hitPylon(n, G.has.heavy ? 2.5 : 1.6); G.hitMark = .14; G.hitKind = 1; tipOnce('pylon', 'Shield pylon', 'Bullets barely mark the core. A blast, the kinetic pulse or electricity does far more. Or bring down what it stands on.'); } }
     const c = MATS[hit.m].rgb, out = [hit.n[0] * .8 - d[0] * .3, hit.n[1] * .8 - d[1] * .3 + .3, hit.n[2] * .8 - d[2] * .3], hard = hit.m === 23 || hit.m === 25 || hit.m === 30 || hit.m === 26;
@@ -595,13 +622,15 @@ function fire() {
     if (w2) {
       const r = Enemies.damage(w2, (G.has.heavy ? 15 : 10) * PIERCE_KEEPS, d, end);
       G.hitMark = r === 3 ? .35 : .14; G.hitKind = r;
+      if (hotGun) ablaze(w2);
       Fx.burst(end, 4, { c: w2.T.col, c2: [1, .8, .3], speed: 16, dir: [-d[0], .3, -d[2]], life: .4, size: .22 });
     } else if (h2) {
       G.cmds.push({ k: 'shoot', c: h2.c, d, n: h2.n, power: (G.has.heavy ? 1.6 : 1) * PIERCE_KEEPS });
+      if (hotGun && LIGHTS.has(h2.m)) G.cmds.push({ k: 'burn', c: h2.c, n: h2.n });
       Fx.burst(end, 2, { c: MATS[h2.m].rgb, speed: 11, dir: [h2.n[0], h2.n[1] + .3, h2.n[2]], life: .4, size: .22, glow: 0 });
     }
   }
-  Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, TRACE, .1, .06);
+  Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, hotGun ? HOT_TRACE : TRACE, hotGun ? .14 : .1, .06);
   Fx.cube(m, .55 + rand(.3), [1, .9, .6], 2);
   Fx.light(m, 16, [1.6, 1.2, .6], .06);
   Sound.shot(G.has.heavy); Enemies.noise(P.x, P.z, 60);
@@ -634,7 +663,7 @@ function fireAlt() {
     const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t], mid = [(m[0] + end[0]) / 2 + rand(-1, 1), (m[1] + end[1]) / 2 + rand(-1, 1), (m[2] + end[2]) / 2 + rand(-1, 1)];
     arc(m, mid, [1, .95, .5], .2); arc(mid, end, [1, .95, .5], .2);
     if (who || hit) { if (shock(end, who, false)) { G.hitMark = .14; G.hitKind = 1; } }
-    if (hit && !who && (hit.m === 9 || hit.m === 5 || hit.m === 17 || hit.m === 32 || hit.m === 35)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });      // a spark sets fuel alight
+    if (hit && !who && SPARKS.has(hit.m)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });      // a spark sets fuel alight
     G.shake = Math.max(G.shake, .15);
   } else if (A.kind === 'plasma') {
     const hit = World.ray(m, d, 130);
@@ -678,15 +707,38 @@ function vent() {
   if (P.venting > 0 || P.heat < .12) return;
   P.venting = .45 + P.heat * .9; P.ventFrom = P.heat; P.ventFor = P.venting; Sound.vent();
 }
-// The right mouse button throws a grenade. G throws the special, an oil grenade: it bursts into a slick that one spark turns into a wall of fire.
-function grenade(oil) {
+// The right mouse button throws a grenade. G throws the special in hand, H puts the next one in hand.
+function grenade(kind) {
   const P = G.player;
-  if (P.dead || (oil ? P.oil : P.nades) < 1 || P.nadeWait > 0) return;
-  if (oil) P.oil--; else P.nades--;
+  if (P.dead || (kind ? P.belt[kind] : P.nades) < 1 || P.nadeWait > 0) return;
+  if (kind) P.belt[kind]--; else P.nades--;
   P.nadeWait = .8;
   const m = muzzle(), f = cam.f;
-  G.shots.push({ kind: oil ? 'oil' : 'grenade', foe: false, x: m[0], y: m[1] + 1, z: m[2], vx: f[0] * 88 + P.vx * .5, vy: f[1] * 88 + 24, vz: f[2] * 88 + P.vz * .5, g: 115, life: 4, r: .5 });      // long enough for the highest throw to come down: it goes off where it lands, not in the air
+  G.shots.push({ kind: kind ? 'belt' : 'grenade', what: kind, foe: false, x: m[0], y: m[1] + 1, z: m[2], vx: f[0] * 88 + P.vx * .5, vy: f[1] * 88 + 24, vz: f[2] * 88 + P.vz * .5, g: 115, life: 4, r: .5 });      // long enough for the highest throw to come down: it goes off where it lands, not in the air
   Sound.throwIt();
+}
+// The next kind of special that there is any of. If the one in hand has run out, G puts the next one in hand and does not throw it:
+// nobody throws a frost charge who meant an oil grenade.
+function switchSpecial(from) {
+  const P = G.player, k = KINDS.indexOf(P.special), next = [1, 2, 3].map(n => KINDS[(k + n) % 4]).find(q => P.belt[q] > 0);
+  if (P.dead) return;
+  if (!next) { say('', P.belt[P.special] > 0 ? 'Only ' + BELT[P.special].many + ' on the belt' : 'The special belt is empty', 1.5); return; }
+  P.special = next; P.specialAt = G.time; Sound.ui();
+  if (from) say('', 'No ' + BELT[from].many + ' left: ' + BELT[next].name.toLowerCase() + ' in hand', 2);
+}
+function special() {
+  const P = G.player;
+  if (P.dead || P.nadeWait > 0) return;
+  if (P.belt[P.special] > 0) grenade(P.special); else switchSpecial(P.special);
+}
+// One more of a kind on the belt. Returns false if it holds as many as it can.
+function stow(kind, n = 1) {
+  const P = G.player;
+  if (P.belt[kind] >= BELT_MOST) return false;
+  P.belt[kind] = Math.min(BELT_MOST, P.belt[kind] + n);
+  if (P.belt[P.special] < 1) P.special = kind;
+  tipOnce('belt', 'The special belt', Keys.short('special') + ' throws the special in hand, ' + Keys.short('switch') + ' switches between oil, acid, a shock coil and frost. Monsters drop a charge of what they use.');
+  return true;
 }
 // The kinetic pulse is the marshal's blow at arm's length: a cone of force straight out from the chest. It throws back and hurts
 // whatever stands in front, breaks wood and stone, and digs loose earth from the height of the feet upward, never under them.
@@ -703,6 +755,7 @@ function melee() {
   const struck = Enemies.shove(p, d, 13, .7, 30 + 40 * hot, 'pulse', sear ? e => { e.burn = Math.max(e.burn || 0, 3); } : null);
   // Loose things fly, loose ground in reach is dug away, wood and stone are broken.
   G.cmds.push({ k: 'pulse', x: p[0], y: p[1], z: p[2], r: 13, d, force: .8 });
+  G.cmds.push({ k: 'splash', x: P.x, y: P.y, z: P.z, d: f, hot: sear });            // a puddle in front of the feet is flung ahead: see onSplash
   G.cmds.push({ k: 'dig', x: P.x + f[0] * 5.6, y: P.y, z: P.z + f[2] * 5.6, r: 5, h: P.tall + 4, d: f });
   G.cmds.push({ k: 'smash', x: c[0], y: P.y + P.tall * .72, z: c[2], r: 3.5, d: f, force: .7, chance: 1, only: .7, push: 40 }, { k: 'smash', x: c[0], y: P.y + 2.9, z: c[2], r: 3.5, d: f, force: .7, chance: 1, only: .7, push: 40 });
   // Close in it hits harder, but only the softer things: wood, ice and bone. A wooden door goes in a blow or two.
@@ -724,7 +777,7 @@ function melee() {
 
 // ---- Electricity ----
 // A bolt stays on the screen for a moment, shivering.
-const arcs = [];
+const arcs = [], SPARKS = new Set([5, 9, 17, 32, 35]);      // SPARKS: what a spark sets alight
 function arc(a, b, c, w, life = .16) { arcs.push({ a, b, c, w, t: life }); }
 function arcsStep(dt) {
   for (let k = arcs.length - 1; k >= 0; k--) {
@@ -736,7 +789,7 @@ function arcsStep(dt) {
 // A bolt hurts what it strikes and jumps on to others near by. Where it meets water or acid it runs through the whole pool, and
 // everything standing in that pool is struck, the marshal included. Water flashes to steam; acid spits into the air.
 // at: where it lands. who: the enemy it hit, if any. foe: an enemy's bolt (it only cares about the marshal). power: 1 for the arc caster.
-function shock(at, who, foe, power = 1, from = null) {
+function shock(at, who, foe, power = 1, from = null, jumps = 3) {
   const P = G.player, struck = new Set();
   if (who) { Enemies.shock(who, 42 * power); struck.add(who); }
   if (!foe) { const n = G.atPylon(at.map(Math.floor)); if (n >= 0) hitPylon(n, 65 * power); }
@@ -758,7 +811,7 @@ function shock(at, who, foe, power = 1, from = null) {
   }
   if (!foe) {                                                               // the bolt jumps: up to three more, each a little weaker
     let last = who ? Enemies.chest(who) : at, hurt = 30 * power;
-    for (let n = 0; n < 3; n++) {
+    for (let n = 0; n < jumps; n++) {
       let best = null, far = 14;
       for (const e of G.enemies) { if (e.dead || struck.has(e)) continue; const c = Enemies.chest(e), l = Math.hypot(c[0] - last[0], c[1] - last[1], c[2] - last[2]); if (l < far && World.sees(last, c)) { far = l; best = e; } }
       if (!best) break;
@@ -770,6 +823,30 @@ function shock(at, who, foe, power = 1, from = null) {
   Fx.burst(at, 10, { c: [1, .95, .5], c2: [.7, .9, 1], speed: 20, life: .3, size: .2 }); Fx.light(at, 22, [2, 1.9, 1.2], .18);
   Sound.zap(Math.hypot(at[0] - P.x, at[2] - P.z));
   return struck.size;
+}
+// Things that lie about and spark: a shock coil for three seconds, the wreck of a wasp or a turret for five. They fall to the
+// ground first. Each crack runs through any water or acid they lie in; a coil also reaches out to the nearest monster.
+const live = [];
+G.live = live;
+G.spark = (x, y, z, t, coil) => { if (live.length > 11) live.shift(); live.push({ x, y, z, t, coil, next: coil ? .5 : .3 }); };
+function liveStep(dt) {
+  for (let k = live.length - 1; k >= 0; k--) {
+    const q = live[k];
+    if (q.y > 1 && !World.feel(Math.floor(q.x), Math.floor(q.y - .3), Math.floor(q.z)) && World.mat(Math.floor(q.x), Math.floor(q.y - .3), Math.floor(q.z)) !== 8) q.y -= 32 * dt;
+    if (Math.random() < dt * 16) Fx.burst([q.x + rand(-1, 1), q.y + 1, q.z + rand(-1, 1)], 2, { c: [1, .95, .5], c2: [.6, .85, 1], speed: 12, up: 8, life: .3, size: .16 });
+    if ((q.next -= dt) < 0) {
+      q.next = q.coil ? .55 : .8;
+      const at = [q.x, q.y + .6, q.z], a = rand(6.283), to = [q.x + Math.sin(a) * 3.5, q.y + rand(.3, 3), q.z + Math.cos(a) * 3.5];
+      arc([q.x, q.y + 1, q.z], to, [1, .95, .5], .12, .14);
+      if (q.coil) shock(at, null, false, .55, null, 2);
+      else if (World.pool(at[0], at[1], at[2])) shock(at, null, false, .45, null, 0);
+      else {                                                     // on dry ground a wreck only stings what touches it
+        for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - q.x, e.z - q.z) < 2.5 + e.half && Math.abs(e.y - q.y) < 5) Enemies.shock(e, 9, .4);
+        Fx.light(at, 12, [1.4, 1.5, 1.8], .12); Sound.zap(Math.hypot(q.x - G.player.x, q.z - G.player.z) + 30);
+      }
+    }
+    if ((q.t -= dt) <= 0) live.splice(k, 1);
+  }
 }
 // What the E key would do here, if anything: [what, the words shown].
 function usable() {
@@ -909,6 +986,7 @@ function playerStep(dt) {
   for (let k = G.pickups.length - 1; k >= 0; k--) {
     const p = G.pickups[k];
     p.t += dt;
+    if (p.gone && p.gone < G.time) { G.pickups.splice(k, 1); continue; }
     if (p.y > 1 && !World.feel(Math.floor(p.x), Math.floor(p.y - .2), Math.floor(p.z))) p.y -= 20 * dt;
     if (Math.hypot(p.x - P.x, p.z - P.z) > PICK_REACH || Math.abs(p.y - P.y - 3) > PICK_REACH * 1.9) continue;
     if (p.kind === 'medkit') { if (P.hp >= 100) continue; P.hp = Math.min(100, P.hp + 45); say('', 'Health restored', 2); }
@@ -922,18 +1000,31 @@ function playerStep(dt) {
       }
       else { P.alt = { kind: p.kind, ammo: p.ammo || A.ammo }; say('', A.name + ' picked up. ' + Keys.short('gun2') + ' takes it in hand, ' + Keys.short('gun1') + ' the machine gun.', 3.5); }
     }
-    else { if (P.nades >= 5 && P.oil >= 4) continue; P.nades = Math.min(5, P.nades + 2); P.oil = Math.min(4, P.oil + 1); say('', 'Grenades', 2); }
+    else if (BELT[p.kind]) { if (!stow(p.kind, p.n || 1)) continue; say('', BELT[p.kind].name + ': ' + P.belt[p.kind] + ' on the belt', 1.6); }
+    else {                                                       // a box: grenades, and two specials of the kinds this level's monsters cannot stand, the scarcest first
+      const want = (REFILL[G.levelNo] || REFILL[1]).filter(q => P.belt[q] < BELT_MOST).sort((a, b) => P.belt[a] - P.belt[b]).slice(0, 2);
+      if (P.nades >= 5 && !want.length) continue;
+      P.nades = Math.min(5, P.nades + 2); for (const q of want) stow(q);
+      say('', ['Grenades', ...want.map(q => BELT[q].name.toLowerCase())].join(', '), 2.2);
+    }
     Sound.pickup(); G.pickups.splice(k, 1);
   }
 }
 // The first time each weakness tells, say so.
 G.sawWeak = (type, how) => tipOnce('weak-' + type, 'Weakness', Enemies.TYPES[type].name + 's cannot stand ' + Enemies.WEAK_WORDS[how] + ': it does double damage to them.');
-G.drop = (kind, x, y, z) => { G.pickups.push({ kind, x, y, z, t: rand(6) }); if (G.pickups.length > 40) G.pickups.shift(); };
+// Too many lying about, and the oldest charge a monster dropped goes first, never a box or a gun the level put there.
+G.drop = (kind, x, y, z) => { G.pickups.push({ kind, x, y, z, t: rand(6) }); if (G.pickups.length > 44) { const k = G.pickups.findIndex(p => p.gone); G.pickups.splice(Math.max(0, k), 1); } };
+// The charge a monster leaves. Where a swarm dies they gather in one: the flask there counts for two, or three. It fades in a minute.
+G.dropCharge = (kind, x, y, z) => {
+  const near = G.pickups.find(p => p.kind === kind && p.gone && Math.hypot(p.x - x, p.z - z) < 8 && Math.abs(p.y - y) < 20);
+  if (near) { near.n = Math.min(3, near.n + 1); near.gone = G.time + 60; return; }
+  G.drop(kind, x, y, z); const p = G.pickups[G.pickups.length - 1]; p.n = 1; p.gone = G.time + 60;
+};
 
 // ---- Things in flight: grenades, bombs, bolts of ice, stones, stings, and the supply pod ----
 function shotsStep(dt) {
   const P = G.player;
-  arcsStep(dt);
+  arcsStep(dt); liveStep(dt);
   for (let k = G.shots.length - 1; k >= 0; k--) {
     const s = G.shots[k];
     s.life -= dt; s.vy -= s.g * dt;
@@ -966,29 +1057,51 @@ function shotsStep(dt) {
     else if (s.kind === 'ice') { Fx.cube([s.x, s.y, s.z], .55, [.6, .9, 1], 2); if (Math.random() < dt * 40) Fx.burst([s.x, s.y, s.z], 1, { c: [.7, .92, 1], speed: 3, life: .4, size: .2, g: 10 }); }
     else if (s.kind === 'zap') Fx.beam([s.x - d[0] * 2.5, s.y - d[1] * 2.5, s.z - d[2] * 2.5], [s.x, s.y, s.z], [1, .25, .15], .16, 2.5);
     else if (s.kind === 'pod') Fx.burst([s.x, s.y + 3, s.z], 2, { c: [1, .7, .3], speed: 8, up: 12, life: .5, size: .4 });
-    else if (s.kind === 'oil') { if (Math.random() < dt * 30) Fx.burst([s.x, s.y, s.z], 1, { c: MATS[9].rgb, speed: 1, life: .3, size: .22, g: 0, glow: 0 }); }
+    else if (s.kind === 'belt') { if (Math.random() < dt * 30) Fx.burst([s.x, s.y, s.z], 1, { c: BELT[s.what].rgb, speed: 1, life: .3, size: .22, g: 0, glow: s.what === 'oil' ? 0 : 1 }); }
     else if (s.kind === 'grenade' && Math.random() < dt * 30) Fx.burst([s.x, s.y, s.z], 1, { c: [1, .3, .2], speed: 1, life: .25, size: .16, g: 0 });
+  }
+}
+// Where ice belongs on water near a hit, if there is any: on the water itself, or on ice or a bank with water close by, where the
+// sheet grows out over that water instead of a lump piling up on what is there.
+function sheetAt(at, d, hit) {
+  if (!hit) return null;
+  if (hit.m === 8) return [at[0] + d[0] * 2, at[1] - 1.2, at[2] + d[2] * 2];
+  const turn = Math.atan2(d[0], d[2]), Y = Math.floor(at[1]);
+  for (const r of [2, 4, 6]) for (const a of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, 3.14]) for (const y of [Y, Y - 1, Y - 2]) {
+    const x = at[0] + Math.sin(turn + a) * r, z = at[2] + Math.cos(turn + a) * r;
+    if (World.mat(Math.floor(x), y, Math.floor(z)) === 8 && World.mat(Math.floor(x), y + 1, Math.floor(z)) !== 8) return [x + Math.sin(turn + a) * 2, y - .2, z + Math.cos(turn + a) * 2];
+  }
+  return null;
+}
+// A special from the belt goes off.
+function burstSpecial(kind, at, d, hit, who, far) {
+  if (kind === 'oil') {
+    for (let k = 0; k < 4; k++) G.cmds.push({ k: 'fill', x: at[0] + (k % 2 ? 2.4 : -2.4) * (k < 2 ? 1 : 0), y: at[1] + 2.5, z: at[2] + (k % 2 ? 2.4 : -2.4) * (k < 2 ? 0 : 1), r: 3.3, t: 9 });
+    Fx.burst(at, 22, { c: MATS[9].rgb, speed: 20, up: 8, life: .6, size: .35, glow: 0 }); Sound.hit('dirt', far);
+    for (const e of G.enemies) if (!e.T.fly && Math.hypot(e.x - at[0], e.z - at[2]) < 8 && Math.abs(e.y - at[1]) < 9) e.oiled = 8;
+  } else if (kind === 'acid') {
+    G.cmds.push({ k: 'fill', x: at[0], y: at[1] + 1.4, z: at[2], r: 3.9, t: 11 });
+    for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - at[0], e.y + e.tall * .5 - at[1], e.z - at[2]) < 7 + e.half) Enemies.damage(e, 40, null, null, 'acid');
+    Fx.burst(at, 30, { c: MATS[11].rgb, speed: 24, up: 10, life: .6, size: .35 }); Sound.hit('glass', far);
+  } else if (kind === 'coil') {
+    if (shock(at, who, false, 1.3)) { G.hitMark = .14; G.hitKind = 1; }
+    if (hit && !who && SPARKS.has(hit.m)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });
+    G.spark(at[0], at[1] + .5, at[2], 3, true);
+  } else {
+    const c = sheetAt(at, d, hit);
+    for (const t of [13, 16, 12]) G.cmds.push({ k: 'fill', x: at[0], y: at[1] + 1, z: at[2], r: 8, t: 14, only: t });      // flame and embers go out in smoke
+    G.cmds.push(c ? { k: 'fill', x: c[0], y: c[1], z: c[2], r: 7, t: 6, only: 8 } : { k: 'fill', x: at[0], y: at[1], z: at[2], r: 2.9, t: 6 });
+    Enemies.freeze(at, 9, 40);
+    Fx.burst(at, 40, { c: [.7, .92, 1], speed: 28, up: 6, life: .7, size: .32 }); Fx.light(at, 26, [.8, 1.6, 2.2], .25); Sound.hit('glass', far);
   }
 }
 function land(s, at, d, hit, who) {
   const P = G.player, far = Math.hypot(at[0] - P.x, at[1] - P.y - 5, at[2] - P.z);
   if (s.kind === 'grenade') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: 6.5, who: 1 });
-  else if (s.kind === 'oil') {
-    for (let k = 0; k < 4; k++) G.cmds.push({ k: 'fill', x: at[0] + (k % 2 ? 2.4 : -2.4) * (k < 2 ? 1 : 0), y: at[1] + 2.5, z: at[2] + (k % 2 ? 2.4 : -2.4) * (k < 2 ? 0 : 1), r: 3.3, t: 9 });
-    Fx.burst(at, 22, { c: MATS[9].rgb, speed: 20, up: 8, life: .6, size: .35, glow: 0 }); Sound.hit('dirt', far);
-    for (const e of G.enemies) if (!e.T.fly && Math.hypot(e.x - at[0], e.z - at[2]) < 8) e.oiled = 8;
-  }
+  else if (s.kind === 'belt') burstSpecial(s.what, at, d, hit, who, far);
   else if (s.kind === 'bomb') G.cmds.push({ k: 'boom', x: at[0], y: at[1], z: at[2], r: s.small ? 3.2 : s.foe ? 4.6 : 5.6, who: s.small ? 3 : s.foe ? 2 : 1 });
   else if (s.kind === 'ice') {
-    let onWater = hit && hit.m === 8, c = [at[0] + d[0] * 2, at[1] - 1.2, at[2] + d[2] * 2];      // on water it freezes a wide sheet: enough of them make a bridge
-    if (hit && !onWater) {
-      // On ice, or on a bank, with water close by: the sheet grows out over that water instead of a lump piling up on what is there.
-      const turn = Math.atan2(d[0], d[2]), Y = Math.floor(at[1]);
-      look: for (const r of [2, 4, 6]) for (const a of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, 3.14]) for (const y of [Y, Y - 1, Y - 2]) {
-        const x = at[0] + Math.sin(turn + a) * r, z = at[2] + Math.cos(turn + a) * r;
-        if (World.mat(Math.floor(x), y, Math.floor(z)) === 8 && World.mat(Math.floor(x), y + 1, Math.floor(z)) !== 8) { onWater = true; c = [x + Math.sin(turn + a) * 2, y - .2, z + Math.cos(turn + a) * 2]; break look; }
-      }
-    }
+    const c = sheetAt(at, d, hit), onWater = !!c;              // on water it freezes a wide sheet: enough of them make a bridge
     G.cmds.push(onWater ? { k: 'fill', x: c[0], y: c[1], z: c[2], r: 5.2, t: 6, only: 8 } : { k: 'fill', x: at[0], y: at[1], z: at[2], r: 2.7, t: 6 });
     if (onWater && !s.foe) tipOnce('ice', 'Ice', 'The freezer turns water into a sheet you can walk on. A few shots in a row make a bridge.');
     Fx.burst(at, 16, { c: [.7, .92, 1], speed: 18, life: .5, size: .25 }); Sound.hit('glass', far);
@@ -1029,8 +1142,47 @@ function land(s, at, d, hit, who) {
 
 // ---- What the map does back ----
 let lastBoom = -1;
+// A drum or a tank has broken. What is in the cubes spills by itself; what it does to whoever stands by it happens here.
+function onVessel(b) {
+  const P = G.player, at = [b.x, b.y, b.z], far = Math.hypot(b.x - P.x, b.y - P.y - 4, b.z - P.z), what = b.vessel;
+  const near = (r, f) => { for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - b.x, e.y + e.tall * .5 - b.y, e.z - b.z) < r + e.half) f(e); };
+  if (what === 'power') {
+    const up = [b.x, b.y + 5, b.z];                           // from over the casing, so that it can reach past it
+    shock(up, null, false, 1.1);
+    for (let k = 0; k < 5; k++) { const a = rand(6.283); arc(up, [b.x + Math.sin(a) * 6, b.y + rand(-2, 4), b.z + Math.cos(a) * 6], [1, .95, .5], .16, .25); }
+    if (far < 7) G.hurt(12, { x: b.x, z: b.z }, 'shock');
+    G.spark(b.x, b.y + 4.5, b.z, 4, true);
+  } else if (what === 'cold') {
+    Enemies.freeze(at, 9, 25); if (far < 8) P.chill = Math.max(P.chill, 2);
+    Fx.burst(at, 34, { c: [.7, .92, 1], speed: 24, up: 8, life: .7, size: .32 }); Fx.light(at, 24, [.8, 1.6, 2.2], .25); Sound.hit('glass', far);
+  } else if (what === 'acid') {
+    near(6, e => Enemies.damage(e, 25, null, null, 'acid'));
+    Fx.burst(at, 24, { c: MATS[11].rgb, speed: 20, up: 8, life: .5, size: .3 }); Sound.hit('glass', far);
+  } else if (what === 'oil') {
+    near(6, e => { if (!e.T.fly) e.oiled = 8; });
+    Fx.burst(at, 16, { c: MATS[9].rgb, speed: 16, up: 6, life: .5, size: .3, glow: 0 }); Sound.hit('plastic', far);
+  } else { near(8, e => { e.burn = 0; }); Fx.burst(at, 24, { c: MATS[8].rgb, speed: 20, up: 4, life: .6, size: .3, glow: 0 }); Sound.hit('wood', far); }
+  if (far < 70) tipOnce('vessel', 'Drums and tanks', 'Blue drums hold oil, green glass holds acid. A glowing stack of batteries arcs when it breaks, and a pale coolant tank freezes what it spills on. Break them beside a monster, not beside you.');
+}
+// The pulse went through a puddle and the worker flung it forward. b.splash: what it was. b.n: how many cubes of it.
+function onSplash(b) {
+  const P = G.player, t = b.splash, k = Math.min(1, b.n / 30), p = [b.x, b.y + 4, b.z], d = [b.dx, .1, b.dz];
+  for (const e of G.enemies) {
+    const c = Enemies.chest(e), v = [c[0] - p[0], c[1] - p[1], c[2] - p[2]], far = Math.hypot(...v) || 1;
+    if (e.dead || far > 20 + e.half || (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / far < .8 - e.half / far * .5 || !World.sees(p, c)) continue;
+    if (t === 11) Enemies.damage(e, 18 + 32 * k, null, null, 'acid');
+    else if (t === 10) { e.burn = 4; Enemies.damage(e, 30 + 50 * k, null, null, 'fire'); }
+    else if (t === 16) { e.burn = 4; Enemies.damage(e, 12 + 16 * k, null, null, 'fire'); }
+    else if (t === 9) e.oiled = 8;
+    else if (t === 8) { e.burn = 0; if (!e.T.big) e.stun = Math.max(e.stun, .6); }
+  }
+  Fx.burst([b.x + b.dx * 3, b.y + 2, b.z + b.dz * 3], 24, { c: MATS[t].rgb, speed: 34, dir: [b.dx, .35, b.dz], wide: .3, life: .6, size: .3, glow: t === 8 || t === 9 ? 0 : 1 });
+  tipOnce('splash', 'The pulse throws liquid', 'A blow through a puddle flings it about fifteen cubes ahead. Acid, oil, lava and burning oil do to a monster what they would do to you.');
+}
 function onBlast(b) {
   if (G.state !== 'play' && G.state !== 'won' && G.state !== 'lost') return;
+  if (b.splash) { onSplash(b); return; }
+  if (b.vessel) { onVessel(b); return; }
   if (b.fell !== undefined) {                                  // a giant going over: a crack as it starts, and the ground shakes as it lands
     const far = Math.hypot(b.x - G.player.x, b.z - G.player.z);
     if (b.fell) { Sound.stomp(far * .4); Sound.boom(5, far); G.shake = Math.max(G.shake, clamp(1.2 - far / 90, 0, 1)); Fx.burst([b.x, b.y, b.z], 40, { c: MATS[3].rgb, speed: 26, up: 10, life: .9, size: .4, glow: 0 }); Enemies.noise(b.x, b.z, 120); }
@@ -1550,7 +1702,7 @@ function frame(now) {
   for (const e of near) Render.draw(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));
   for (const p of G.pickups) Render.draw(p.kind, Models.mats(p.kind, { x: p.x, y: p.y + .6 + Math.sin(p.t * 3) * .5, z: p.z, yaw: p.t * 1.5 }, scratch), NONE, 1);
   for (const s of G.shots) {
-    const m = s.kind === 'grenade' || s.kind === 'oil' ? 'grenade' : s.kind === 'bomb' ? 'bomb' : s.kind === 'slug' ? 'rock' : s.kind === 'pod' ? 'ammo' : null;
+    const m = s.kind === 'grenade' ? 'grenade' : s.kind === 'belt' ? s.what : s.kind === 'bomb' ? 'bomb' : s.kind === 'slug' ? 'rock' : s.kind === 'pod' ? 'ammo' : null;
     if (m) Render.draw(m, Models.mats(m, { x: s.x, y: s.y, z: s.z, yaw: s.life * 9 }, scratch, s.kind === 'pod' ? 2.4 : s.kind === 'slug' ? .7 : 1), NONE, 1);
   }
   Render.boxes(Fx.data, Fx.count);

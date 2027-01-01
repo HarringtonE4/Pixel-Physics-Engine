@@ -188,8 +188,8 @@ console.log(`200 ticks after all that: mean ${(sum / 200).toFixed(1)} ms, worst 
 {
   s.buildLevel(); run(30);
   const acid = id('acid'), crust = id('crust'), a0 = s.count[acid];
-  let y = 40 + U; while (!type(612, y, 152)) y--;
-  s.command({ k: 'pool', x: 612, y: y + 2, z: 152 }); run(2);
+  let y = 40 + U; while (!type(596, y, 152)) y--;
+  s.command({ k: 'pool', x: 596, y: y + 2, z: 152 }); run(2);
   const made = s.count[acid] - a0, baked = s.count[crust]; run(200);      // the dish holds for 240 ticks
   const at4 = s.count[acid] - a0; run(3040);
   ok('a spitter leaves a pool of acid that stands for a while and then is gone', made >= 20 && baked >= 40 && at4 >= made * .9 && s.count[acid] - a0 <= made * .1, `acid ${made} at once, ${at4} after 3 s, ${s.count[acid] - a0} after 54 s; crust ${baked}`);

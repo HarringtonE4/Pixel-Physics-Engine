@@ -650,6 +650,8 @@ function die(e, dir) {
   if (e.type === 'spitter') G.drop('melter', e.x + 6, e.y + 2, e.z);
   if (e.type === 'spit' && Math.random() < .15) G.drop('melter', e.x, e.y + 1, e.z);
   if (e.type === 'raider') { const r = Math.random(); if (r < .4) G.drop(G.dropOf[e.kind], e.x, e.y + 1, e.z); else if (r < .55) G.drop(r < .48 ? 'medkit' : 'ammo', e.x, e.y + 1, e.z); }
+  { const charge = G.chargeOf(e); if (charge) G.dropCharge(charge, e.x - 2, e.y + 1, e.z + 1); }      // always a charge of what it used
+  if (e.type === 'drone' || e.type === 'turret') G.spark(c[0], e.type === 'drone' ? c[1] : e.y + 1, c[2], 5);      // its wreck goes on sparking
   G.kills++; Sound.kill(e.far, e.top > 300);
 }
 // A blast went off: who is near enough to be hurt and thrown? who: 1 the player's, 2 an enemy's, 0 the map's own.
@@ -772,6 +774,7 @@ function update(dt) {
     if (e.dead) continue;
     e.t += dt; e.wait -= dt; e.shown -= dt; e.flash = Math.max(0, e.flash - dt * 6);
     e.sore = Math.max(0, (e.sore || 0) - dt);
+    if (e.oiled > 0) { e.oiled -= dt; if (e.burn > 0) { e.burn = Math.max(e.burn, 5); e.oiled = 0; } }      // covered in oil, it burns longer
     if (e.burn > 0) { e.burn -= dt; damage(e, 16 * dt, null, null, 'fire'); if (e.dead) continue; if (Math.random() < dt * 14) Fx.burst(chest(e), 1, { c: [1, .6, .15], speed: 6, up: 10, life: .5, size: .35, g: -20 }); }
     if (e.frozen > 0) { e.frozen -= dt; e.flash = .75; e.flashC = [.65, .88, 1]; }
     if (e.topShield && e.shield < e.topShield && (e.calm += dt) > 5) e.shield = Math.min(e.topShield, Math.max(0, e.shield) + dt * 12);

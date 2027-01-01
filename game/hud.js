@@ -69,7 +69,7 @@ function draw(dt, fps) {
   for (const k of G.pickups) {
     const p = project([k.x, k.y + 4, k.z]);
     if (p[2] < 1 || p[2] > 160) continue;
-    c.fillStyle = k.kind === 'medkit' ? '#44e06a' : AMBER;
+    c.fillStyle = k.kind === 'medkit' ? '#44e06a' : G.BELT[k.kind] ? G.BELT[k.kind].col : AMBER;
     c.beginPath(); c.moveTo(p[0], p[1] + 6 * S); c.lineTo(p[0] - 5 * S, p[1] - 3 * S); c.lineTo(p[0] + 5 * S, p[1] - 3 * S); c.fill();
     if (G.ALTS[k.kind] && p[2] < 60) label(G.ALTS[k.kind].name.toUpperCase(), p[0], p[1] - 9 * S, 12, k === G.offer ? WHITE : 'rgba(242,245,247,.7)', 'center', 700);
   }
@@ -146,10 +146,20 @@ function draw(dt, fps) {
     label(Keys.short(on ? 'gun1' : 'gun2'), rx - 244 * S, y, 13, WHITE, 'right', 700);
   }
   bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
-  label(P.venting ? 'VENTING' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting ? RED : TEAL, 'right');
+  label(P.venting ? 'VENTING' : P.heat > .75 ? 'BURNING ROUNDS' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting || P.heat > .75 ? RED : TEAL, 'right');
+  c.fillStyle = 'rgba(8,12,18,.8)'; c.fillRect(rx - 236 * S + 230 * S * .75 - 4 * S, by - 34 * S, 2 * S, 13 * S);      // past this mark the rounds burn
   for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
-  for (let k = 0; k < 4; k++) { c.fillStyle = k < P.oil ? '#b07a2a' : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 26 * S, 6.5 * S, 0, 7); c.fill(); }
-  label(Keys.short('special'), rx - 4 * S - 4 * 20 * S, by - 21 * S, 13, 'rgba(242,245,247,.6)', 'right', 700);
+  // The special belt, over the guns: a slot for each kind with how many there are, and the name of the one in hand.
+  const sy = by - (P.alt ? 98 : 74) * S, held = G.BELT[P.special];
+  G.KINDS.forEach((q, k) => {
+    const on = q === P.special, n = P.belt[q], x = rx - (3 - k) * 38 * S - 34 * S, t = on ? Math.max(0, 1 - (G.time - (P.specialAt || -9)) * 3) : 0;
+    c.fillStyle = on ? 'rgba(8,12,18,.85)' : DIM; c.fillRect(x, sy - 15 * S, 34 * S, 22 * S);
+    if (on) { c.strokeStyle = n ? WHITE : 'rgba(242,245,247,.5)'; c.lineWidth = (2 + 3 * t) * S; c.strokeRect(x, sy - 15 * S, 34 * S, 22 * S); }
+    c.globalAlpha = n ? 1 : .3; c.fillStyle = G.BELT[q].col; c.beginPath(); c.arc(x + 10 * S, sy - 4 * S, 6 * S, 0, 7); c.fill();
+    label(String(n), x + 27 * S, sy + 1 * S, 15, WHITE, 'right', 700); c.globalAlpha = 1;
+  });
+  label(held.name.toUpperCase(), rx - 156 * S, sy + 1 * S, 13, P.belt[P.special] ? held.col : 'rgba(242,245,247,.5)', 'right', 700);
+  label(Keys.short('special') + ' THROW   ' + Keys.short('switch') + ' SWITCH', rx, sy - 20 * S, 11, 'rgba(242,245,247,.6)', 'right', 600);
   label(Keys.short('grenade'), rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
   const px = rx - 160 * S, py = by - 6 * S, ready = P.melee <= 0;
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();

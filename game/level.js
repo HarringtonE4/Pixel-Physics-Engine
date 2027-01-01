@@ -976,6 +976,29 @@ function standPod({ x, y, z, big }) {
 function plug(x, z) {
   for (let a = -3; a <= 3; a++) for (let b = -11; b <= 11; b++) for (let y = 1; y < 26; y++) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) put(i, EARTH); }
 }
+// ---- Drums and tanks (see "Drums and tanks" in sim.js) ----
+// [what, x, z, the height of the floor there]: on clear flat ground close to where its monsters wait, off every
+// door, marker and way through. They were found by a script that looked over the finished map; one that no longer has room is left out.
+const VESSELS1 = [
+  ['cold', 96, 127, 17], ['acid', 154, 57, 17], ['acid', 136, 99, 17], ['oil', 150, 113, 16], ['power', 133, 117, 16], ['oil', 151, 150, 14],
+  ['power', 129, 156, 16], ['power', 177, 57, 17], ['oil', 172, 79, 16], ['acid', 186, 94, 16], ['acid', 168, 126, 16], ['oil', 169, 143, 15],
+  ['acid', 229, 48, 15], ['acid', 204, 53, 16], ['power', 211, 74, 16], ['water', 213, 92, 16], ['oil', 354, 38, 16], ['cold', 325, 57, 16],
+  ['acid', 348, 58, 16], ['power', 352, 101, 17], ['power', 380, 79, 17], ['oil', 398, 89, 17], ['power', 395, 107, 17], ['acid', 367, 113, 17],
+  ['oil', 393, 128, 15], ['water', 386, 160, 16], ['acid', 433, 77, 17], ['oil', 411, 100, 17], ['acid', 429, 105, 16], ['oil', 410, 132, 15],
+  ['oil', 428, 154, 16], ['power', 410, 161, 16], ['oil', 436, 173, 17], ['cold', 402, 177, 17], ['acid', 470, 72, 16], ['acid', 455, 91, 15],
+  ['acid', 464, 113, 15], ['oil', 446, 126, 15], ['acid', 479, 127, 15], ['power', 462, 134, 14], ['acid', 450, 159, 15], ['oil', 446, 201, 16],
+  ['cold', 476, 207, 18], ['water', 464, 220, 18], ['acid', 449, 221, 16], ['oil', 485, 52, 17], ['power', 495, 213, 18], ['cold', 599, 119, 17],
+  ['oil', 594, 137, 17], ['power', 620, 114, 16], ['acid', 634, 137, 16], ['oil', 610, 150, 17], ['oil', 635, 162, 17], ['water', 600, 166, 16],
+  ['power', 615, 181, 15], ['power', 679, 91, 16], ['cold', 643, 117, 16], ['oil', 663, 132, 16], ['power', 711, 83, 16], ['oil', 749, 131, 17],
+  ['acid', 724, 146, 16], ['acid', 738, 156, 17], ['oil', 759, 172, 15], ['acid', 730, 177, 17], ['oil', 741, 207, 15], ['power', 757, 217, 16],
+  ['water', 794, 45, 17], ['acid', 776, 48, 17], ['oil', 792, 66, 16], ['power', 766, 71, 15], ['power', 768, 96, 17], ['acid', 795, 97, 17],
+  ['oil', 783, 117, 18], ['acid', 769, 151, 16], ['power', 789, 155, 16], ['oil', 779, 173, 16], ['oil', 791, 193, 15], ['oil', 765, 194, 15],
+  ['cold', 787, 220, 17], ['acid', 818, 48, 17], ['acid', 812, 82, 16], ['acid', 811, 138, 16], ['power', 822, 152, 16], ['power', 829, 176, 15],
+  ['power', 818, 197, 17], ['acid', 801, 208, 17], ['oil', 827, 215, 17], ['acid', 911, 85, 17], ['cold', 911, 109, 16], ['cold', 915, 126, 16],
+  ['acid', 912, 144, 17], ['acid', 911, 164, 17], ['oil', 910, 182, 15], ['cold', 954, 119, 18], ['oil', 928, 138, 17], ['power', 930, 162, 15],
+  ['power', 953, 174, 16], ['oil', 932, 189, 16], ['oil', 966, 55, 18], ['power', 984, 68, 18], ['acid', 963, 77, 18], ['oil', 967, 102, 18],
+  ['oil', 975, 121, 18], ['water', 960, 157, 16]
+];
 function buildLevel() {
   if (landUp) liftHeights(-LIFT);
   clear();
@@ -1038,6 +1061,7 @@ function buildLevel() {
   // Fire in the notch behind the nose, where the ship came down.
   for (let n = 0; n < 18; n++) { const x = SHIP.x - 14 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
   raiseLand();
+  standVessels(VESSELS1);
   for (const t of TARGETS) t[7] = Math.max(1, held(t));
   setSkin();
   solidsChanged = true;
