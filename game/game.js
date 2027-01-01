@@ -252,7 +252,16 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   press(e.code);
 });
-addEventListener('wheel', () => { if (G.state === 'play') swap(-1); }, { passive: true });
+// The wheel turns through the specials, one for each notch. A trackpad sends many small turns: they are added up, and one step is taken at a time.
+let turned = 0, turnedAt = 0;
+addEventListener('wheel', e => {
+  if (G.state !== 'play' || G.player.aboard) return;
+  const now = performance.now(), by = e.deltaY * (e.deltaMode ? 40 : 1);
+  if (now - turnedAt > 250 || turned * by < 0) turned = 0;
+  turned += by;
+  if (Math.abs(turned) < 40 || now - turnedAt < 90) return;
+  turnedAt = now; switchSpecial(null, turned > 0 ? 1 : -1); turned = 0;
+}, { passive: true });
 addEventListener('keyup', e => release(e.code));
 addEventListener('blur', () => { keys.clear(); fireHeld = false; });
 view.addEventListener('mousedown', e => {
@@ -707,7 +716,7 @@ function vent() {
   if (P.venting > 0 || P.heat < .12) return;
   P.venting = .45 + P.heat * .9; P.ventFrom = P.heat; P.ventFor = P.venting; Sound.vent();
 }
-// The right mouse button throws a grenade. G throws the special in hand, H puts the next one in hand.
+// The right mouse button throws a grenade. G throws the special in hand; the mouse wheel, or H, puts the next one in hand.
 function grenade(kind) {
   const P = G.player;
   if (P.dead || (kind ? P.belt[kind] : P.nades) < 1 || P.nadeWait > 0) return;
@@ -719,8 +728,8 @@ function grenade(kind) {
 }
 // The next kind of special that there is any of. If the one in hand has run out, G puts the next one in hand and does not throw it:
 // nobody throws a frost charge who meant an oil grenade.
-function switchSpecial(from) {
-  const P = G.player, k = KINDS.indexOf(P.special), next = [1, 2, 3].map(n => KINDS[(k + n) % 4]).find(q => P.belt[q] > 0);
+function switchSpecial(from, way = 1) {
+  const P = G.player, k = KINDS.indexOf(P.special), next = [1, 2, 3].map(n => KINDS[(k + n * way + 4) % 4]).find(q => P.belt[q] > 0);
   if (P.dead) return;
   if (!next) { say('', P.belt[P.special] > 0 ? 'Only ' + BELT[P.special].many + ' on the belt' : 'The special belt is empty', 1.5); return; }
   P.special = next; P.specialAt = G.time; Sound.ui();
@@ -737,7 +746,7 @@ function stow(kind, n = 1) {
   if (P.belt[kind] >= BELT_MOST) return false;
   P.belt[kind] = Math.min(BELT_MOST, P.belt[kind] + n);
   if (P.belt[P.special] < 1) P.special = kind;
-  tipOnce('belt', 'The special belt', Keys.short('special') + ' throws the special in hand, ' + Keys.short('switch') + ' switches between oil, acid, a shock coil and frost. Monsters drop a charge of what they use.');
+  tipOnce('belt', 'The special belt', Keys.short('special') + ' throws the special in hand, the mouse wheel switches between oil, acid, a shock coil and frost. Monsters drop a charge of what they use.');
   return true;
 }
 // The kinetic pulse is the marshal's blow at arm's length: a cone of force straight out from the chest. It throws back and hurts
@@ -1142,28 +1151,6 @@ function land(s, at, d, hit, who) {
 
 // ---- What the map does back ----
 let lastBoom = -1;
-// A drum or a tank has broken. What is in the cubes spills by itself; what it does to whoever stands by it happens here.
-function onVessel(b) {
-  const P = G.player, at = [b.x, b.y, b.z], far = Math.hypot(b.x - P.x, b.y - P.y - 4, b.z - P.z), what = b.vessel;
-  const near = (r, f) => { for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - b.x, e.y + e.tall * .5 - b.y, e.z - b.z) < r + e.half) f(e); };
-  if (what === 'power') {
-    const up = [b.x, b.y + 5, b.z];                           // from over the casing, so that it can reach past it
-    shock(up, null, false, 1.1);
-    for (let k = 0; k < 5; k++) { const a = rand(6.283); arc(up, [b.x + Math.sin(a) * 6, b.y + rand(-2, 4), b.z + Math.cos(a) * 6], [1, .95, .5], .16, .25); }
-    if (far < 7) G.hurt(12, { x: b.x, z: b.z }, 'shock');
-    G.spark(b.x, b.y + 4.5, b.z, 4, true);
-  } else if (what === 'cold') {
-    Enemies.freeze(at, 9, 25); if (far < 8) P.chill = Math.max(P.chill, 2);
-    Fx.burst(at, 34, { c: [.7, .92, 1], speed: 24, up: 8, life: .7, size: .32 }); Fx.light(at, 24, [.8, 1.6, 2.2], .25); Sound.hit('glass', far);
-  } else if (what === 'acid') {
-    near(6, e => Enemies.damage(e, 25, null, null, 'acid'));
-    Fx.burst(at, 24, { c: MATS[11].rgb, speed: 20, up: 8, life: .5, size: .3 }); Sound.hit('glass', far);
-  } else if (what === 'oil') {
-    near(6, e => { if (!e.T.fly) e.oiled = 8; });
-    Fx.burst(at, 16, { c: MATS[9].rgb, speed: 16, up: 6, life: .5, size: .3, glow: 0 }); Sound.hit('plastic', far);
-  } else { near(8, e => { e.burn = 0; }); Fx.burst(at, 24, { c: MATS[8].rgb, speed: 20, up: 4, life: .6, size: .3, glow: 0 }); Sound.hit('wood', far); }
-  if (far < 70) tipOnce('vessel', 'Drums and tanks', 'Blue drums hold oil, green glass holds acid. A glowing stack of batteries arcs when it breaks, and a pale coolant tank freezes what it spills on. Break them beside a monster, not beside you.');
-}
 // The pulse went through a puddle and the worker flung it forward. b.splash: what it was. b.n: how many cubes of it.
 function onSplash(b) {
   const P = G.player, t = b.splash, k = Math.min(1, b.n / 30), p = [b.x, b.y + 4, b.z], d = [b.dx, .1, b.dz];
@@ -1182,7 +1169,6 @@ function onSplash(b) {
 function onBlast(b) {
   if (G.state !== 'play' && G.state !== 'won' && G.state !== 'lost') return;
   if (b.splash) { onSplash(b); return; }
-  if (b.vessel) { onVessel(b); return; }
   if (b.fell !== undefined) {                                  // a giant going over: a crack as it starts, and the ground shakes as it lands
     const far = Math.hypot(b.x - G.player.x, b.z - G.player.z);
     if (b.fell) { Sound.stomp(far * .4); Sound.boom(5, far); G.shake = Math.max(G.shake, clamp(1.2 - far / 90, 0, 1)); Fx.burst([b.x, b.y, b.z], 40, { c: MATS[3].rgb, speed: 26, up: 10, life: .9, size: .4, glow: 0 }); Enemies.noise(b.x, b.z, 120); }
