@@ -18,7 +18,7 @@ const STAGES = [
   { id: 'cut', title: 'Cross the Cut', hint: 'The machines have sawn the ship in two. Run the gantry out from the console in the lock. There is no air out there, and your suit holds about forty seconds of it.' },
   { id: 'relays', title: 'Break the three relays', hint: 'A field bars the way to the bow. Three relays in engineering feed it: in the coolant pool, on the catwalk over the reactor, and in the crawlway under the deck.' },
   { id: 'fabs', title: 'Destroy the fabricators', hint: 'The crew deck is a foundry now. Three fabricators build scrappers out of the molten metal in their crucibles. Crack the crucibles, burst them, or quench them. Down the middle runs the trench where the machines dissolve what they strip; the walkways along the cabins pass above it.' },
-  { id: 'helm', title: 'Take the helm', hint: 'The bridge is in the bow, and what the machines answer to stands before the helm. Its beam runs level, at head height: crouch under it. Acid, blasts and the pulse strip its plate.' },
+  { id: 'helm', title: 'Take the helm', hint: 'The bridge is in the bow, and what the machines answer to stands before the helm. Its beam follows you and cuts through cover: keep moving across it. Jump the ring it sends along the deck, and keep off the red marks. Acid, blasts and the pulse strip its plate.' },
   { id: 'hold', title: 'Hold the bridge', hint: 'The jump drive needs a minute to spin up. Everything aboard is coming for you.' }
 ];
 // Who lives where: kind, x, z, group, { from: the height to look down from, hold: stays on its spot }.
@@ -59,11 +59,12 @@ const CHECKS = [[150, 128, 'the hangar door', IN], [298, 120, 'the cargo spine',
 const SECRETS = [[298.5, 170, 3.2, 'The cargo master\'s hoard, in the ballast', ['bomber', 'medkit']], [467, 89, 6, 'The ship\'s armoury', ['ammo']], [514, 77, 6, 'The cabin adrift in the Cut', ['medkit']], [724, 166, 7, 'The stash at the end of the crawlway', ['medkit', 'arc']]];
 
 // What the worker last said: how much is left of each thing it watches, where the ship is losing air, how far out the gantry is.
-const seen = { left: [], vents: [], gantry: -1 };
+const seen = { left: [], vents: [], gantry: -1, live: [] };
+GAME.seen2 = seen;
 let M = null;                                                  // this journey's own state
 const fresh = () => ({ journey: G.posts, t: 0, gate: false, key: false, door1: false, lockA: false, ran: false, crossed: false, doors: { 2: false, 3: false, 4: true, 5: false },
-  relays: 3, through6: false, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, feud: 0, ventTold: 0, carried: false,
-  cells: L.cells.map(() => ({ dead: false, t: rand(2, 5) })), steam: L.steam.map(() => ({ on: 0, hiss: 0 })), sparks: [], scald: 0 });
+  relays: 3, through6: false, fabs: [true, true, true], fabT: [3, 6, 9], fabsDown: false, bossDown: false, helm: false, jump: 0, hold: 0, wave: 0, out: 0, air: 1, gasp: 0, again: null, board: 0, boardT: 0, boardQ: [], feud: 0, ventTold: 0, carried: false,
+  cells: L.cells.map(() => ({ dead: false, t: rand(2, 5) })), steam: L.steam.map(() => ({ on: 0, hiss: 0 })), live: {}, spent: {}, scald: 0 });
 const state = () => { if (!M || M.journey !== G.posts) { M = fresh(); Render.space = 1; } return M; };
 
 // ---- Power cells ----
@@ -72,21 +73,29 @@ function bolt(a, b, c = [.8, .95, 1], w = .2, life = .14) {
   const mid = [(a[0] + b[0]) / 2 + rand(-1, 1), (a[1] + b[1]) / 2 + rand(-1, 1), (a[2] + b[2]) / 2 + rand(-1, 1)];
   Fx.tracer(a, mid, c, w, life); Fx.tracer(mid, b, c, w, life);
 }
+const LIVE_FOR = 30;                                            // seconds a badly damaged core stays live
 const span = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const cellMid = c => [c[0] + 1.5, c[1] + 3, c[2] + 1.5], cellTop = c => [c[0] + 1.5, c[1] + 7.6, c[2] + 1.5];
-// A cracked cell lets a little go, at whatever stands nearest, and through any water at its foot.
-function arcFrom(c, mid, P) {
-  let best = null, far = 11;
-  const top = cellTop(c);                                                   // it looks out from its terminal: its middle is inside the rod
-  for (const e of G.enemies) { if (e.dead) continue; const q = Enemies.chest(e), d = span(mid, q); if (d < far && World.sees(top, q)) { far = d; best = e; } }
+// Something live lets a little go, at whatever stands nearest that it can see from one of its eyes (points just outside it), and
+// through any water at its foot. hurt: what it does to the marshal; a machine takes two and a half times that.
+function arc(mid, eyes, foot, P, hurt = 14, reach = 11) {
+  let best = null, far = reach;
+  const sees = q => eyes.some(a => World.sees(a, q));
+  for (const e of G.enemies) { if (e.dead) continue; const q = Enemies.chest(e), d = span(mid, q); if (d < far && sees(q)) { far = d; best = e; } }
   const me = [P.x, P.y + P.tall * .6, P.z], mine = span(mid, me);
-  if (!P.dead && mine < far && World.sees(top, me)) { bolt(mid, me); G.hurt(14, { x: mid[0], z: mid[2] }, 'shock'); tipOnce('cell2', 'Cracked power cell', 'It arcs every few seconds at whatever stands nearest, and it gives a flicker of warning first. Keep something else between you and it, or break the jar from a distance.'); }
-  else if (best) { bolt(mid, Enemies.chest(best)); if (best.idle) Enemies.wake(best, true); Enemies.shock(best, 36, .9); }
-  else bolt(mid, [mid[0] + rand(-5, 5), c[1], mid[2] + rand(-5, 5)]);
-  GAME.shock([c[0] - .5, c[1] - .5, c[2] + 1.5], null, true, .8);            // the deck beside it: if that is water, the whole pool is live
+  let hit = false;
+  if (!P.dead && mine < far && sees(me)) { bolt(mid, me); G.hurt(hurt, { x: mid[0], z: mid[2] }, 'shock'); hit = true; }
+  else if (best) { bolt(mid, Enemies.chest(best)); if (best.idle) Enemies.wake(best, true); Enemies.shock(best, hurt * 2.5, .9); }
+  else bolt(mid, [mid[0] + rand(-5, 5), foot[1] + .5, mid[2] + rand(-5, 5)]);
+  GAME.shock(foot, null, true, .8);                                          // the deck beside it: if that is water, the whole pool is live
+  return hit;
+}
+// A cracked cell arcs every few seconds. It looks out from its terminal: its middle is inside the rod.
+function arcFrom(c, mid, P) {
+  if (arc(mid, [cellTop(c)], [c[0] - .5, c[1] - .5, c[2] + 1.5], P)) tipOnce('cell2', 'Cracked power cell', 'It arcs every few seconds at whatever stands nearest, and it gives a flicker of warning first. Keep something else between you and it, or break the jar from a distance.');
 }
 // A cell whose jar is broken lets go of all of it: a bolt to everything in sight near by, and a spray of sparks.
-function burstCell(c, mid, P, m) {
+function burstCell(c, mid, P, m, k) {
   const far = Math.hypot(P.x - mid[0], P.z - mid[2]), top = cellTop(c);
   cmd({ k: 'boom', x: mid[0], y: mid[1], z: mid[2], r: 3.2, who: 1 });
   cmd({ k: 'gibs', x: mid[0], y: mid[1] + 1, z: mid[2], n: 34, t: 12, v: [0, .45, 0], wide: 1, size: 1 });        // embers: they light what will burn
@@ -96,7 +105,7 @@ function burstCell(c, mid, P, m) {
   GAME.shock([mid[0] - 2, mid[1] - 3.5, mid[2]], null, false, 2);           // and on through water, and into a relay
   Fx.burst(mid, 46, { c: [1, .95, .5], c2: [.6, .85, 1], speed: 34, up: 8, life: .7, size: .22 }); Fx.light(mid, 56, [1.6, 1.9, 2.6], .5);
   Sound.boom(5, far); G.shake = Math.max(G.shake, far < 30 ? .5 : .15);
-  m.sparks.push({ p: mid, t: 2.2 });
+  m.live['c' + k] = { t: LIVE_FOR, next: rand(.8, 1.6), mid, top: c[1] + 6, foot: c[1], half: 1.5, rod: WATCH2.rods + k, grace: .6 };      // what is left of it stays live
   tipOnce('cell', 'Power cell', 'Break the jar and the cell lets go at once: a bolt into everything near it, through any water it stands in, and a spray of sparks that lights what will burn. Machines take it worst.');
 }
 
@@ -145,6 +154,9 @@ const mission = {
     seen.left = k.slice(1, 1 + n); seen.vents = [];
     for (let i = 0; i < nv; i++) { const o = 2 + n + i * 5; seen.vents.push({ room: k[o], x: k[o + 1], y: k[o + 2], z: k[o + 3], left: k[o + 4] }); }
     seen.gantry = k[2 + n + nv * 5];
+    const lo = 3 + n + nv * 5, nl = k[lo] || 0;
+    seen.live = [];
+    for (let i = 0; i < nl; i++) { const o = lo + 1 + i * 8; seen.live.push({ n: k[o], mid: [k[o + 1], k[o + 2], k[o + 3]], top: k[o + 4], foot: k[o + 5], half: k[o + 6], left: k[o + 7] }); }
   },
 
   usable(P, near) {
@@ -251,7 +263,7 @@ const mission = {
       };
       if (!P.dead && !(P.crouch && P.ground)) { const far = pull(P, 30); if (far < 7) G.hurt(40 * dt, { x: v.x, z: v.z }, 'air'); }
       for (const e of G.enemies) {
-        if (e.dead || e.T.clamped || e.T.big || e.T.fixed) continue;
+        if (e.dead || e.boots || e.T.clamped || e.T.big || e.T.fixed) continue;      // boots: the boarders came in suits, with their boots locked to the deck
         const far = pull(e, e.T.fly ? 46 : 34);
         if (far < 7) { Fx.burst([v.x, v.y, v.z], 12, { c: [.8, .9, 1], speed: 30, life: .5, size: .3, glow: 0 }); Enemies.die(e, [v.x - e.x, 0, v.z - e.z]); m.out++; }
         else if (far < 1e8 && e.idle) Enemies.wake(e, false);
@@ -299,41 +311,79 @@ const mission = {
       Fx.light([f[0], FL + 5, z], 34, [2, 1.1, .3], .5); Fx.burst([f[0], FL + 3, z], 14, { c: [1, .7, .25], speed: 16, up: 8, life: .5, size: .25 }); Sound.thump(e.far || 60);
       tipOnce('fab', 'Fabricator', 'Each one builds a scrapper every few seconds out of the molten metal in its crucible. Shoot through a glass port to crack the crucible, drop a grenade down the vent in its top, or shoot open the coolant pipe that runs over it and quench it. Mind where the metal runs.');
     });
-    // ---- Boarders: the raiders followed the rescue ship up, and they come in through the garden's glass roof ----
-    const pane = [408.5, S2.roof + 1, 120.5];
+    // ---- Boarders: the raiders followed the rescue ship up. Their cutter sets down on the garden's glass roof, seals a collar
+    // against the glass and cuts through inside it, so the garden keeps its air; then they come down lines through the hole. ----
+    const hole = [L.cutter[0] + 9, S2.roof, L.cutter[1] + 9];
     if (!m.board && P.x > 350 && P.x < 440) {
-      m.board = 1; m.boardT = 3; Sound.alarm();
-      say('Boarders', 'The raiders followed the rescue ship up. They are cutting in through the garden roof. Crouch, and hold on.', 6);
-    } else if (m.board === 1) {
-      Fx.glow(pane, 60, [2.4 * (Math.sin(G.time * 14) > 0 ? 1 : .2), .25, .15]);
-      if ((m.boardT -= dt) < 0) { m.board = 2; m.boardT = 9; cmd({ k: 'boom', x: pane[0], y: pane[1], z: pane[2], r: 5.5, who: 2 }, { k: 'boom', x: pane[0] + 2, y: pane[1] - 1, z: pane[2] - 2, r: 4, who: 2 }); G.shake = Math.max(G.shake, .7); }
-    } else if (m.board === 2) {
+      m.board = 1; m.boardT = 3.2; Sound.alarm(); cmd({ k: 'act', what: 'dock' });
+      say('Boarders', 'The raiders followed the rescue ship up. Their cutter is setting down on the garden roof.', 6);
+    } else if (m.board === 1) {                                   // coming down on its engines
+      const h = Math.max(0, 20 * (m.boardT - .4) / 2.8);
+      Fx.glow([hole[0] - 9, hole[1] + 5 + h, hole[2]], 46, [2.6, 1.1, .3].map(v => v * rand(.7, 1)));
+      if ((m.boardT -= dt) < 0) { m.board = 2; m.boardT = 2.6; G.shake = Math.max(G.shake, .45); Sound.thump(Math.hypot(P.x - hole[0], P.z - hole[2])); Sound.door(Math.hypot(P.x - hole[0], P.z - hole[2])); }
+    } else if (m.board === 2) {                                   // docked: the torch goes round inside the collar
+      const a = (2.6 - m.boardT) / 2.6 * 6.283, at = [hole[0] + .5 + Math.cos(a) * 3.2, hole[1], hole[2] + .5 + Math.sin(a) * 3.2];
+      Fx.glow(at, 26, [2.6, 1.6, .5]);
+      if (Math.random() < dt * 40) Fx.burst(at, 2, { c: [1, .85, .4], c2: [1, .4, .1], speed: 7, up: -6, life: .9, size: .18 });
+      if ((m.boardT -= dt) < 0) { m.board = 3; m.boardT = 9; cmd({ k: 'act', what: 'hatch' }); Sound.boom(3, Math.hypot(P.x - hole[0], P.z - hole[2])); }
+    } else if (m.board === 3) {                                   // through. If the room is losing air by some other hole, they wait for the field to close it
       m.boardT -= dt;
-      if (m.boardT < 0 || (m.boardT < 7 && !seen.vents.some(v => v.room === 2))) {
-        m.board = 3; Sound.wave();
-        [['slinger', -5, -3], ['slinger', 5, 4], ['pyro', 0, 6], ['sniper', 4, -6], ['slinger', -6, 5]].forEach(([what, ax, az]) => {
-          const e = arrive(what, pane[0] + ax, pane[2] + az);
-          Fx.tracer([e.x, S2.roof, e.z], [e.x, e.y, e.z], [.9, .85, .7], .12, 1.2);                       // down a line
-        });
-        tipOnce('feud', 'Three sides', 'The raiders want the ship; the machines want it for scrap. They shoot at each other as readily as at you. Let them.');
+      if (m.boardT < 0 || (m.boardT < 8.3 && !seen.vents.some(v => v.room === 2))) {
+        m.board = 4; Sound.wave();
+        m.boardQ = [['slinger', -5, -3], ['slinger', 5, 4], ['pyro', 0, 6], ['sniper', 4, -6], ['slinger', -6, 5]].map((b, k) => [...b, G.time + k * .45]);
+        tipOnce('feud', 'Three sides', 'The raiders want the ship; the machines want it for scrap. They shoot at each other as readily as at you. Let them. The boarders came in suits with magnetic boots: a hull breach will not carry them off, though it will take the machines.');
       }
+    } else if (m.board === 4 && m.boardQ.length && G.time >= m.boardQ[0][3]) {      // one after another, down lines from the hatch
+      const [what, ax, az] = m.boardQ.shift(), e = arrive(what, hole[0] + ax, hole[2] + az);
+      e.boots = true;
+      Fx.tracer([hole[0] + .5, hole[1], hole[2] + .5], [e.x, e.y + 4, e.z], [.9, .85, .7], .14, 1.4);
+      Fx.burst([e.x, e.y + 1, e.z], 6, { c: [.7, .7, .7], speed: 6, up: 3, life: .4, size: .2 });
     }
     // ---- Power cells ----
     L.cells.forEach((c, k) => {
       const st = m.cells[k];
       if (st.dead) return;
       const mid = cellMid(c), left = seen.left[WATCH2.cells + k];
-      if (left !== undefined && left < .6) { st.dead = true; burstCell(c, mid, P, m); return; }
+      if (left !== undefined && left < .6) { st.dead = true; burstCell(c, mid, P, m, k); return; }
       if (!c[3] || Math.hypot(P.x - mid[0], P.z - mid[2]) > 80 || !G.opened) return;
       st.t -= dt;
       if (st.t < .8) Fx.glow(mid, 18, [1.2, 1.7, 2.6].map(v => v * (Math.sin(G.time * 45) > 0 ? 1 : .25)));      // the flicker before it lets go
       else if (Math.random() < dt * 4) Fx.burst([mid[0] - 1.6, mid[1] + 1, mid[2] - .5], 2, { c: [1, .95, .5], c2: [.6, .9, 1], speed: 12, up: 6, life: .3, size: .16 });
       if (st.t < 0) { st.t = rand(4, 5.5); arcFrom(c, mid, P); }
     });
-    for (let k = m.sparks.length - 1; k >= 0; k--) {                         // what is left of a burst cell spits for a moment
-      const q = m.sparks[k];
-      if (Math.random() < dt * 14) bolt(q.p, [q.p[0] + rand(-6, 6), q.p[1] + rand(-3, 4), q.p[2] + rand(-6, 6)], [.8, .95, 1], .12, .1);
-      if ((q.t -= dt) < 0) m.sparks.splice(k, 1);
+    // ---- Live cores ----
+    // Anything built of lit core (a light, a relay, an emitter, the reactor) that is badly damaged but not yet dead is live: it arcs
+    // at whatever stands nearest for thirty seconds, or until it is finished off. So does what is left of a burst power cell, for as
+    // long as any of its rod stands. One that has gone quiet wakes again if it is damaged a good deal further.
+    const liveNow = new Set();
+    for (const c of seen.live) {
+      liveNow.add(c.n);
+      const q = m.live[c.n], was = m.spent[c.n];
+      if (q) q.left = c.left;
+      else if (G.opened && (was === undefined || c.left < was - .12)) m.live[c.n] = { t: LIVE_FOR, next: rand(.5, 1.2), mid: c.mid, top: c.top, foot: c.foot, half: c.half, left: c.left, grace: 0 };
+    }
+    L.relays.forEach((r, n) => {                                  // a relay is also worn down by gunfire, which barely marks its cubes
+      const p = G.pylon[n], key = WATCH2.relays[n];
+      if (p.hp > 0 && p.hp < p.top * .5 && !m.live[key] && m.spent[key] === undefined) m.live[key] = { t: LIVE_FOR, next: rand(.5, 1.2), mid: [r[0], r[1], r[2]], top: r[1] + 3, foot: r[1] - 3, half: 1.5, pyl: n, grace: 0 };
+    });
+    for (const key in m.live) {
+      const q = m.live[key], far = Math.hypot(P.x - q.mid[0], P.z - q.mid[2]);
+      q.grace -= dt;
+      const dead = q.rod !== undefined ? q.grace < 0 && !(seen.left[q.rod] > 0) : q.pyl !== undefined && !liveNow.has(+key) ? G.pylon[q.pyl].hp <= 0 : !liveNow.has(+key);
+      if (dead || (q.t -= dt) < 0) {
+        if (dead && far < 90) { Fx.burst(q.mid, 22, { c: [1, .95, .5], c2: [.6, .85, 1], speed: 26, up: 6, life: .5, size: .2 }); Fx.light(q.mid, 30, [1.4, 1.7, 2.4], .3); Sound.zap(far); }
+        m.spent[key] = dead ? -1 : q.left === undefined ? -1 : q.left; delete m.live[key]; continue;
+      }
+      if (far > 90) continue;
+      const side = q.half + .8, y = q.mid[1];
+      if (Math.random() < dt * 9) { const a = rand(0, 6.283), r = rand(2, 5); bolt([q.mid[0] + Math.cos(a) * side, y + rand(-1.5, 1.5), q.mid[2] + Math.sin(a) * side], [q.mid[0] + Math.cos(a) * (side + r), y + rand(-3, 3), q.mid[2] + Math.sin(a) * (side + r)], [.8, .95, 1], .1, .09); }
+      if (Math.random() < dt * 7) Fx.burst([q.mid[0] + rand(-side, side), y + rand(-1, 2), q.mid[2] + rand(-side, side)], 3, { c: [1, .95, .5], c2: [.6, .9, 1], speed: 13, up: 5, life: .45, size: .16 });
+      Fx.glow(q.mid, q.next < .5 ? 22 : 12, [1.2, 1.7, 2.6].map(v => v * (Math.sin(G.time * (q.next < .5 ? 45 : 23) + q.mid[0]) > 0 ? 1 : .2)));      // it flickers, faster just before it lets go
+      if ((q.next -= dt) < 0) {
+        q.next = rand(1.6, 2.8); Sound.zap(far);
+        const eyes = [[q.mid[0] + side, q.top + 1.6, q.mid[2]], [q.mid[0] + side, y, q.mid[2]], [q.mid[0] - side, y, q.mid[2]], [q.mid[0], y, q.mid[2] + side], [q.mid[0], y, q.mid[2] - side]];
+        if (arc(q.mid, eyes, [q.mid[0] - q.half - 1.5, q.foot - 1.5, q.mid[2]], P)) tipOnce('live', 'Live core', 'A light, a relay or a cell that is badly damaged but not dead stays live: for half a minute it arcs at whatever stands nearest. Finish it off, wait it out, or lead a machine past it.');
+      }
     }
     // ---- Steam ----
     // A pipe whose sight glass is broken blows for some seconds. The cloud scalds flesh, the marshal's and the raiders', and a
@@ -429,5 +479,6 @@ const mission = {
   }
 };
 mission.state = state;
+mission.peek = state;                                        // for tests: the mission's own state
 GAME.missions[2] = mission;
 })();

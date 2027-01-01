@@ -31,6 +31,9 @@ const LEVEL2 = {
   key: [276.5, 19, 92.5],                                    // the command key, on the cargo master's desk
   cage: [262, 289, 82, 105],                                 // on the north gallery, at its far end
   keyDoor: [308, 128],
+  // The raiders' cutter: the pane of the garden's glass roof it sets down on (x and z of the roof beams at that pane's corner).
+  // It stands on the beams, 22 long, and cuts its way in through the middle of the pane: the hole is 6 by 6, at x + 6 and z + 6.
+  cutter: [400, 112],
   loft: [291, 306, 166, 173, 20],                            // the block the ballast hopper stands on: x from, to, z from, to, the height of its top
   armoury: { x: 468, wall: 96, fuse: 112 },                  // in the lock before the Cut: its wall, and where the powder trail to the charge ends
   wreck: [506, 522, 70, 84, 15],                             // a piece of the ship adrift in the Cut: x from, to, z from, to, the height of its floor                                       // the door the key opens
@@ -57,4 +60,4 @@ const LEVEL2 = {
 };
 LEVEL2.pylons = LEVEL2.relays;                                // the relays are hurt the way level one's pylons are
 // What the worker reports on with every picture, in this order (see marks in level2.js): how much is left of each, 0 to 1.
-const WATCH2 = { emitters: [0, 1], key: 2, relays: [3, 4, 5], fabs: [6, 7, 8], helm: 9, cells: 10, steam: 10 + LEVEL2.cells.length };     // cells, steam: the first of each
+const WATCH2 = { emitters: [0, 1], key: 2, relays: [3, 4, 5], fabs: [6, 7, 8], helm: 9, cells: 10, steam: 10 + LEVEL2.cells.length, rods: 10 + LEVEL2.cells.length + LEVEL2.steam.length };     // cells, steam, rods (the lit rod inside each cell's jar): the first of each. After the rods: the reactor, then every light

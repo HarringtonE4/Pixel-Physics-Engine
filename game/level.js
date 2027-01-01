@@ -103,7 +103,7 @@ function lay(x, z) {
     const u = sd - half, f = gd < 0 ? GORGE.bed + (u + 8) * .5 : GORGE.water + 5 + Math.max(0, u - 5) * .5;
     if (u >= 0) { h = Math.min(h, f); soil = 0; } else if (gd < 0) h = Math.max(h, f);
   }
-  const top = Math.max(2, Math.min(H - 8, Math.round(h)));
+  const top = Math.max(2, Math.min(H - 12 - LIFT, Math.round(h)));      // the ridges' flat tops, low enough that what stands on them clears the roof of the map once the land is lifted
   return [top, Math.max(1, top - soil)];
 }
 const tops = new Uint8Array(MAPW * MAPD), beds = new Uint8Array(MAPW * MAPD), used = new Uint8Array(MAPW * MAPD);       // used: something stands here already
@@ -123,6 +123,48 @@ function setSkin() {
     skin[c] = kept ? 0 : 1;
   }
   softWall = softWall1; SOFT_HARD = .55; SOFT_TOUGH = 1.6;      // a little softer than stone
+}
+
+// ---- Raising the land ----
+// Level one is built as it always was, with only a few cubes of ground over the floor of the map, and then lifted: every cube
+// goes up LIFT cubes, rock fills in underneath, and the earth is made twice as deep. So there is ground to dig and blast into,
+// and nothing of the level changes shape. Every height written as a number in this file is the height before the lift.
+// The page, which only reads where things are, lifts the numbers when it loads this file (see the end of it).
+const LIFT = TALL_MAP ? 0 : 8;
+let landUp = false;
+function liftHeights(d) {
+  SHIP.y += d; DEN[1] += d; for (const p of BORE) p[1] += d; for (const p of BORE2) p[1] += d;
+  FORT.y += d; FORT.top += d; GORGE.bed += d; GORGE.water += d; GORGE.west += d; GORGE.east += d;
+  LEVEL.start[1] += d; LEVEL.panel[1] += d; LEVEL.ramp[1] += d; DOOR.low += d; DOOR.high += d;
+  landUp = d > 0;
+}
+function raiseLand() {
+  if (!LIFT || landUp) return;
+  const up = LIFT * UP, most = (H - 1) * UP, raised = list => list.map(i => i + up).filter(i => i < most);
+  // What would pass the roof of the map is lost: the tips of the tallest trees on the highest ground.
+  if (typeof LAND_LOST !== 'undefined') for (let i = (H - 1 - LIFT) * UP; i < most; i++) if ((cell[i] & 255) > WALL) LAND_LOST[cell[i] & 255] = (LAND_LOST[cell[i] & 255] || 0) + 1;
+  cell.copyWithin(UP + up, UP, (H - 1 - LIFT) * UP);
+  cell.fill(WALL, UP, UP + up);
+  for (let c = 0; c < MAPW * MAPD; c++) { tops[c] += LIFT; beds[c] += LIFT; bed0[c] += LIFT; }
+  // Earth twice as deep, wherever nothing was built on the rock or dug into it.
+  for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
+    const c = x + z * MAPW, soil = tops[c] - beds[c], t = typeAt(at(x, beds[c], z));
+    if (soil < 2 || beds[c] !== bed0[c] || (t !== EARTH && t !== TURF)) continue;
+    let k = 0;
+    while (k < soil && beds[c] - k - 1 > 2 && typeAt(at(x, beds[c] - k - 1, z)) === WALL) { cell[at(x, beds[c] - k - 1, z)] = EMPTY; put(at(x, beds[c] - k - 1, z), EARTH); k++; }
+    beds[c] -= k; bed0[c] = beds[c];
+  }
+  count.fill(0);
+  for (let i = 0; i < N; i++) count[cell[i] & 255]++;
+  // Everything that was noted by its place while building.
+  doorCells = raised(doorCells); gateCells = raised(gateCells); domeCells = raised(domeCells);
+  spanCols = spanCols.map(col => col.map(([i, t]) => [i + up, t]));
+  for (const g of GIANTS) { g.base += LIFT; g.py += LIFT; g.ey += LIFT; g.cells = raised(g.cells); }
+  for (const l of LOADS) l[1] += LIFT;
+  for (const t of TARGETS) { t[1] += LIFT; t[4] += LIFT; }
+  for (const p of [LEVEL.cell, LEVEL.generator, LEVEL.console, LEVEL.winch, LEVEL.alarm, ...LEVEL.pylons]) p[1] += LIFT;
+  liftHeights(LIFT);
+  recount.fill(1); awake.fill(1); next.fill(1); solidsChanged = true;
 }
 
 function ground() {
@@ -254,7 +296,7 @@ function clearOf(x, z, r) {                                  // is this spot fre
   return x > 8 && z > 8 && x < W - 9 && z < D - 9;
 }
 function tree(x, z, k, sap = false, need = 0) {
-  const wide = sap || hash2(x, z, 11) < .3 ? 3 : 2, base = topAt(x, z), tall = Math.min(56 - base, Math.max(need, Math.round(27 + 15 * hash2(x, z, 12)))), round = hash2(x, z, 13) < .28;
+  const wide = sap || hash2(x, z, 11) < .3 ? 3 : 2, base = topAt(x, z), tall = Math.min(H - 4 - LIFT - base, Math.max(need, Math.round(27 + 15 * hash2(x, z, 12)))), round = hash2(x, z, 13) < .28;
   const mine = new Set();
   for (let a = -1; a <= wide; a++) for (let b = -1; b <= wide; b++) firm(x + a, z + b);
   for (let a = 0; a < wide; a++) for (let b = 0; b < wide; b++)                                    // rooted two cubes deep in bedrock, so only cutting it fells it
@@ -671,7 +713,7 @@ function winchHouse(x, z) {
 const GIANTS = [];
 const leanOf = (g, y) => Math.floor((y - g.base) / 8);
 function giant(x, z) {
-  const base = topAt(x, z), tall = Math.min(H - 3 - base, 40), g = { x, z, base, tall, cells: [], drawn: [], step: -1 };
+  const base = topAt(x, z), tall = Math.min(H - 3 - LIFT - base, 40), g = { x, z, base, tall, cells: [], drawn: [], step: -1 };
   for (let a = -1; a <= 8; a++) for (let b = -1; b <= 4; b++) firm(x + a, z + b);
   for (let y = Math.max(1, base - 2); y < base + tall; y++) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
     const i = at(x + a + (y < base ? 0 : leanOf(g, y)), y, z + b);
@@ -935,6 +977,7 @@ function plug(x, z) {
   for (let a = -3; a <= 3; a++) for (let b = -11; b <= 11; b++) for (let y = 1; y < 26; y++) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) put(i, EARTH); }
 }
 function buildLevel() {
+  if (landUp) liftHeights(-LIFT);
   clear();
   used.fill(0); KEEP.length = 0; TARGETS.length = 0; LOADS.length = 0; GIANTS.length = 0;
   ground(); bed0.set(beds);
@@ -994,6 +1037,7 @@ function buildLevel() {
   for (const [x, z] of BULBS) if (clearOf(x, z, 2)) waterBulb(x, z);
   // Fire in the notch behind the nose, where the ship came down.
   for (let n = 0; n < 18; n++) { const x = SHIP.x - 14 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
+  raiseLand();
   for (const t of TARGETS) t[7] = Math.max(1, held(t));
   setSkin();
   solidsChanged = true;
@@ -1001,3 +1045,5 @@ function buildLevel() {
 // How much is left of each thing the game watches, 0 to 1.
 const held = ([x0, y0, z0, x1, y1, z1, t]) => { let n = 0; for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (typeAt(at(x, y, z)) === t) n++; return n; };
 const marks = () => TARGETS.map(t => held(t) / t[7]);
+// On the page nothing is built: the heights are lifted here, to where the worker will have put the land.
+if (typeof document !== 'undefined' && LIFT) liftHeights(LIFT);
