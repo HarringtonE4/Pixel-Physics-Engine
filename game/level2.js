@@ -750,21 +750,6 @@ function levelAct(m) {
   if (m.what === 'take') { const [x0, y0, z0, x1, y1, z1, t] = TARGETS[m.n]; for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (typeAt(at(x, y, z)) === t) put(at(x, y, z), EMPTY); }
 }
 
-// ---- Drums and tanks (see "Drums and tanks" in sim.js) ----
-// [what, x, z, the height of the floor there]: on clear flat ground close to where its monsters wait, off every
-// door, marker and way through. They were found by a script that looked over the finished map; one that no longer has room is left out.
-const VESSELS2 = [
-  ['urn', 100, 111, 12], ['power', 81, 159, 12], ['power', 123, 105, 12], ['power', 122, 123, 12], ['oil', 142, 138, 12], ['power', 168, 125, 12],
-  ['oil', 229, 117, 4], ['acid', 212, 125, 4], ['acid', 237, 161, 16], ['power', 273, 122, 5], ['power', 243, 131, 4], ['power', 279, 154, 16],
-  ['power', 296, 102, 12], ['power', 320, 95, 13], ['oil', 335, 111, 13], ['power', 321, 122, 13], ['acid', 338, 143, 13], ['acid', 335, 160, 13],
-  ['urn', 376, 88, 13], ['power', 399, 95, 13], ['urn', 364, 107, 13], ['cold', 366, 135, 13], ['oil', 379, 157, 13], ['power', 396, 160, 13],
-  ['power', 413, 117, 13], ['power', 430, 118, 13], ['cold', 413, 135, 13], ['oil', 429, 157, 13], ['oil', 592, 118, 12], ['acid', 586, 143, 12],
-  ['urn', 618, 123, 12], ['power', 620, 149, 12], ['acid', 626, 165, 12], ['urn', 655, 89, 12], ['power', 672, 162, 12], ['power', 680, 90, 12],
-  ['urn', 696, 110, 12], ['urn', 715, 112, 12], ['power', 703, 127, 12], ['acid', 691, 165, 12], ['oil', 721, 136, 12], ['power', 797, 93, 12],
-  ['acid', 765, 136, 4], ['power', 829, 134, 4], ['acid', 834, 158, 12], ['power', 850, 128, 5], ['urn', 850, 152, 12], ['cold', 906, 118, 12],
-  ['acid', 889, 125, 12], ['power', 911, 135, 12], ['acid', 912, 159, 12], ['urn', 892, 164, 12], ['acid', 926, 98, 12], ['urn', 926, 116, 12],
-  ['power', 945, 119, 12], ['urn', 952, 140, 14]
-];
 function buildLevel() {
   clear();
   weakSpot = weakSpot2;
@@ -782,7 +767,6 @@ function buildLevel() {
   for (const b of LIGHTS) CORES.push(watch(...b, CORE));
   findBays();
   for (const t of TARGETS) t[7] = Math.max(1, held(t));
-  standVessels(VESSELS2);
   solidsChanged = true;
 }
 // What the page is told with every picture: how much is left of each thing watched (0 to 1), then every hole the ship is losing

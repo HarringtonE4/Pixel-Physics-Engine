@@ -159,7 +159,7 @@ function draw(dt, fps) {
     label(String(n), x + 27 * S, sy + 1 * S, 15, WHITE, 'right', 700); c.globalAlpha = 1;
   });
   label(held.name.toUpperCase(), rx - 156 * S, sy + 1 * S, 13, P.belt[P.special] ? held.col : 'rgba(242,245,247,.5)', 'right', 700);
-  label(Keys.short('special') + ' THROW   ' + Keys.short('switch') + ' SWITCH', rx, sy - 20 * S, 11, 'rgba(242,245,247,.6)', 'right', 600);
+  label(Keys.short('special') + ' THROW   WHEEL SWITCH', rx, sy - 20 * S, 11, 'rgba(242,245,247,.6)', 'right', 600);
   label(Keys.short('grenade'), rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
   const px = rx - 160 * S, py = by - 6 * S, ready = P.melee <= 0;
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();

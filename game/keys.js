@@ -68,7 +68,7 @@ const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '
 function render() {
   for (const box of document.querySelectorAll('.keys')) {
     box.innerHTML = ACTIONS.map(([a, words]) => `<button type="button" class="bind${listening === a ? ' wait' : ''}" data-act="${a}" aria-label="${esc(words)}: ${listening === a ? 'press a key' : esc(nameOf(bind[a])) + '. Click to change'}"><kbd>${listening === a ? '...' : esc(nameOf(bind[a]))}</kbd><span>${listening === a ? 'Press a key or mouse button' : esc(words)}</span></button>`).join('')
-      + '<div class="fixed"><kbd>Mouse</kbd><span>Look</span></div><div class="fixed"><kbd>Wheel</kbd><span>Swap guns</span></div>';
+      + '<div class="fixed"><kbd>Mouse</kbd><span>Look</span></div><div class="fixed"><kbd>Wheel</kbd><span>Switch special</span></div>';
   }
   for (const el of document.querySelectorAll('[data-key]')) el.textContent = nameOf(bind[el.dataset.key]);
   for (const el of document.querySelectorAll('.keyhelp')) el.textContent = listening ? 'Press the key or mouse button for it. Esc leaves it as it was.' : 'Click an action to give it another key.';

@@ -539,20 +539,6 @@ function tell4() {
 function levelTick() { if (tick % 8 === 0) { fuse4(); cool4(); tell4(); } }
 function marks() { return told4; }
 
-// ---- Drums and tanks (see "Drums and tanks" in sim.js) ----
-// [what, x, z, the height of the floor there]: on clear flat ground close to where its monsters wait, off every
-// door, marker and way through. They were found by a script that looked over the finished map; one that no longer has room is left out.
-const VESSELS4 = [
-  ['acid', 79, 198, 63], ['cold', 77, 279, 63], ['oil', 108, 179, 64], ['oil', 96, 190, 63], ['power', 117, 190, 63], ['cold', 95, 204, 63],
-  ['power', 114, 212, 63], ['oil', 115, 225, 64], ['power', 114, 238, 64], ['cold', 104, 260, 64], ['power', 91, 270, 64], ['cold', 108, 286, 64],
-  ['power', 86, 290, 64], ['cold', 119, 297, 64], ['power', 104, 302, 63], ['oil', 130, 198, 64], ['cold', 129, 229, 64], ['oil', 128, 242, 64],
-  ['oil', 130, 263, 64], ['cold', 121, 283, 65], ['acid', 197, 223, 62], ['power', 183, 226, 65], ['power', 184, 269, 64], ['cold', 228, 258, 76],
-  ['oil', 211, 271, 76], ['oil', 236, 291, 63], ['oil', 228, 329, 65], ['cold', 230, 345, 65], ['acid', 219, 352, 65], ['acid', 255, 231, 62],
-  ['oil', 271, 247, 62], ['cold', 274, 310, 64], ['oil', 287, 188, 24], ['power', 310, 193, 24], ['power', 282, 226, 62], ['cold', 284, 248, 62],
-  ['oil', 308, 266, 62], ['cold', 290, 277, 62], ['oil', 295, 317, 64], ['acid', 285, 331, 64], ['power', 384, 160, 56], ['oil', 398, 166, 56],
-  ['oil', 437, 129, 56], ['acid', 417, 133, 56], ['oil', 407, 147, 56], ['oil', 429, 159, 56], ['oil', 418, 188, 56], ['cold', 409, 205, 56],
-  ['oil', 443, 143, 56], ['power', 443, 157, 56]
-];
 function buildLevel() {
   clear();
   weakSpot = weakSpot4;
@@ -576,6 +562,5 @@ function buildLevel() {
   BULK_STONE4 = count4(BULKHEAD4.x0, B4.hollow, BULKHEAD4.wall[0], BULKHEAD4.x1, BULKHEAD4.y1, BULKHEAD4.wall[1], STONE);
   recount.fill(1);
   tell4();
-  standVessels(VESSELS4);
   solidsChanged = true;
 }
