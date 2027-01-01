@@ -9,11 +9,16 @@ const MAPW = TALL_MAP ? 512 : 1024, MAPH = TALL_MAP ? 128 : 64, MAPD = TALL_MAP 
 const SHIP = { x: 70, z: 172, y: 8, long: 35 };             // its middle, the ground it sits on, and half its length. The ramp faces north (smaller z)
 const POND = [176, 112, 15];
 // The three ridges that cross the valley, west to east. The first and the last have no gap: a worm bore runs under each. The second has the gate.
-const PASS = { x: 290, z: 50, half: -20, wide: 25 }, GATE = { x: 702, z: 84, half: 8, wide: 9 }, PASS2 = { x: 870, z: 200, half: -20, wide: 20 };
-// The bores of the ancient worm: x, height of the floor, z. The first runs from the crash site to the Ironwood, with a chamber in the middle.
-// The second runs from the boneyard to the beacon's hill, and has fallen in at two places.
-const BORE = [[250, 8, 50], [262, 6, 51], [274, 3, 56], [285, 3, 68], [295, 3, 66], [304, 4, 54], [314, 6, 48], [326, 8, 47]], DEN = [290, 3, 68];
-const BORE2 = [[832, 8, 200], [845, 6, 201], [858, 4, 204], [870, 4, 202], [882, 4, 199], [894, 6, 197], [906, 8, 196]], PLUGS = [[858, 204], [882, 199]];
+// bulge: between these z the ridge is a mountain, this much wider on each side and centred on x = mid: there is room in it for a bore to wind.
+const PASS = { x: 290, z: 50, half: -20, wide: 25, bulge: { from: 58, to: 166, wide: 39, mid: 290 } }, GATE = { x: 702, z: 84, half: 8, wide: 5 },
+  PASS2 = { x: 870, z: 200, half: -20, wide: 20, bulge: { from: 90, to: 188, wide: 37, mid: 866 } };
+// The bores of the ancient worm: x, height of the floor, z. Each winds south or north through its mountain to a chamber, turns, and winds
+// back on the other side of it, about 270 cubes from mouth to mouth. Two stretches side by side keep 36 or more between their lines.
+// The first runs from the crash site to the Ironwood. The second runs from the boneyard to the beacon's hill, and has fallen in at two places.
+const BORE_R = 12;                                          // how wide the worm was, from its middle to its skin
+const BORE = [[242, 8, 50], [256, 6, 48], [268, 4, 55], [277, 3, 70], [266, 4, 86], [276, 6, 102], [265, 9, 118], [271, 7, 136], [289, 4, 149], [307, 5, 137], [303, 8, 119], [314, 6, 103], [304, 3, 87], [315, 4, 71], [310, 6, 56], [321, 7, 47], [336, 8, 47]], DEN = [289, 4, 149];
+const BORE2 = [[826, 8, 200], [839, 6, 203], [851, 4, 198], [852, 4, 183], [841, 6, 168], [852, 9, 152], [842, 7, 136], [849, 5, 119], [866, 4, 107], [884, 5, 120], [879, 8, 136], [890, 6, 152], [879, 4, 168], [889, 6, 184], [898, 7, 196], [912, 8, 196]], DEN2 = [866, 4, 107];
+const PLUGS = [[839, 203], [884, 144, 1]];                  // where it has fallen in: x, z, and 1 where the bore runs north to south
 // The stronghold on the last hill: the dome's middle and its half sizes (east-west, up, north-south), the ground it stands on,
 // the west wall's x, the first and last z of that wall, and how high the walls reach.
 const FORT = { x: 964, z: 90, a: 32, b: 42, c: 60, y: 10, wall: 944, north: 43, south: 137, top: 20 };
@@ -30,11 +35,17 @@ const rimX = (z, side) => streamX(z) + side * gorgeHalf(z);                     
 // of the boneyard; and the beacon is in the north-east of the last hill.
 const LEVEL = {
   ship: SHIP,
-  start: [SHIP.x, 10, 150],                                 // the player, inside the cargo bay
-  panel: [SHIP.x + 10.5, 13, 140.5],                        // the switch that lowers the ramp
-  ramp: [SHIP.x, 8, 132],                                   // the foot of the ramp
+  start: [SHIP.x, 15, 152],                                 // the player, inside the cargo bay
+  panel: [SHIP.x + 10.5, 19, 140.5],                        // the switch that lowers the ramp
+  ramp: [SHIP.x, 8, 126],                                   // the foot of the ramp
+  log: [SHIP.x - 9.5, 14, 139],                             // the screen the ship's log is read from
+  // The player's gear, in three containers thrown out of the hold: x, z, turn, pitch, roll. The door is at the end the turn points to.
+  gear: [[46, 106, 1.25, .06, .16], [94, 90, -.75, .2, -.1], [62, 74, .35, -.15, .22]],
   wreck: [146, 128],                                        // the engine that tore off
-  bore: [254, 50], den: [DEN[0], DEN[2]], out: [328, 47],    // the first worm bore: its mouth, the chamber in the middle, the far end
+  // Where the wreck still burns: x, height (found on the page), z, size, and where to look for the floor from. And where it sparks.
+  fires: [[152, null, 133, 2], [52, null, 133, 1.4], [84, null, 212, 1.8], [112, null, 148, 1], [90, null, 100, 1.2], [70, null, 66, 1.3]],
+  sparks: [[62, 27, 152], [79, 30, 160], [66, 29, 168], [74, 26, 182]],
+  bore: [246, 50], den: [DEN[0], DEN[2]], out: [338, 47],    // the first worm bore: its mouth, the chamber in the middle, the far end
   pod: [470, 190], cell: [470.5, 0, 179.5],                 // the cargo pod under the landslide (its open side), and the power cell inside it
   // The nests: x, z, kind. 0 a mound (skitters), 1 an acid blister (spitters), 2 a hive on a spire of bone (flyers).
   // The last one stands by the crash site: it is the first thing the player is sent to destroy.
@@ -42,13 +53,13 @@ const LEVEL = {
   // The gorge: the west end of the drawbridge, the winch that runs it out, the giants that can be felled across, and the gully to the water.
   span: [Math.floor(rimX(GORGE.bridge + 3, -1)) - 3, GORGE.bridge + 3], winch: [Math.floor(rimX(GORGE.winch, -1)) - 18.5, 0, GORGE.winch + .5],
   giants: [Math.floor(rimX(GORGE.narrows, -1)) - 6, GORGE.narrows], gully: [Math.floor(rimX(GORGE.gully, -1)) - 30, GORGE.gully],
-  camp: [646, 85], shed: [671, 108], generator: [680.5, 0, 108.5], locker: [688, 0, 62],
+  camp: [646, 85], shed: [671, 108], generator: [680.5, 0, 108.5], locker: [680, 0, 64],
   gate: [GATE.x, GATE.z],
-  bore2: [836, 200], out2: [908, 196],                      // the second bore: its mouth and its far end
+  bore2: [830, 200], out2: [914, 196],                      // the second bore: its mouth and its far end
   beacon: [968, 90], console: [963.5, 0, 90.5],
   // The stronghold: three pylons feed the shield dome over it (x, height found while building, z): one on a tower in the boneyard,
   // one in an acid pond there, one in a cave off the second bore.
-  pylons: [[783.5, 0, 64.5], [752.5, 0, 192.5], [870.5, 0, 221.5]],
+  pylons: [[783.5, 0, 64.5], [752.5, 0, 192.5], [852.5, 0, 226.5]],
   fort: [FORT.x, FORT.z], fortGate: [FORT.wall, FORT.z],
   alarm: [930.5, 0, 150.5],                                 // the mast on the way up to the stronghold
   landing: [960, 64],                                       // the pad the rescue ship comes down on
@@ -70,6 +81,15 @@ const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a
 
 // ---- The ground ----
 // top: the first cube of air in each column. bed: the first cube above bedrock. Between them is dirt with turf on top.
+// The line the ship slid along, and how the ground changes round it: up is the cubes to add, bare is where the turf was torn away.
+const scarX = z => SHIP.x + (137 - z) * .22;
+function scar(x, z) {
+  if (z < 46 || z > 146) return null;
+  const d = Math.abs(x - scarX(z)) + 2.5 * (hills(x, z, 6, 8) - .5), k = smooth(50, 68, z) * (1 - smooth(118, 134, z)), far = smooth(50, 62, z) * (1 - smooth(132, 144, z));
+  if (d > 24) return null;
+  const heap = smooth(10, 14, d) * (1 - smooth(16, 23, d)), dug = 1 - smooth(8, 12, d);
+  return { up: k * (4.5 * heap * (.5 + hills(x, z, 7, 9)) - 3 * dug), bare: far > .3 && d < 17 };
+}
 const FLATS = [[666, 86, 36, 48, 8], [967, 90, 20, 44, 10], [LEVEL.winch[0], GORGE.winch, 10, 10, GORGE.west - 1]];      // level ground for the camp, the beacon and the winch house: x, z, half sizes, height
 function lay(x, z) {
   let h = 5.5 + 3.5 * hills(x, z, 26, 1) + 1.2 * hills(x, z, 9, 2);
@@ -82,16 +102,22 @@ function lay(x, z) {
   h += ((gd < 0 ? GORGE.west : GORGE.east) - h) * (1 - smooth(half + 5, half + (gd < 0 ? 36 : 42), sd));
   for (const [fx, fz, hx, hz, fh] of FLATS) h += (fh - h) * (1 - smooth(.85, 1.25, Math.max(Math.abs(x - fx) / hx, Math.abs(z - fz) / hz)));
   // The ridge round the map.
-  const e = Math.min(x, z, W - 1 - x, D - 1 - z);
-  let rim = Math.max(0, (36 - e) / 36);
-  if (z > D - 40) rim *= .45 + .55 * smooth(9, 20, Math.abs(x - SHIP.x));        // the notch the ship cut on its way down
+  // A cliff with nothing to climb by: it goes straight up, thirty cubes and more, along a line that wanders in and out. At its foot lies
+  // a little of what has fallen from it. Behind the ship's nose the line comes forward: that is what stopped the ship.
+  const e = Math.min(x, z, W - 1 - x, D - 1 - z), brow = 12 + 9 * hills(x, z, 19, 5) + 4 * hills(x, z, 7, 6) + (z > D / 2 ? 20 * (1 - smooth(10, 30, Math.abs(x - SHIP.x))) : 0);
+  let wall = e - brow;                                       // how far it is to the nearest cliff: under 0 is inside it
+  // The scar the ship cut on its way in: a trench from the north up to its ramp, with what it threw up heaped along both sides.
+  const sc = scar(x, z);
+  if (sc) h += sc.up;
   // The ridges across the valley: cliffs too high to climb, each with one way through.
   for (const R of [PASS, GATE, PASS2]) {
-    const across = Math.abs(x - R.x - 7 * Math.sin(z / 21 + R.x)), open = smooth(R.half, R.half + 7, Math.abs(z - R.z));
-    rim = Math.max(rim, (1 - smooth(R.wide, R.wide + 8, across)) * open);
+    const B = R.bulge, b = B ? smooth(B.from - 18, B.from, z) * (1 - smooth(B.to, B.to + 18, z)) : 0, line = R.x + 7 * Math.sin(z / 21 + R.x), wide = b ? R.wide + (B.wide - R.wide) * b : R.wide;
+    const across = Math.abs(x - (b ? line + (B.mid - line) * b : line)) + 5 * (hills(x, z, 9, 9) - .5);
+    wall = Math.min(wall, Math.max(across - wide - 4, R.half + 7 - Math.abs(z - R.z)));
   }
-  h += rim * rim * (40 + 10 * hills(x, z, 11, 3));
-  let soil = rim > .5 ? 0 : rim > .22 ? 2 : 4;
+  // At a cliff's foot lies a little of what has fallen from it.
+  if (wall < 0) h += 31 + 16 * hills(x, z, 11, 3); else if (wall < 4) h += (1 - wall / 4) * 3 * hills(x, z, 5, 7);
+  let soil = wall < 0 ? 0 : wall < 3 ? 2 : 4;
   const pond = Math.hypot(x - px, z - pz);
   if (pond < pr) { h = SHIP.y - 1 - 4.5 * (1 - (pond / pr) ** 2); soil = 0; }
   else if (pond < pr + 2.5) soil = 1;
@@ -133,9 +159,9 @@ function setSkin() {
 const LIFT = TALL_MAP ? 0 : 8;
 let landUp = false;
 function liftHeights(d) {
-  SHIP.y += d; DEN[1] += d; for (const p of BORE) p[1] += d; for (const p of BORE2) p[1] += d;
+  SHIP.y += d; DEN[1] += d; DEN2[1] += d; for (const p of BORE) p[1] += d; for (const p of BORE2) p[1] += d;
   FORT.y += d; FORT.top += d; GORGE.bed += d; GORGE.water += d; GORGE.west += d; GORGE.east += d;
-  LEVEL.start[1] += d; LEVEL.panel[1] += d; LEVEL.ramp[1] += d; DOOR.low += d; DOOR.high += d;
+  LEVEL.start[1] += d; LEVEL.panel[1] += d; LEVEL.ramp[1] += d; LEVEL.log[1] += d; for (const p of LEVEL.sparks) p[1] += d; DOOR.low += d; DOOR.high += d;
   landUp = d > 0;
 }
 function raiseLand() {
@@ -157,7 +183,7 @@ function raiseLand() {
   count.fill(0);
   for (let i = 0; i < N; i++) count[cell[i] & 255]++;
   // Everything that was noted by its place while building.
-  doorCells = raised(doorCells); gateCells = raised(gateCells); domeCells = raised(domeCells);
+  doorCells = raised(doorCells); gearDoors = gearDoors.map(raised); gateCells = raised(gateCells); domeCells = raised(domeCells);
   spanCols = spanCols.map(col => col.map(([i, t]) => [i + up, t]));
   for (const g of GIANTS) { g.base += LIFT; g.py += LIFT; g.ey += LIFT; g.cells = raised(g.cells); }
   for (const l of LOADS) l[1] += LIFT;
@@ -169,12 +195,12 @@ function raiseLand() {
 
 function ground() {
   for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
-    const [top, bed] = lay(x, z);
+    const [top, bed] = lay(x, z), sc = scar(x, z), bare = (sc && sc.bare && hash2(x, z, 81) < .9) || (Math.hypot((x - SHIP.x) / 21, (z - SHIP.z) / 43) < 1 + .2 * hash2(x, z, 82));
     tops[x + z * MAPW] = top; beds[x + z * MAPW] = bed;
     for (let y = 1; y < top; y++) {
       const i = at(x, y, z);
       if (y < bed) { cell[i] = WALL; count[WALL]++; count[EMPTY]--; }
-      else put(i, y === top - 1 ? TURF : EARTH);
+      else put(i, y === top - 1 && !bare ? TURF : EARTH);
     }
   }
   const [px, pz, pr] = POND;
@@ -203,17 +229,29 @@ function inHull(x, y, z, thin = 0) {
 const DOOR = { half: 7, low: 10, high: 20 };
 let doorCells = [], rampStage = -1;
 
+// She did not land, she hit the ground: her nose is down against the cliff and she lies over on her port side. The ship is drawn
+// level and every column of it is then lifted by this much, so the decks climb toward the stern and the starboard side.
+const tiltOf = (x, z) => Math.round(.13 * (x + 13) + .05 * (35 - z));
+// Where the hull is torn open, in the ship's own measure: middle and half sizes. The ribs stay, bare. None of them is low enough to step out by.
+const TEARS = [[-5, 24, -19, 8, 5, 9], [13, 22, -3, 5, 5, 6], [-13, 22, 8, 5, 6, 6], [4, 23, 9, 6, 5, 4], [9, 19, 27, 6, 6, 6], [-6, 21, 31, 5, 4, 5]];
+const torn = (x, y, z) => TEARS.some(([cx, cy, cz, a, b, c]) => Math.hypot((x - cx) / a, (y - cy) / b, (z - cz) / c) < .85 + .4 * hash3(x, y, z, 83) && !((z + 70) % 9 === 0 && hash2(z, x > 0 ? 1 : 0, 84) < .75 && y > 12));
 function ship() {
-  const S = (x, y, z, t) => put(at(SHIP.x + x, y, SHIP.z + z), t), L = SHIP.long;
-  for (let z = -L - 1; z <= L + 1; z++) for (let x = -15; x <= 15; x++) if (inHull(x, SHIP.y, Math.max(-L, Math.min(L, z)))) firm(SHIP.x + x, SHIP.z + z);
+  const S = (x, y, z, t) => put(at(SHIP.x + x, y + tiltOf(x, z), SHIP.z + z), t), L = SHIP.long;
+  // The ground is pushed up under her to meet the keel: bedrock in the middle, which holds her, and earth along the sides.
+  for (let z = -L - 1; z <= L + 1; z++) for (let x = -15; x <= 15; x++) if (inHull(x, SHIP.y, Math.max(-L, Math.min(L, z)))) {
+    const X = SHIP.x + x, Z = SHIP.z + z, y1 = SHIP.y + tiltOf(x, z), side = Math.abs(x) > halfWide(Math.max(-L, Math.min(L, z))) - 5;
+    firm(X, Z);
+    for (let y = topAt(X, Z); y < y1; y++) { const i = at(X, y, Z); if (side) put(i, EARTH); else bedrock(i); }
+    if (y1 > topAt(X, Z)) tops[X + Z * MAPW] = y1;
+  }
   for (let z = -L; z <= L; z++) for (let x = -14; x <= 14; x++) for (let y = SHIP.y; y <= 24; y++) {
     if (!inHull(x, y, z)) continue;
     const skin = !inHull(x, y, z, 2) || y < SHIP.y + 2, a = Math.abs(x);
-    if (!skin) continue;
+    if (!skin || torn(x, y, z)) continue;
     let t = HULL;
     if (y === SHIP.y) t = METAL;
     else if ((z + 70) % 9 === 0 && y > SHIP.y + 1) t = DARK;                                          // ribs
-    else if (z >= 22 && y >= 15) t = GLASS;                                                           // the cockpit
+    else if (z >= 22 && y >= 15) { if (hash3(x >> 1, y >> 1, z >> 1, 85) < .4) continue; t = GLASS; }   // the cockpit: half its panes are gone
     else if (z >= -29 && z <= -9 && y >= 15 && y <= 18 && a >= halfWide(z) - 2 && (z + 70) % 9 > 1) t = GLASS;     // side windows
     else if (a <= 3 && y > 20 && z >= -29 && z <= -5 && (z + 70) % 9 > 1) t = GLASS;                  // skylights
     else if (y === 13 || y === 14) t = a >= halfWide(z) - 2 && z < 22 ? DARK : t;                     // a dark band along each side
@@ -227,7 +265,7 @@ function ship() {
   for (let z = -L; z <= -L + 1; z++) for (let x = -DOOR.half - 1; x <= DOOR.half + 1; x++) for (let y = DOOR.low; y <= DOOR.high + 1; y++) {
     const frame = Math.abs(x) > DOOR.half || y > DOOR.high;
     S(x, y, z, frame ? DARK : HULL);
-    if (!frame) doorCells.push(at(SHIP.x + x, y, SHIP.z + z));
+    if (!frame) doorCells.push(at(SHIP.x + x, y + tiltOf(x, z), SHIP.z + z));
   }
   for (const y of [14, 15]) for (let x = -DOOR.half; x <= DOOR.half; x++) S(x, y, -L, x % 4 === 0 ? REDP : DARK);     // warning stripe
   // The reactor: a glowing core on a metal foot, held from above.
@@ -242,18 +280,91 @@ function ship() {
   for (const x of [-11, 10]) for (let z = -22; z <= -12; z++) for (let y = 10; y <= 13; y++) for (let a = 0; a < 2; a++) S(x + a, y, z, z % 4 === 0 ? DARK : METAL);
   for (let y = 10; y <= 14; y++) for (const [x, z] of [[10, -32], [11, -32], [10, -31], [11, -31]]) S(x, y, z, y === 14 ? REDP : y === 13 ? CORE : DARK);
   // Wings, the engine that is left, and the stump of the one that tore off.
-  for (let z = -8; z <= 14; z++) for (let x = 13; x <= 27 - Math.max(0, z - 2) * .6; x++) for (const y of [15, 16]) for (const s of [-1, 1]) S(s * x, y, z, x > 24 - Math.max(0, z - 2) * .6 ? DARK : HULL);
+  for (let z = -8; z <= 14; z++) for (let x = 13; x <= 27 - Math.max(0, z - 2) * .6; x++) for (const y of [15, 16]) for (const s of [-1, 1]) if (s < 0 || x < 17 + 3 * hash2(z, y, 86)) S(s * x, y, z, x > 24 - Math.max(0, z - 2) * .6 ? DARK : HULL);      // the starboard wing broke off near the root
   for (let z = -L; z <= -14; z++) for (let x = 14; x <= 20; x++) for (let y = 10; y <= 16; y++) {
     const shell = x === 14 || x === 20 || y === 10 || y === 16 || z === -14;
     if (shell || z <= -L + 1) S(-x, y, z, z <= -L + 1 ? (shell ? DARK : EMBER) : HULL);
     if (z > -20 && (shell || z === -19) && x < 18) S(x, y, z, z === -19 ? DARK : HULL);
   }
   for (let z = -14; z <= -8; z++) for (let x = 14; x <= 19; x++) for (const s of [-1, 1]) S(s * x, 14, z, DARK);     // what holds the engines to the wings
-  // A mast on the roof.
-  for (let y = 24; y <= 33; y++) S(8, y, -20, METAL);
-  for (let x = 6; x <= 10; x++) for (let z = -22; z <= -18; z++) if (Math.abs(x - 8) + Math.abs(z + 20) === 2) S(x, 34, z, DARK); else if (Math.abs(x - 8) + Math.abs(z + 20) < 2) S(x, 33, z, METAL);
+  // The stump of the mast on the roof.
+  for (let y = 24; y <= 28; y++) S(8, y, -27, METAL);
+  // The screen beside the door that the ship's log is read from.
+  for (let x = -12; x <= -7; x++) for (let y = 11; y <= 17; y++) S(x, y, -L + 2, y > 12 && y < 17 && x > -12 && x < -7 ? CORE : DARK);
+  // Her nose ploughed the ground up in front of it: a bank of earth and broken rock.
+  for (let z = 22; z <= 46; z++) for (let x = -24; x <= 24; x++) {
+    const X = SHIP.x + x, Z = SHIP.z + z, out = Math.hypot(x / 1.3, z - 31) - 7, high = Math.round((1 - Math.abs(out - 3) / 8) * (6 + 4 * hash2(x >> 1, z >> 1, 87)));
+    if (out < 0 || beds[X + Z * MAPW] > 20) continue;
+    for (let k = 0, y = topAt(X, Z); k < high; k++, y++) { const i = at(X, y, Z); if (typeAt(i) === EMPTY) put(i, hash3(X >> 1, y >> 1, Z >> 1, 88) < .22 ? STONE : EARTH); }
+  }
+  settle(SHIP.x - 30, SHIP.x + 30, SHIP.z - L - 2, SHIP.z + L + 2, SHIP.y, 44);
+}
+// Takes away whatever in this box hangs on nothing: the crumbs that tearing a hull open leaves in the air.
+function settle(x0, x1, z0, z1, y0, y1) {
+  const seen = new Set(), list = [], built = t => SOLID[t] && t !== WALL;
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = at(x, y, z); if (built(typeAt(i)) && D6.some(d => typeAt(i + d) === WALL)) { seen.add(i); list.push(i); } }
+  for (let h = 0; h < list.length; h++) for (const d of D6) { const n = list[h] + d; if (!seen.has(n) && built(typeAt(n))) { seen.add(n); list.push(n); } }
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = at(x, y, z); if (built(typeAt(i)) && !seen.has(i)) put(i, EMPTY); }
 }
 
+// ---- What the crash left about ----
+// A box set down at any slant: its middle, its half sizes, its turn about the upright, its pitch and its roll. what(u, v, w) says what each
+// cube of it is made of, from the box's own middle, or 0. Where it goes into the ground, the ground under it is made firm, so it stands.
+function slab(cx, cy, cz, hw, hh, hd, yaw, pitch, roll, what) {
+  const R = Math.ceil(Math.hypot(hw, hh, hd)) + 1, sy = Math.sin(yaw), ky = Math.cos(yaw), sp = Math.sin(pitch), kp = Math.cos(pitch), sr = Math.sin(roll), kr = Math.cos(roll), cells = [], feet = [];
+  for (let y = -R; y <= R; y++) for (let z = -R; z <= R; z++) for (let x = -R; x <= R; x++) {
+    const a = x * ky - z * sy, c0 = x * sy + z * ky, b0 = y * kp + c0 * sp, w = c0 * kp - y * sp, u = a * kr + b0 * sr, v = b0 * kr - a * sr;
+    if (Math.abs(u) > hw || Math.abs(v) > hh || Math.abs(w) > hd) continue;
+    const t = what(u, v, w), X = Math.floor(cx) + x, Y = Math.floor(cy) + y, Z = Math.floor(cz) + z;
+    if (!inside(X, Y, Z) || Y < 2) continue;
+    if (Y <= topAt(X, Z)) feet.push([X, Z]);
+    if (Y >= topAt(X, Z)) cells.push([at(X, Y, Z), t, u, v, w]);
+  }
+  for (const [X, Z] of feet) if (beds[X + Z * MAPW] < topAt(X, Z)) firm(X, Z);
+  for (const [i, t] of cells) if (soft(i)) put(i, t);
+  for (let z = -R; z <= R; z++) for (let x = -R; x <= R; x++) used[Math.floor(cx) + x + (Math.floor(cz) + z) * MAPW] = 1;
+  return cells;
+}
+// A cargo container from the hold, thrown clear: a metal box with a red door at one end and a lamp inside. open: the door is gone.
+// Returns the cubes of its door. The player's own gear is in three of these (see LEVEL.gear).
+function cargoBox(x, z, yaw, pitch, roll, open, deep = 0) {
+  const hw = 5, hh = 5, hd = 9, doors = [], y = topAt(x, z) + 4 - deep;
+  const cells = slab(x, y, z, hw, hh, hd, yaw, pitch, roll, (u, v, w) => {
+    const edge = (Math.abs(u) > hw - 1.1) + (Math.abs(v) > hh - 1.1) + (Math.abs(w) > hd - 1.1);
+    if (!edge) return v > hh - 2.2 && Math.abs(u) < 1.2 && w < hd - 4 ? CORE : 0;
+    if (w > hd - 1.1 && Math.abs(u) <= hw - 1.1 && Math.abs(v) <= hh - 1.1) return open ? 0 : Math.abs(u) < .6 ? DARK : REDP;
+    return edge > 1 ? DARK : Math.abs(w + 1) % 5 < 1 ? DARK : Math.abs(v) < .6 ? REDP : METAL;
+  });
+  for (const [i, , u, v, w] of cells) if (!open && w > hd - 1.1 && Math.abs(u) <= hw - 1.1 && Math.abs(v) <= hh - 1.1) doors.push(i);
+  return doors;
+}
+let gearDoors = [];
+function openGear(n) {
+  const door = gearDoors[n];
+  if (!door) return;
+  gearDoors[n] = null;
+  let x = 0, y = 0, z = 0, k = 0;
+  for (const i of door) if (typeAt(i) === REDP || typeAt(i) === DARK) { x += i & XM; z += i >> XB & ZM; y += i >> YS; k++; put(i, EMPTY); }
+  if (k) events.push({ gear: n, x: x / k, y: y / k, z: z / k });
+}
+// The trunk of a tree the ship took the top off.
+function stump(x, z, tall) {
+  for (let a = -1; a <= 3; a++) for (let b = -1; b <= 3; b++) firm(x + a, z + b);
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let y = Math.max(1, topAt(x + a, z + b) - 2); y < topAt(x + a, z + b) + tall + Math.floor(5 * hash2(x + a, z + b, 89)); y++) hollow(at(x + a, y, z + b), WOOD);
+  for (let a = -2; a <= 4; a++) for (let b = -2; b <= 4; b++) used[x + a + (z + b) * MAPW] = 1;
+}
+function crashSite() {
+  const plate = (u, v, w) => Math.abs(v) > 1 ? 0 : Math.abs(w) % 5 < 1 ? DARK : HULL, jag = f => (u, v, w) => hash2(Math.round(u), Math.round(w), 90) < .12 + .5 * Math.max(0, Math.hypot(u, w) / f - .7) ? 0 : plate(u, v, w);
+  gearDoors = LEVEL.gear.map(([x, z, yaw, pitch, roll]) => cargoBox(x, z, yaw, pitch, roll, false));
+  cargoBox(108, 74, 2.3, .5, .2, true, 2); cargoBox(38, 128, .7, -.12, .45, true, 1);                       // two more, burst open and empty
+  // The starboard wing, standing on its broken end, and plates off her belly along the trench.
+  slab(112, topAt(112, 156) + 7, 156, 7, 1, 12, .5, .25, 1.05, plate);
+  for (const [x, z, a, b, yaw, pitch, roll] of [[90, 108, 4, 6, .6, .7, .2], [68, 88, 3, 5, 2.1, -.5, .4], [100, 62, 5, 4, 1.2, .3, -.8], [72, 58, 3, 6, .2, .9, .1], [42, 96, 4, 4, 1.7, .5, .6], [34, 146, 3, 5, .9, -.8, .3], [94, 132, 3, 4, 2.6, .4, -.6]])
+    slab(x, topAt(x, z) + 1, z, a, 1, b, yaw, pitch, roll, jag(Math.hypot(a, b)));
+  for (const [x, z, tall] of [[58, 60, 7], [106, 92, 9], [104, 54, 6], [48, 74, 8], [98, 118, 5]]) stump(x, z, tall);
+}
+
+const RAMP = 12;                                             // how many cubes out the ramp reaches
 // The door comes down a row at a time and the ramp grows out in front of it.
 function lowerRamp() { if (rampStage < 0) rampStage = 0; }
 function levelTick() {
@@ -268,13 +379,14 @@ function levelTick() {
     for (const i of gateCells) top = Math.max(top, i >> YS);
     gateCells = gateCells.filter(i => { if (i >> YS < top) return true; if (typeAt(i) === FIELD) put(i, EMPTY); return false; });
   }
-  if (rampStage < 0 || rampStage > 72 || tick % 2) return;
-  const row = DOOR.high - Math.floor(rampStage / 6);
-  if (rampStage % 6 === 0 && row >= DOOR.low) for (const i of doorCells) if (i >> YS === row) put(i, EMPTY);
+  if (rampStage < 0 || rampStage > 8 * RAMP || tick % 2) return;
+  const row = DOOR.high - Math.floor(rampStage / 6), rowOf = i => (i >> YS) - tiltOf((i & XM) - SHIP.x, (i >> XB & ZM) - SHIP.z);
+  if (rampStage % 6 === 0 && row >= DOOR.low) for (const i of doorCells) if (rowOf(i) === row) put(i, EMPTY);
   const k = Math.floor(rampStage / 8) + 1, z = SHIP.z - SHIP.long - k;                               // one more strip of ramp
-  if (rampStage % 8 === 0 && k <= 8) for (let x = -DOOR.half; x <= DOOR.half; x++) {
+  if (rampStage % 8 === 0 && k <= RAMP) for (let x = -DOOR.half; x <= DOOR.half; x++) {
     firm(SHIP.x + x, z);
-    for (let y = SHIP.y; y < SHIP.y + 2 - Math.floor((k - 1) / 4); y++) { const i = at(SHIP.x + x, y, z); if (passable(i) || KIND[typeAt(i)] === POWDER || typeAt(i) === TURF || typeAt(i) === EARTH) put(i, Math.abs(x) === DOOR.half ? DARK : HULL); }
+    const top = SHIP.y + Math.max(1, Math.round((2 + tiltOf(x, -SHIP.long)) * (1 - k / (RAMP + 1))));      // from the tilted deck down to the ground
+    for (let y = Math.max(SHIP.y, Math.abs(x) === DOOR.half ? 0 : top - 2); y < top; y++) { const i = at(SHIP.x + x, y, z); if (passable(i) || KIND[typeAt(i)] === POWDER || typeAt(i) === TURF || typeAt(i) === EARTH) put(i, Math.abs(x) === DOOR.half ? DARK : HULL); }
   }
   rampStage++;
 }
@@ -284,13 +396,13 @@ const KEEP = [];                                             // round places whe
 function clearOf(x, z, r) {                                  // is this spot free of the ship, the water, the ways through and everything built?
   if (Math.hypot((x - SHIP.x) / (30 + r), (z - SHIP.z) / (46 + r)) < 1) return false;
   if (Math.abs(x - SHIP.x) < 15 + r && z > 92 && z < 140) return false;
+  if (z > 48 - r && z < 140 && Math.abs(x - scarX(z)) < 18 + r) return false;
   if (Math.hypot(x - POND[0], z - POND[1]) < POND[2] + 4 + r) return false;
   const gd = Math.abs(x - streamX(z));
   if (gd < gorgeHalf(z) + 6 + r) return false;
   if (gd < 64 && (Math.abs(z - GORGE.gully) < 7 + r || Math.abs(z - GORGE.bridge - 3) < 7 + r)) return false;       // the gullies, and the road to the bridge
   if (Math.abs(x - GATE.x) < 34 && Math.abs(z - GATE.z) < GATE.half + 3 + r) return false;
-  for (const [bx, , bz] of BORE) if (Math.hypot(x - bx, z - bz) < 12 + r) return false;
-  for (const [bx, , bz] of BORE2) if (Math.hypot(x - bx, z - bz) < 12 + r) return false;
+  for (const line of [BORE, BORE2]) for (const [bx, , bz] of line) if (Math.hypot(x - bx, z - bz) < BORE_R + 5 + r) return false;
   for (const [fx, fz, hx, hz] of FLATS) if (Math.abs(x - fx) < hx + r && Math.abs(z - fz) < hz + r) return false;
   for (const [kx, kz, kr] of KEEP) if (Math.hypot(x - kx, z - kz) < kr + r) return false;
   return x > 8 && z > 8 && x < W - 9 && z < D - 9;
@@ -426,22 +538,22 @@ const LAYOUT = [
   // Inside the cargo bay.
   ['crate', 62, 146], ['woodCrate', 72, 147], ['drum', 63, 164], ['crate', 73, 165],
   // The crash site.
-  ['barrier', 50, 124], ['barrier', 86, 120], ['container', 96, 96], ['crate', 56, 128],
+  ['barrier', 50, 124], ['barrier', 86, 120], ['crate', 54, 132], ['woodCrate', 82, 104], ['crate', 76, 84], ['pallet', 88, 76], ['woodCrate', 58, 92], ['crate', 30, 112], ['log', 88, 62], ['log', 50, 64, 1],
   ['barrel', 100, 112], ['barrel', 140, 150], ['tank', 120, 84, 11], ['log', 130, 110],
-  ['wall', 110, 132, 1], ['wall', 196, 86, 1], ['tower', 150, 80], ['solar', 112, 160], ['tent', 190, 150], ['pallet', 164, 96],
+  ['wall', 110, 132, 1], ['wall', 196, 86, 1], ['tower', 150, 80], ['solar', 190, 176], ['tent', 190, 150], ['pallet', 164, 96],
   ['drum', 214, 120], ['barrel', 226, 76],
   // By the mouth of the bore.
-  ['crate', 252, 32], ['woodCrate', 250, 68], ['barrel', 226, 40],
+  ['crate', 252, 32], ['woodCrate', 226, 70], ['barrel', 226, 40],
   // The Ironwood.
-  ['crate', 336, 70], ['barrel', 450, 150], ['log', 390, 100], ['woodCrate', 500, 80], ['log', 440, 206], ['crate', 490, 204],
+  ['crate', 346, 70], ['barrel', 450, 150], ['log', 390, 100], ['woodCrate', 500, 80], ['log', 440, 206], ['crate', 490, 204],
   // The open ground between the stream and the camp.
   ['wall', 590, 170, 1], ['crate', 580, 150], ['barrel', 610, 190], ['log', 570, 110], ['container', 600, 96],
   // The raider camp: a fuel dump, stores, tents, two watchtowers behind the palisade.
   ['tower', 642, 62], ['tower', 642, 103],
   ['tent', 654, 52], ['tent', 670, 48], ['tent', 656, 116],
-  ['container', 680, 56], ['container', 650, 74, 1], ['crate', 662, 88], ['crate', 668, 92], ['woodCrate', 660, 100], ['pallet', 674, 80],
+  ['container', 672, 58], ['container', 650, 74, 1], ['crate', 662, 88], ['crate', 668, 92], ['woodCrate', 660, 100], ['pallet', 674, 80],
   ['barrel', 690, 78], ['barrel', 695, 80], ['barrel', 691, 84], ['drum', 696, 86], ['drum', 690, 90], ['tank', 664, 68, 11],
-  ['wall', 692, 116], ['solar', 676, 124], ['pipe', 670, 84], ['pipe', 691, 94, 1],
+  ['wall', 670, 119], ['solar', 668, 126], ['pipe', 670, 84], ['pipe', 685, 78, 1],
   // The boneyard.
   ['wall', 760, 100, 1], ['crate', 740, 130], ['barrel', 780, 160], ['container', 800, 110], ['log', 770, 60], ['tent', 812, 170], ['tower', 790, 140],
   // The beacon and its hill.
@@ -603,7 +715,7 @@ function lightBeacon() { const [x, z] = LEVEL.beacon; for (let y = topAt(x, z) +
 // ---- More pieces to build with ----
 // A bore: a round tunnel through anything, bedrock included, along a line of points [x, floor, z]. Ribs of bone ring it every few steps,
 // the way the worm left them, and glowing crystal grows on the walls to see by.
-function bore(points, r) {
+function bore(points, r, room) {
   const mid = [];
   for (let k = 0; k + 1 < points.length; k++) {
     const [ax, ay, az] = points[k], [bx, by, bz] = points[k + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az));
@@ -623,7 +735,7 @@ function bore(points, r) {
     const X0 = Math.round(cx), Z0 = Math.round(cz), floor = Math.round(fy), cy = floor + r * .62;
     if (k % 9 === 4) for (let y = floor; y <= cy + r + 1; y++) for (let Z = -R - 1; Z <= R + 1; Z++) for (let X = -R - 1; X <= R + 1; X++) {       // a rib
       const far = Math.hypot(X, y - cy, Z), along = X * dx + Z * dz, i = at(X0 + X, y, Z0 + Z);
-      if (Math.abs(along) >= .8 || far <= r - 1.6 || far >= r + 1 || !inside(X0 + X, y, Z0 + Z) || typeAt(i) !== EMPTY || Math.hypot(X0 + X - DEN[0], Z0 + Z - DEN[2]) < 16) continue;
+      if (Math.abs(along) >= .8 || far <= r - 1.6 || far >= r + 1 || !inside(X0 + X, y, Z0 + Z) || typeAt(i) !== EMPTY || Math.hypot(X0 + X - room[0], Z0 + Z - room[2]) < room[3] + 2) continue;
       let clear = true;                                    // a rib never sticks out into the next stretch of the bore, where it bends
       for (let j = Math.max(0, k - 8); j <= Math.min(mid.length - 1, k + 8) && clear; j++) clear = Math.hypot(X0 + X - mid[j][0], y - (Math.round(mid[j][1]) + r * .62), Z0 + Z - mid[j][2]) > r - 1.9;
       if (clear) put(i, BONE);
@@ -631,10 +743,10 @@ function bore(points, r) {
     if (k % 13 === 7) crystals(Math.round(cx - dz * (r - 1.5) * (k % 2 ? 1 : -1)), Math.round(cz + dx * (r - 1.5) * (k % 2 ? 1 : -1)), floor, 3 + k % 3);
   });
 }
-// A round chamber on a bore, with a pool in its floor.
-function den(x, fy, z, r) {
+// A round chamber on a bore, with a pool in its floor. flat: how much lower it is than a ball would be.
+function den(x, fy, z, r, flat = 1.25) {
   for (let y = fy - 1; y <= fy + r; y++) for (let Z = -r; Z <= r; Z++) for (let X = -r; X <= r; X++) {
-    const far = Math.hypot(X, (y - fy) * 1.25, Z) + (hash3(x + X, y, z + Z, 62) - .5), i = at(x + X, y, z + Z);
+    const far = Math.hypot(X, (y - fy) * flat, Z) + (hash3(x + X, y, z + Z, 62) - .5), i = at(x + X, y, z + Z);
     if (far > r || y < 1) continue;
     if (y >= fy) { if (typeAt(i) !== EMPTY) hollow(i, EMPTY); }
     else if (Math.hypot(X - 4, Z + 3) < 5) hollow(i, WATER);
@@ -879,9 +991,9 @@ function pylonPond(x, z) {
 }
 // The third is in a chamber off the second bore, between its two falls of earth.
 function pylonCave(x, fy, z0, z1) {
-  for (let z = z0; z <= z1 - 6; z++) for (let a = -3; a <= 3; a++) for (let y = fy; y <= fy + 9; y++) {
+  for (let z = z0; z <= z1 - 6; z++) for (let a = -6; a <= 6; a++) for (let y = fy; y <= fy + 11; y++) {
     const i = at(x + a, y, z);
-    if (Math.hypot(a, (y - fy - 4) * .8) < 4.2 + .8 * (hash3(x + a, y, z, 72) - .5) && typeAt(i) !== EMPTY) hollow(i, EMPTY);
+    if (Math.hypot(a, (y - fy - 4) * .9) < 6 + .8 * (hash3(x + a, y, z, 72) - .5) && typeAt(i) !== EMPTY) hollow(i, EMPTY);
   }
   den(x, fy, z1, 10);
   for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) hollow(at(x + a, fy - 1, z1 + b), DARK);
@@ -910,7 +1022,7 @@ function fort() {
     if (gateway) { hollow(at(X, F.top, z), DARK); if (!a) for (let y = topAt(X, z); y <= F.y + 6; y++) hollow(at(X, y, z), WOOD); continue; }
     wallAt(X, z, F.top + (a === 0 && z % 4 < 2 ? 2 : 0), stone(X, z));
   }
-  for (const Z0 of [F.north, F.south]) for (let x = F.wall; x <= 1000; x++) for (let b = 0; b < 2; b++) {
+  for (const Z0 of [F.north, F.south]) for (let x = F.wall; x <= W - 4; x++) for (let b = 0; b < 2; b++) {
     const Z = Z0 + b, patch = Z0 === F.south && x >= 968 && x <= 973;
     if (topAt(x, Z) > F.top) continue;
     wallAt(x, Z, F.top + (b === (Z0 === F.north ? 0 : 1) && x % 4 < 2 ? 2 : 0), patch ? y => (y > F.y + 8 ? STONE : EARTH) : stone(x, Z));
@@ -973,8 +1085,8 @@ function standPod({ x, y, z, big }) {
 }
 
 // An earth fall across a bore: it has to be dug through.
-function plug(x, z) {
-  for (let a = -3; a <= 3; a++) for (let b = -11; b <= 11; b++) for (let y = 1; y < 26; y++) { const i = at(x + a, y, z + b); if (typeAt(i) === EMPTY) put(i, EARTH); }
+function plug(x, z, turned) {
+  for (let a = -3; a <= 3; a++) for (let b = -BORE_R - 3; b <= BORE_R + 3; b++) for (let y = 1; y < 32; y++) { const i = turned ? at(x + b, y, z + a) : at(x + a, y, z + b); if (typeAt(i) === EMPTY) put(i, EARTH); }
 }
 function buildLevel() {
   if (landUp) liftHeights(-LIFT);
@@ -982,11 +1094,12 @@ function buildLevel() {
   used.fill(0); KEEP.length = 0; TARGETS.length = 0; LOADS.length = 0; GIANTS.length = 0;
   ground(); bed0.set(beds);
   ship();
+  crashSite();
   ruins(184, 58);
   wreck(140, 130);
   // Everything built, before the forest grows round it.
-  bore(BORE, 8); den(DEN[0], DEN[1], DEN[2], 14);
-  ribs(230, 50, 1, 0, 3, 13);
+  bore(BORE, BORE_R, [...DEN, 20]); den(DEN[0], DEN[1], DEN[2], 20, 1.05);
+  ribs(222, 50, 1, 0, 3, 15);
   // The gorge: the drawbridge on the road, the winch house upstream with its cable along the rim, and the giants at the narrows.
   drawbridge();
   winchHouse(Math.floor(LEVEL.winch[0]), GORGE.winch - 3);
@@ -995,8 +1108,9 @@ function buildLevel() {
   for (const b of [-9, -1, 7]) giant(Math.floor(rimX(GORGE.narrows + b + 2, -1)) - 7, GORGE.narrows + b);
   bunker(604, 128);
   // The boneyard: what is left of the worm lies in a line from the gate to where it went under the last ridge.
-  bore(BORE2, 8); for (const [x, z] of PLUGS) plug(x, z);
-  ribs(736, 100, 1, 0, 3, 12); ribs(776, 128, 0, 1, 3, 11); ribs(796, 176, 1, 0, 3, 12); ribs(812, 200, 1, 0, 2, 13);
+  bore(BORE2, BORE_R, [...DEN2, 18]); den(DEN2[0], DEN2[1], DEN2[2], 18, 1.05);
+  for (const [x, z, turned] of PLUGS) plug(x, z, turned);
+  ribs(736, 100, 1, 0, 3, 12); ribs(776, 128, 0, 1, 3, 11); ribs(796, 176, 1, 0, 3, 12); ribs(806, 200, 1, 0, 2, 15);
   for (const [x, z] of LEVEL.nest) claim(x, z, 12);
   claim(LEVEL.pod[0], LEVEL.pod[1] - 6, 20);
   for (const [x, z, kind] of LEVEL.nest) [mound, blister, hive][kind](x, z);
@@ -1006,8 +1120,8 @@ function buildLevel() {
   cable(687, 108, 700, 108); cable(700, 108, 700, 93);
   gate();
   // The stronghold: the pylons with their cables, then the fort round the beacon and the dome over it.
-  pylonTower(779, 60); pylonPond(752, 192); pylonCave(870, 4, 206, 221);
-  cable(788, 69, 788, 196); cable(766, 196, 830, 196); cable(830, 196, 836, 200);
+  pylonTower(779, 60); pylonPond(752, 192); pylonCave(852, 4, 207, 226);
+  cable(788, 69, 788, 196); cable(766, 196, 830, 196); cable(830, 196, 832, 200);
   fort(); alarmMast(930, 150);
   beacon(LEVEL.beacon[0], LEVEL.beacon[1]);
   claim(LEVEL.landing[0], LEVEL.landing[1], 13); landing(LEVEL.landing[0], LEVEL.landing[1], 11);
@@ -1035,8 +1149,6 @@ function buildLevel() {
   }
   for (const [x, z] of BLAST) if (clearOf(x, z, 1)) blastPod(x, z);
   for (const [x, z] of BULBS) if (clearOf(x, z, 2)) waterBulb(x, z);
-  // Fire in the notch behind the nose, where the ship came down.
-  for (let n = 0; n < 18; n++) { const x = SHIP.x - 14 + Math.floor(hash2(n, 5, 45) * 28), z = 214 + Math.floor(hash2(n, 6, 45) * 26), i = at(x, topAt(x, z), z); if (typeAt(i) === EMPTY) put(i, n % 4 ? EMBER : DARK); }
   raiseLand();
   for (const t of TARGETS) t[7] = Math.max(1, held(t));
   setSkin();

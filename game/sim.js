@@ -1786,7 +1786,7 @@ function pulse({ x, y, z, r, d, force = 1 }) {
   }
 }
 
-const COMMANDS = { shoot, smash, burn, plasma, fill, pool, dig, gibs, pulse, splash, spray, boom: b => { direct.push({ ...b, r0: b.r, r: b.exact ? b.r : Math.min(30, b.r * BLAST_SCALE) }); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
+const COMMANDS = { shoot, smash, burn, plasma, fill, pool, dig, gibs, pulse, splash, spray, boom: b => { direct.push({ ...b, r0: b.r, r: b.exact ? b.r : Math.min(30, b.r * BLAST_SCALE) }); blow(b.x, b.y, b.z, 0, 0); }, door: () => { lowerRamp(); }, gate: () => { openGate(); }, bridge: () => { runBridge(); }, gear: m => { if (typeof openGear === 'function') openGear(m.n); }, dome: () => { dropDome(); }, pod: m => { if (typeof standPod === 'function') standPod(m); }, beacon: () => { lightBeacon(); }, shove };
 function command(m) { const f = COMMANDS[m.k]; if (f) f(m); }
 
 // ---- Handing the picture to the page ----

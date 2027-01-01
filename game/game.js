@@ -21,6 +21,7 @@ const SOUNDS = { 1: 'stone', 2: 'stone', 3: 'wood', 6: 'glass', 19: 'glass', 23:
 // What the player is asked to do, in order.
 const STAGES = [
   { id: 'door', title: 'Open the cargo door', hint: 'The switch is beside the door.' },
+  { id: 'gear', title: 'Recover your gear', hint: 'It is in three cargo containers with red doors, thrown clear of the ship. Until then you have the kinetic pulse.' },
   { id: 'nest', title: 'Burn out the skitter nest', hint: 'A mound of them stands just north-east of the ramp. Its dry husk burns: run the gun hot and shoot it, and the fire eats in to the brood.' },
   { id: 'pass', title: 'Find a way under the ridge', hint: 'The beacon is far to the east, past this cliff. Something huge once bored under it, in the north-east.' },
   { id: 'cell', title: 'Find the power cell', hint: 'The beacon needs power. A cargo pod lies buried on the far side of the Ironwood, to the south-east.' },
@@ -41,7 +42,10 @@ const POSTS = [
   ['skitter', 151, 124, 'wreck'], ['skitter', 146, 137, 'wreck'],
   ['spit', 188, 62, 'ruins'], ['skitter', 176, 70, 'ruins'], ['skitter', 196, 74, 'ruins'],
   ['skitter', 228, 58, 'mouth'], ['skitter', 236, 44, 'mouth'],
-  ['skitter', 284, 64, 'bore', { from: 12 }], ['skitter', 292, 72, 'bore', { from: 12 }], ['skitter', 296, 62, 'bore', { from: 12 }], ['skitter', 288, 70, 'bore', { from: 12 }], ['spit', 334, 44, 'out'],
+  // Inside it: two on the way in, the pack in the chamber half way, and a spitter with one more on the way out.
+  ['skitter', 267, 86, 'bore', { from: 13 }], ['skitter', 275, 101, 'bore', { from: 13 }],
+  ['skitter', 281, 145, 'den', { from: 13 }], ['skitter', 293, 155, 'den', { from: 13 }], ['skitter', 298, 145, 'den', { from: 13 }], ['skitter', 285, 157, 'den', { from: 13 }],
+  ['spit', 305, 87, 'bore3', { from: 13 }], ['skitter', 313, 102, 'bore3', { from: 13 }], ['spit', 348, 44, 'out'],
   // The Ironwood: a hive by the way in, two mounds and a blister in the middle, the pod's guards in the far corner.
   ['flyer', 364, 92, 'wood', { nest: 3 }], ['flyer', 382, 108, 'wood', { nest: 3 }],
   ['skitter', 404, 110, 'nest', { nest: 0 }], ['skitter', 418, 122, 'nest', { nest: 0 }], ['skitter', 438, 136, 'nest', { nest: 1 }], ['skitter', 426, 120, 'nest', { nest: 1 }], ['spit', 408, 152, 'nest', { nest: 2 }], ['spit', 428, 150, 'nest', { nest: 2 }],
@@ -60,11 +64,13 @@ const POSTS = [
   ['spit', 744, 108, 'bones'], ['spit', 752, 96, 'bones'], ['flyer', 794, 122, 'bones', { nest: 5 }], ['flyer', 806, 134, 'bones', { nest: 5 }],
   ['skitter', 780, 150, 'ribs'], ['skitter', 790, 168, 'ribs'], ['skitter', 800, 160, 'ribs'], ['skitter', 772, 172, 'ribs'], ['spit', 794, 144, 'ribs'],
   ['spitter', 816, 188, 'mouth2'], ['skitter', 806, 204, 'mouth2'],
-  ['skitter', 868, 203, 'bore2', { from: 12 }], ['skitter', 872, 200, 'bore2', { from: 12 }], ['skitter', 892, 198, 'bore2', { from: 12 }],
+  ['skitter', 851, 152, 'bore2', { from: 13 }], ['skitter', 843, 137, 'bore2', { from: 13 }],
+  ['skitter', 858, 106, 'den2', { from: 13 }], ['skitter', 874, 104, 'den2', { from: 13 }], ['skitter', 866, 113, 'den2', { from: 13 }], ['spit', 866, 99, 'den2', { from: 13 }],
+  ['skitter', 880, 167, 'bore4', { from: 13 }], ['skitter', 888, 181, 'bore4', { from: 13 }],
   // The pylons: the tower's guard, the pond's, and what lives in the cave.
   ['sniper', 790, 74, 'tower', { hold: true }], ['pyro', 776, 76, 'tower'], ['slinger', 796, 58, 'tower'],
   ['spit', 722, 168, 'pond', { nest: 4 }], ['spit', 738, 150, 'pond', { nest: 4 }], ['skitter', 766, 206, 'pond'], ['skitter', 770, 184, 'pond'], ['skitter', 740, 204, 'pond'],
-  ['skitter', 866, 216, 'cave', { from: 12 }], ['skitter', 876, 224, 'cave', { from: 12 }], ['skitter', 872, 214, 'cave', { from: 12 }], ['skitter', 864, 226, 'cave', { from: 12 }],
+  ['skitter', 848, 221, 'cave', { from: 12 }], ['skitter', 858, 229, 'cave', { from: 12 }], ['skitter', 854, 219, 'cave', { from: 12 }], ['skitter', 846, 231, 'cave', { from: 12 }],
   // The last hill: the approach, the brute that keeps the gate from outside, and the stronghold. Whoever is inside the dome waits until it falls.
   ['sniper', 926, 170, 'hill', { hold: true }], ['slinger', 938, 158, 'hill'], ['slinger', 944, 152, 'hill'], ['pyro', 922, 138, 'hill'],
   ['brute', 924, 100, 'keeper'], ['slinger', 954, 90, 'fort', { dome: true }], ['slinger', 962, 74, 'fort', { dome: true }], ['slinger', 962, 106, 'fort', { dome: true }],
@@ -77,14 +83,14 @@ const lift1 = () => G.mission ? 0 : LIFT;                  // the same for a hei
 // Enemies that come out of the ground when the player walks into a place: x, z, how near, how many, what.
 const AMBUSHES = [[400, 100, 14, 4, 'skitter'], [770, 140, 16, 5, 'skitter']];
 // Supplies lying about. Melters (acid) and arc casters lie along the road, an arc caster near each stretch of water; the freezer and the bomber are in the camp.
-const CACHES = [['melter', 204, 78], ['arc', 198, 112], ['melter', 452, 100], ['arc', 502, 196], ['melter', 748, 112], ['arc', 826, 190], ['melter', 932, 176],
-  ['medkit', 150, 110], ['ammo', 200, 70], ['ammo', 244, 62], ['ammo', 294, 74],
-  ['ammo', 340, 56], ['medkit', 380, 110], ['medkit', 430, 160], ['ammo', 470, 160], ['ammo', 500, 200], ['medkit', 506, 176], ['freezer', LEVEL.gully[0] + 6, LEVEL.gully[1]], ['ammo', 498, 70],
-  ['medkit', 580, 196], ['ammo', 610, 140], ['ammo', 664, 90], ['medkit', 682, 60], ['freezer', 668, 104], ['bomber', 676, 76],
-  ['medkit', 724, 90], ['ammo', 770, 110], ['medkit', 806, 180], ['ammo', 826, 196],
+const CACHES = [['melter', 204, 78], ['arc', 198, 112], ['melter', 452, 100], ['arc', 502, 196], ['melter', 748, 112], ['arc', 814, 190], ['melter', 932, 176],
+  ['medkit', 150, 110], ['ammo', 200, 70], ['ammo', 244, 62], ['ammo', 283, 153, 13 + LIFT], ['medkit', 304, 117, 13 + LIFT],
+  ['ammo', 350, 56], ['medkit', 380, 110], ['medkit', 430, 160], ['ammo', 470, 160], ['ammo', 500, 200], ['medkit', 506, 176], ['freezer', LEVEL.gully[0] + 6, LEVEL.gully[1]], ['ammo', 498, 70],
+  ['medkit', 580, 196], ['ammo', 610, 140], ['ammo', 664, 90], ['medkit', 664, 80], ['freezer', 668, 104], ['bomber', 676, 76],
+  ['medkit', 724, 90], ['ammo', 770, 110], ['medkit', 806, 180], ['ammo', 816, 196], ['ammo', 870, 111, 13 + LIFT],
   ['medkit', 914, 190], ['ammo', 930, 150], ['medkit', 952, 86], ['ammo', 970, 54], ['ammo', 950, 70], ['medkit', 972, 74]];
 // Where the player comes back to after going down: x, z, name. One at the way into each area, and none between.
-const CHECKS = [[SHIP.x, 122, 'the crash site'], [334, 47, 'the Ironwood'], [582, 190, 'the far rim'], [716, 84, 'the gate'], [912, 196, 'the last hill']];
+const CHECKS = [[SHIP.x, 122, 'the crash site'], [346, 47, 'the Ironwood'], [582, 190, 'the far rim'], [716, 84, 'the gate'], [920, 196, 'the last hill']];
 // Places off the road that are worth finding: x, z, how near counts, what it is called, what lies there.
 const SECRETS = [
   [LEVEL.pylons[2][0] + 3, LEVEL.pylons[2][2] + 7, 6, 'The worm\'s larder', ['bomber', 'medkit']],
@@ -107,6 +113,10 @@ const ALTS = {
   plasma: { name: 'Plasma cutter', ammo: 70, gap: .09 }    // found: hotter than fire. It burns sand away and fuses the sand round the hole into glass
 };
 G.ALTS = ALTS;
+// ---- The marshal's own gear ----
+// On level one it is lost in the crash and lies in three cargo containers by the ship, in the order of LEVEL.gear. has: the name in G.has.
+const GEAR = [{ kind: 'mg7', has: 'gun', name: 'MG-7', where: 'Your gun' }, { kind: 'nades', has: 'nades', name: 'Grenades', where: 'Your grenades' }, { kind: 'belt', has: 'belt', name: 'Grenade belt', where: 'Your belt' }];
+const geared = () => GEAR.every(g => G.has[g.has]);
 // ---- The special belt: four things to throw, one of them in hand ----
 // oil: a slick that one spark turns into a wall of fire. acid: a splash that eats into what it lands on. coil: it lies there and
 // arcs at whatever is near, and through any water. frost: it freezes what stands near, makes a sheet of water, and puts fire out.
@@ -169,7 +179,7 @@ function newPlayer() {
   const [x, y, z] = LEVEL.start;
   return { x, y, z, vx: 0, vy: 0, vz: 0, half: 1.5, tall: 9, step: 3, jump: 46, ground: false, wet: 0, fell: 0, yaw: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw, pitch: 0,
     walk: 0, swing: 0, aim: 0, act: 0, kick: 0, t: 0, hp: 100, shield: 100, calm: 9, heat: 0, cool: 0, quiet: 9, venting: 0, low: 0, crouch: false,
-    nades: 3, belt: { ...STOCK[G.levelNo] || STOCK[1] }, special: 'oil', melee: 0, steam: 0, nadeWait: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0, alt: null, gun: 0, face: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw };
+    nades: G.mission ? 3 : 0, belt: G.mission ? { ...STOCK[G.levelNo] || STOCK[1] } : { oil: 0, acid: 0, coil: 0, frost: 0 }, special: 'oil', melee: 0, steam: 0, nadeWait: 0, chill: 0, dead: false, lit: 1, crush: 0, lastHurt: 0, alt: null, gun: 0, face: LEVEL.yaw === undefined ? Math.PI : LEVEL.yaw };
 }
 G.player = newPlayer();
 
@@ -382,16 +392,20 @@ function begin() {
   tell({ paused: false });
   Sound.music(true, 0);
   if (G.phase === 'intro' && !G.msg && G.mission) say(...G.mission.intro, 6);
-  else if (G.phase === 'intro' && !G.msg) say('Ironwood', 'The ship is down and nobody knows where. Open the cargo door when you are ready.', 6);
+  else if (G.phase === 'intro' && !G.msg) say('Ironwood', 'Open the cargo door when you are ready.', 5);
+  if (!G.time) readLog();
 }
+// The crashed ship tells the marshal what the mission was and what it is now. Asked for again at the screen by the door.
+function readLog() { if (!G.mission) Story.play('crash'); }
 function pause(on) {
-  if (on && G.state === 'play') { G.state = 'pause'; show('pause'); tell({ paused: true }); Sound.music(false); Sound.beam(-1); if (locked) document.exitPointerLock(); }
-  else if (!on && G.state === 'pause') { G.state = 'play'; show(null); tell({ paused: false }); Sound.music(true, G.level || 0); lock(); }
+  if (on && G.state === 'play') { G.state = 'pause'; show('pause'); Story.pause(); tell({ paused: true }); Sound.music(false); Sound.beam(-1); if (locked) document.exitPointerLock(); }
+  else if (!on && G.state === 'pause') { G.state = 'play'; show(null); Story.resume(); tell({ paused: false }); Sound.music(true, G.level || 0); lock(); }
 }
 function finish(won) {
   if (G.state !== 'play') return;
   G.state = won ? 'won' : 'lost';
   if (!won) G.downs++;
+  Story.stop();
   Sound.music(false); Sound.beam(-1); won ? Sound.win() : Sound.lose();
   const burned = G.nest.filter(n => !n.alive).length;
   // The rating: quick, unhurt, thorough. Nine points to be had.
@@ -436,6 +450,7 @@ function restart() {
   G.kills = 0; G.time = 0; G.phase = 'intro'; G.intro = true; G.seen.clear();
   newJourney();
   G.state = 'play'; show(null); lock(); Sound.start(); Sound.music(true, 0);
+  readLog();
 }
 // Up again at the last checkpoint. The map stays as it was left; enemies that were chasing go back to where they live.
 function revive() {
@@ -525,9 +540,11 @@ $('retry').onclick = revive;
 $('again').onclick = restart;
 $('restart').onclick = restart;
 // Sound, mouse speed and difficulty are remembered on this device, where the browser allows it.
-const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1 })); } catch { /* not allowed here */ } };
+const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, voice: Story.voice })); } catch { /* not allowed here */ } };
+function setVoice(on) { Story.voice = on; $('voice').textContent = 'Spoken read-outs: ' + (on ? 'on' : 'off'); $('voice').setAttribute('aria-pressed', on); }
+$('voice').onclick = () => { setVoice(!Story.voice); keep(); };
 function setHard(h) { G.hard = h; for (const b of document.querySelectorAll('[data-hard]')) b.classList.toggle('on', +b.dataset.hard === h); }
-try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
+try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
 setHard(G.hard);
 for (const b of document.querySelectorAll('[data-hard]')) b.onclick = () => { setHard(+b.dataset.hard); keep(); };
 $('vol').oninput = e => { Sound.volume = e.target.value / 100; keep(); };
@@ -717,8 +734,10 @@ function vent() {
   P.venting = .45 + P.heat * .9; P.ventFrom = P.heat; P.ventFor = P.venting; Sound.vent();
 }
 // The right mouse button throws a grenade. G throws the special in hand; the mouse wheel, or H, puts the next one in hand.
+const lacking = n => say('', GEAR[n].where + (n === 0 || n === 2 ? ' is' : ' are') + ' in a cargo container near the ship', 2);
 function grenade(kind) {
   const P = G.player;
+  if (!kind && !G.has.nades && !P.dead) { lacking(1); return; }
   if (P.dead || (kind ? P.belt[kind] : P.nades) < 1 || P.nadeWait > 0) return;
   if (kind) P.belt[kind]--; else P.nades--;
   P.nadeWait = .8;
@@ -731,6 +750,7 @@ function grenade(kind) {
 function switchSpecial(from, way = 1) {
   const P = G.player, k = KINDS.indexOf(P.special), next = [1, 2, 3].map(n => KINDS[(k + n * way + 4) % 4]).find(q => P.belt[q] > 0);
   if (P.dead) return;
+  if (!G.has.belt) { lacking(2); return; }
   if (!next) { say('', P.belt[P.special] > 0 ? 'Only ' + BELT[P.special].many + ' on the belt' : 'The special belt is empty', 1.5); return; }
   P.special = next; P.specialAt = G.time; Sound.ui();
   if (from) say('', 'No ' + BELT[from].many + ' left: ' + BELT[next].name.toLowerCase() + ' in hand', 2);
@@ -738,12 +758,13 @@ function switchSpecial(from, way = 1) {
 function special() {
   const P = G.player;
   if (P.dead || P.nadeWait > 0) return;
+  if (!G.has.belt) { lacking(2); return; }
   if (P.belt[P.special] > 0) grenade(P.special); else switchSpecial(P.special);
 }
 // One more of a kind on the belt. Returns false if it holds as many as it can.
 function stow(kind, n = 1) {
   const P = G.player;
-  if (P.belt[kind] >= BELT_MOST) return false;
+  if (!G.has.belt || P.belt[kind] >= BELT_MOST) return false;      // without the belt there is nowhere to hang it: it stays where it lies
   P.belt[kind] = Math.min(BELT_MOST, P.belt[kind] + n);
   if (P.belt[P.special] < 1) P.special = kind;
   tipOnce('belt', 'The special belt', Keys.short('special') + ' throws the special in hand, the mouse wheel switches between oil, acid, a shock coil and frost. Monsters drop a charge of what they use.');
@@ -861,7 +882,9 @@ function liveStep(dt) {
 function usable() {
   const P = G.player, near = (p, r) => Math.hypot(P.x - p[0], P.z - p[2]) < r;
   if (G.mission) return G.mission.usable(P, near);
-  if (!G.opened && near(LEVEL.panel, 13)) return ['door', 'Lower the ramp'];
+  if (!G.doorDown && near(LEVEL.panel, 13)) return ['door', 'Lower the ramp'];
+  if (near(LEVEL.log, 7) && !Story.now) return ['log', 'Play the ship\'s log again'];
+  for (let n = 0; n < G.gear.length; n++) if (!G.gear[n] && near([gearDoor(n)[0], 0, gearDoor(n)[1]], 8)) return ['gear' + n, 'Open the container'];
   if (!G.has.cell && near(LEVEL.cell, 6.5) && Math.abs(P.y - LEVEL.cell[1]) < 9) return ['cell', 'Take the power cell'];
   if (!G.has.heavy && near(LEVEL.locker, 7)) return ['heavy', 'Open the locker'];
   if (!G.bridged && near(LEVEL.winch, 7) && Math.abs(P.y - LEVEL.winch[1]) < 8) return ['winch', 'Throw the winch'];
@@ -869,13 +892,19 @@ function usable() {
   if (G.rescue && G.rescue.landed && !G.rescue.aboard && Math.min(Math.hypot(P.x - G.ship.x, P.z - G.ship.z), Math.hypot(P.x - G.ship.x, P.z - G.ship.z - 16)) < 13) return ['board', 'Board the rescue ship'];
   return null;
 }
+// The middle of a gear container's door.
+const gearDoor = n => { const [x, z, turn] = LEVEL.gear[n]; return [x + Math.sin(turn) * 9, z + Math.cos(turn) * 9]; };
 function use() {
   const u = usable();
   if (!u) return;
   if (G.mission && G.mission.use(u[0])) return;
   if (u[0] === 'door') {
-    G.cmds.push({ k: 'door' }); G.opened = true; G.intro = false; G.phase = 'out';
+    G.cmds.push({ k: 'door' }); G.doorDown = G.opened = true; G.intro = false; G.phase = 'out';
     Sound.door();
+  } else if (u[0] === 'log') readLog();
+  else if (u[0].startsWith('gear')) {
+    const n = +u[0].slice(4);
+    G.gear[n] = 1; G.cmds.push({ k: 'gear', n }); Sound.door();
   } else if (u[0] === 'cell') {
     G.has.cell = true; Sound.pickup();
     const c = LEVEL.cell;
@@ -889,7 +918,7 @@ function use() {
   } else if (u[0] === 'winch') {
     G.bridged = true; G.cmds.push({ k: 'bridge' });
     Sound.door(); Sound.pickup();
-    say('The bridge is running out', 'Downstream, to the south. The far rim will have heard it.', 5);
+    say('The bridge is extending', 'Downstream, to the south. The far rim will have heard it.', 5);
     for (const e of G.enemies) if (e.idle && e.post && (e.post.group === 'far' || e.post.group === 'ford')) e.wakeIn = rand(1, 4);
   } else if (u[0] === 'beacon') {
     G.lit = true; G.cmds.push({ k: 'beacon' });
@@ -970,7 +999,8 @@ function playerStep(dt) {
   } else if (fireHeld && P.gun === 1 && P.alt) {
     if (P.cool <= 0) { P.cool = ALTS[P.alt.kind].gap; fireAlt(); }
     if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5);
-  } else if (fireHeld) {
+  } else if (fireHeld && !G.has.gun) melee();                  // no gun yet: the trigger finger has the pulse
+  else if (fireHeld) {
     if (P.cool <= 0) {
       fire(); P.cool = Math.max(P.cool, -dt) + 1 / 11.5; P.heat += .021; P.quiet = 0;       // about 4 seconds of steady fire to overheat
       if (P.heat >= 1) { P.heat = 1; P.venting = P.ventFor = 2; P.ventFrom = 1; Sound.hot(); Sound.vent(); say('', 'Gun overheated', 1.5); }
@@ -978,7 +1008,7 @@ function playerStep(dt) {
   } else { P.cool = Math.max(P.cool, 0); if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5); }
 
   // Shields come back when nothing has hit them for a while. Health comes back only as far as the top of the third it is in.
-  if (P.nades < 3 && (P.nadeBack = (P.nadeBack || 0) + dt) > 25) { P.nades++; P.nadeBack = 0; }
+  if (G.has.nades && P.nades < 3 && (P.nadeBack = (P.nadeBack || 0) + dt) > 25) { P.nades++; P.nadeBack = 0; }
   P.melee = Math.max(0, P.melee - dt); P.steam -= dt;
   if ((P.heat > .04 || P.venting > 0) && World.mat(Math.floor(P.x), Math.floor(P.y + 1), Math.floor(P.z)) === 8) {       // standing in water: the gun is cool at once, in a cloud of steam
     if (P.steam < 0 && (P.heat > .25 || P.venting > 0)) { P.steam = .5; G.cmds.push({ k: 'fill', x: P.x, y: P.y + 4, z: P.z, r: 2.6, t: 15 }); Sound.vent(); tipOnce('wet', 'Water', 'Standing in water cools the gun at once.'); }
@@ -997,8 +1027,11 @@ function playerStep(dt) {
     p.t += dt;
     if (p.gone && p.gone < G.time) { G.pickups.splice(k, 1); continue; }
     if (p.y > 1 && !World.feel(Math.floor(p.x), Math.floor(p.y - .2), Math.floor(p.z))) p.y -= 20 * dt;
-    if (Math.hypot(p.x - P.x, p.z - P.z) > PICK_REACH || Math.abs(p.y - P.y - 3) > PICK_REACH * 1.9) continue;
-    if (p.kind === 'medkit') { if (P.hp >= 100) continue; P.hp = Math.min(100, P.hp + 45); say('', 'Health restored', 2); }
+    if (Math.hypot(p.x - P.x, p.z - P.z) > (p.wait ? 7 : PICK_REACH) || Math.abs(p.y - P.y - 3) > PICK_REACH * 1.9) continue;
+    if (p.wait > p.t) continue;
+    const own = GEAR.find(g => g.kind === p.kind);
+    if (own) takeGear(own);
+    else if (p.kind === 'medkit') { if (P.hp >= 100) continue; P.hp = Math.min(100, P.hp + 45); say('', 'Health restored', 2); }
     else if (ALTS[p.kind]) {
       const A = ALTS[p.kind];
       if (P.alt && P.alt.kind !== p.kind) { if (!G.offer) G.offer = p; continue; }       // a different gun waits to be asked for
@@ -1012,12 +1045,30 @@ function playerStep(dt) {
     else if (BELT[p.kind]) { if (!stow(p.kind, p.n || 1)) continue; say('', BELT[p.kind].name + ': ' + P.belt[p.kind] + ' on the belt', 1.6); }
     else {                                                       // a box: grenades, and two specials of the kinds this level's monsters cannot stand, the scarcest first
       const want = (REFILL[G.levelNo] || REFILL[1]).filter(q => P.belt[q] < BELT_MOST).sort((a, b) => P.belt[a] - P.belt[b]).slice(0, 2);
-      if (P.nades >= 5 && !want.length) continue;
-      P.nades = Math.min(5, P.nades + 2); for (const q of want) stow(q);
-      say('', ['Grenades', ...want.map(q => BELT[q].name.toLowerCase())].join(', '), 2.2);
+      if (!G.has.belt) want.length = 0;
+      if ((P.nades >= 5 || !G.has.nades) && !want.length) continue;
+      if (G.has.nades) P.nades = Math.min(5, P.nades + 2); for (const q of want) stow(q);
+      say('', [...G.has.nades ? ['Grenades'] : [], ...want.map(q => BELT[q].name.toLowerCase())].join(', '), 2.2);
     }
     Sound.pickup(); G.pickups.splice(k, 1);
   }
+}
+// A piece of the marshal's own gear, out of its container.
+function takeGear(g) {
+  const P = G.player;
+  G.has[g.has] = true;
+  if (g.has === 'gun') { P.gun = 0; P.heat = 0; } else if (g.has === 'nades') P.nades = Math.max(P.nades, 3); else for (const k of KINDS) P.belt[k] = Math.max(P.belt[k], STOCK[1][k]);
+  const words = { gun: 'The ' + Keys.short('fire') + ' button fires it. It never runs dry, but it overheats.', nades: Keys.short('grenade') + ' throws one. It goes off where it lands.', belt: 'Oil, acid, a shock coil and frost. ' + Keys.short('special') + ' throws one, the mouse wheel switches.' };
+  const left = GEAR.filter(q => !G.has[q.has]).length;
+  say(g.name, words[g.has] + (left ? ' ' + left + (left === 1 ? ' container' : ' containers') + ' to go.' : ''), 4.5);
+  Fx.light([P.x, P.y + 5, P.z], 30, [.5, 1.6, 2], .4);
+}
+// A container's door has come off: what was in it stands in the opening. b.gear: which one.
+function onGear(b) {
+  const q = LEVEL.gear[b.gear], out = [Math.sin(q[2]), Math.cos(q[2])];
+  G.pickups.push({ kind: GEAR[b.gear].kind, x: b.x + out[0] * .5, y: b.y - 1, z: b.z + out[1] * .5, t: 0, wait: .7 });
+  Fx.burst([b.x, b.y, b.z], 26, { c: [1, .8, .45], c2: [.8, .3, .2], speed: 30, dir: [out[0], .2, out[1]], wide: .5, life: .6, size: .3 });
+  Fx.light([b.x, b.y, b.z], 34, [1, 1.4, 1.6], .6);
 }
 // The first time each weakness tells, say so.
 G.sawWeak = (type, how) => tipOnce('weak-' + type, 'Weakness', Enemies.TYPES[type].name + 's cannot stand ' + Enemies.WEAK_WORDS[how] + ': it does double damage to them.');
@@ -1169,6 +1220,7 @@ function onSplash(b) {
 function onBlast(b) {
   if (G.state !== 'play' && G.state !== 'won' && G.state !== 'lost') return;
   if (b.splash) { onSplash(b); return; }
+  if (b.gear !== undefined) { if (G.state === 'play') onGear(b); return; }
   if (b.fell !== undefined) {                                  // a giant going over: a crack as it starts, and the ground shakes as it lands
     const far = Math.hypot(b.x - G.player.x, b.z - G.player.z);
     if (b.fell) { Sound.stomp(far * .4); Sound.boom(5, far); G.shake = Math.max(G.shake, clamp(1.2 - far / 90, 0, 1)); Fx.burst([b.x, b.y, b.z], 40, { c: MATS[3].rgb, speed: 26, up: 10, life: .9, size: .4, glow: 0 }); Enemies.noise(b.x, b.z, 120); }
@@ -1215,7 +1267,8 @@ function crush(moving) {
 function newJourney() {
   G.stage = 0; G.opened = false; G.through = false; G.through2 = false; G.over = false; G.bridged = false; G.lit = false; G.endIn = 0; G.rescue = null; G.ship = null; G.downs = 0; G.check = null;
   G.debugRun = !!G.invuln;                                   // a run with invulnerability on at any time sets no records (see finish)
-  G.has = { cell: false, heavy: false };
+  { const own = !!G.mission; G.has = { cell: false, heavy: false, gun: own, nades: own, belt: own }; }      // level one starts with nothing in hand
+  G.doorDown = false; G.gear = LEVEL.gear && !G.mission ? LEVEL.gear.map(() => 0) : []; Story.stop();
   G.gen = { hp: 260, top: 260, hit: 0 };
   G.pylon = LEVEL.pylons.map(() => ({ hp: 120, top: 120, hit: 0 })); G.domeDown = false; G.mechDead = false; G.alarm = { state: 'quiet', t: 0, beep: 0 }; G.took = 0; G.secrets = SECRETS.map(() => false);
   G.nest = LEVEL.nest.map(([x, z, kind], i) => ({ x, z, kind, alive: true, left: 1, brood: i === FIRST_NEST ? 6 : 10, next: 4 }));
@@ -1347,6 +1400,7 @@ function rescueStep(dt) {
     // Up and away, the player inside. The level ends when the ship is clear of the trees.
     R.up += dt;
     const k = smooth(0, 5, R.up);
+    shipGun(dt);
     S.ramp = clamp(1 - R.up * 1.5, 0, 1); S.air = clamp(R.up, 0, 1); S.lean = -.18 * k;
     S.y = S.ground + k * k * 70; S.z -= dt * 30 * k * k;
     P.x = S.x; P.z = S.z; P.y = S.y + 3; P.vx = P.vy = P.vz = 0;
@@ -1374,7 +1428,7 @@ function rescueStep(dt) {
       const k = clamp(1 - left / RESCUE.down, 0, 1), fall = 1 - (1 - k) * (1 - k);
       S.y = S.ground + (1 - fall) * 130; S.z = LEVEL.landing[1] - (1 - smooth(0, .7, k)) * 120;
       S.air = 1; S.lean = .22 * (1 - smooth(.2, .8, k)); S.ramp = 0;
-      if (!R.told) { R.told = true; say('', 'The ship is coming in. Clear the pad.', 3.5); Sound.alarm(); }
+      if (!R.told) { R.told = true; say('', 'The ship is coming in with its gun running. Clear the pad.', 3.5); Sound.alarm(); }
       if (k > .55 && (R.dust -= dt) < 0) { R.dust = .08; dustRing(S, smooth(.55, 1, k)); }
       Fx.light([S.x, S.y + 2, S.z], 60, [.5, 1.3, 1.6], .12);
     }
@@ -1387,11 +1441,61 @@ function rescueStep(dt) {
       say('The ship is down', 'Get to the ramp.', 5);
     }
   } else S.ramp = Math.min(1, S.ramp + dt * .9);
+  if (S.shown) shipGun(dt);
   // The waves. Too many awake at once and the next one holds back a little.
   if ((R.next -= dt) <= 0) {
     if (R.held || G.enemies.reduce((n, e) => n + (e.idle ? 0 : 1), 0) >= 15) { R.next = 3; return; }     // the mech brings its own help
     sendWave(WAVES[R.landed ? WAVES.length - 3 + R.wave % 3 : Math.min(R.wave, WAVES.length - 1)]);
     R.wave++; R.next = R.landed ? RESCUE.later : RESCUE.gap;
+  }
+}
+// The heavy machine gun under the ship's nose. It finds its own targets, as the ship comes in, on the pad and on the way up: the nearest
+// raider it can see. It fires in bursts, and the marshal is never in its way.
+const GUN = { reach: 150, turn: 4.5, gap: .09, burst: 1.3, rest: .45, hurt: 13 };
+function shipGun(dt) {
+  const S = G.ship, g = S.gun ||= { yaw: S.yaw, pitch: 0, look: 0, cool: 0, burst: GUN.burst, kick: 0, who: null, kills: 0 };
+  [g.x, g.y, g.z] = Models.point('shuttle', S, 0, [0, -1.4, 13]);
+  const o = [g.x, g.y, g.z];
+  g.kick = Math.max(0, g.kick - dt * 12); g.cool -= dt;
+  if ((g.look -= dt) < 0 || (g.who && g.who.dead)) {
+    g.look = .35; g.who = null;
+    let far = GUN.reach;
+    for (const e of G.enemies) { if (e.dead) continue; const c = Enemies.chest(e), l = Math.hypot(c[0] - o[0], c[1] - o[1], c[2] - o[2]); if (l < far && World.sees(o, c)) { far = l; g.who = e; } }
+  }
+  const e = g.who;
+  if (!e) { g.burst = GUN.burst; g.pitch = mix(g.pitch, 0, Math.min(1, dt * 2)); return; }
+  const c = Enemies.chest(e), v = [c[0] + (e.vx || 0) * .05 - o[0], c[1] - o[1], c[2] + (e.vz || 0) * .05 - o[2]], flat = Math.hypot(v[0], v[2]), yaw = Math.atan2(v[0], v[2]), pitch = Math.atan2(v[1], flat);
+  g.yaw = turnTo(g.yaw, yaw, GUN.turn * dt); g.pitch = turnTo(g.pitch, pitch, GUN.turn * dt);
+  if (Math.abs(turnTo(0, yaw - g.yaw, 9)) > .09 || Math.abs(pitch - g.pitch) > .09 || g.cool > 0) return;
+  if ((g.burst -= GUN.gap) < 0) { g.burst = GUN.burst; g.cool = GUN.rest; return; }
+  g.cool = GUN.gap; g.kick = 1; g.side = -(g.side || 1);
+  const cp = Math.cos(g.pitch), f = [Math.sin(g.yaw) * cp, Math.sin(g.pitch), Math.cos(g.yaw) * cp], m = Models.point('shipgun', g, 1, [g.side, 0, 11]), w = .014;
+  const d = unit([f[0] + rand(-w, w), f[1] + rand(-w, w), f[2] + rand(-w, w)]), hit = World.ray(m, d, GUN.reach + 30);
+  let t = hit ? hit.t : GUN.reach + 30, who = null;
+  for (const q of G.enemies) { if (q.dead) continue; const tb = World.hitBox(m, d, q, .3); if (tb >= 0 && tb < t) { t = tb; who = q; } }
+  const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
+  if (who) { Enemies.damage(who, GUN.hurt, d, end); if (who.dead) g.kills++; Fx.burst(end, 4, { c: who.T.col, c2: [1, .8, .3], speed: 18, dir: [-d[0], .4, -d[2]], life: .4, size: .24 }); }
+  else if (hit) { G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: 1.6 }); Fx.burst(end, 3, { c: MATS[hit.m].rgb, speed: 15, dir: [hit.n[0], hit.n[1] + .4, hit.n[2]], life: .45, size: .26, glow: 0 }); }
+  Fx.tracer(m, end, [1, .62, .25], .16, .07); Fx.cube(m, .9 + rand(.5), [1, .85, .5], 2); Fx.light(m, 26, [2, 1.4, .6], .07);
+  Sound.heavyGun(Math.hypot(m[0] - G.player.x, m[1] - G.player.y, m[2] - G.player.z) * .6);
+}
+// ---- The crash site ----
+// What still burns and sparks about the wreck. None of it is fire that spreads: it is only drawn, so it costs next to nothing.
+function crashStep(dt) {
+  const P = G.player;
+  if (G.mission || Math.hypot(P.x - SHIP.x, P.z - 120) > 170) return;
+  for (const q of LEVEL.fires) {
+    if (q[1] === null) q[1] = World.floorAt(q[0], q[2], q[4] || 40, 2) + .5;
+    const size = q[3], at = [q[0] + rand(-size, size), q[1] + rand(size * .4), q[2] + rand(-size, size)];
+    if (Math.random() < dt * 26) Fx.burst(at, 1, { c: [1, .5, .12], c2: [1, .8, .3], speed: 2, up: 7 + size * 2, life: .7, size: .32 * size, g: -6 });
+    if (Math.random() < dt * 15) Fx.burst([at[0], at[1] + size * 2, at[2]], 1, { c: [.09, .085, .08], c2: [.16, .15, .14], speed: 2.5, dir: [.5, 0, .2], up: 9, life: 4, size: .36 * size, glow: 0, g: -2 });
+    if (Math.hypot(P.x - q[0], P.z - q[2]) < 90) Fx.light([q[0], q[1] + 3, q[2]], 16 + 9 * size, [1.3 + rand(.25), .62, .2], .06);
+  }
+  // Torn cables in the hold and the reactor room.
+  if (Math.random() < dt * 1.1 && Math.hypot(P.x - SHIP.x, P.z - SHIP.z) < 60) {
+    const q = pick(LEVEL.sparks);
+    Fx.burst(q, 14, { c: [1, .9, .5], c2: [.6, .85, 1], speed: 16, life: .7, size: .15 }); Fx.light(q, 20, [1.5, 1.7, 2.1], .1);
+    arc(q, [q[0] + rand(-3, 3), q[1] - rand(1, 4), q[2] + rand(-3, 3)], [.8, .92, 1], .1, .12); Sound.zap(Math.hypot(P.x - q[0], P.z - q[2]) + 50);
   }
 }
 // The wash of the engines on the ground under the ship.
@@ -1453,6 +1557,19 @@ function pylonGoal(P) {
 // The mech calls for help as it weakens, and the rescue goes on when it is down.
 G.mechCalls = (e, rage) => { say('', 'The mech is calling raiders in', 3); sendWave(rage === 1 ? [['slinger', 3]] : [['pyro', 2], ['slinger', 1]]); };
 G.mechDown = () => { G.mechDead = true; say('The mech is down', G.rescue && !G.rescue.landed ? 'Nothing covers the pad now. The ship is coming in.' : '', 5); };
+// The nearest container that has not been emptied.
+function gearGoal(P) {
+  let best = null, far = 1e9;
+  GEAR.forEach((g, n) => { if (G.has[g.has]) return; const d = gearDoor(n), l = Math.hypot(d[0] - P.x, d[1] - P.z); if (l < far) { far = l; best = { p: [d[0], SHIP.y + 9, d[1]], label: 'Cargo container' }; } });
+  return best;
+}
+// The way through a bore that winds: the marker stands two bends ahead, so that it leads along the tunnel and not into its wall.
+function alongBore(line, out, P) {
+  let k = 0, far = 1e9;
+  line.forEach((q, n) => { const l = Math.hypot(q[0] - P.x, q[2] - P.z); if (l < far) { far = l; k = n; } });
+  const q = line[k + 2];
+  return q ? { p: [q[0], q[1] + 7, q[2]], label: 'Way through' } : { p: [out[0], 12 + LIFT, out[1]], label: 'Way out' };
+}
 function director(dt) {
   const P = G.player;
   G.prompt = null; G.goal = null;
@@ -1463,7 +1580,8 @@ function director(dt) {
   if (P.x > LEVEL.out[0] - 6) G.through = true;
   if (P.x > LEVEL.out2[0] - 6) G.through2 = true;
   if (P.x > rimX(P.z, 1) + 3) G.over = true;                       // on the far side of the gorge, however it was crossed
-  const done = G.mission ? G.mission.done(P) : [G.opened, !G.nest[FIRST_NEST].alive || G.through, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.domeDown, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
+  if (!G.mission && !G.opened && (Math.abs(P.x - SHIP.x) > 17 || P.z < SHIP.z - SHIP.long - 2)) { G.opened = true; G.intro = false; G.phase = 'out'; }      // out by some other way than the door
+  const done = G.mission ? G.mission.done(P) : [G.opened, geared(), !G.nest[FIRST_NEST].alive || G.through, G.through, G.has.cell, G.over, G.gen.hp <= 0, G.domeDown, G.through2, G.lit, !!(G.rescue && G.rescue.landed)];
   let st = 0;
   while (st < STAGES.length - 1 && done[st]) st++;
   if (st !== G.stage) { G.stage = st; say(STAGES[st].title, STAGES[st].hint, 7); }      // soundStep plays the few notes that go with it
@@ -1471,13 +1589,14 @@ function director(dt) {
   const S = STAGES[G.stage], c = LEVEL.cell, g = LEVEL.generator, k = LEVEL.console;
   const b1 = LEVEL.bore, b2 = LEVEL.bore2;
   G.goal = G.mission ? G.mission.goal(S, P) : S.id === 'door' ? { p: LEVEL.panel, label: 'Door switch' }
+    : S.id === 'gear' ? gearGoal(P)
     : S.id === 'nest' ? { p: [LEVEL.nest[FIRST_NEST][0], 16 + LIFT, LEVEL.nest[FIRST_NEST][1]], label: 'Skitter nest' }
-    : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10 + LIFT, b1[1]], label: 'The worm bore', find: true } : { p: [LEVEL.out[0], 12 + LIFT, LEVEL.out[1]], label: 'Way out' })
+    : S.id === 'pass' ? (P.x < b1[0] + 6 ? { p: [b1[0] + 4, 10 + LIFT, b1[1]], label: 'The worm bore', find: true } : alongBore(BORE, LEVEL.out, P))
     : S.id === 'cell' ? { p: [LEVEL.pod[0], c[1] + 8, LEVEL.pod[1]], label: 'Cargo pod', find: true }
     : S.id === 'gorge' ? (G.bridged ? { p: [LEVEL.span[0], GORGE.west + 6, LEVEL.span[1]], label: 'Drawbridge' } : { p: [LEVEL.winch[0], LEVEL.winch[1] + 12, LEVEL.winch[2] + 8], label: 'Winch house', find: true })
     : S.id === 'gate' ? { p: [g[0], g[1] + 10, g[2]], label: 'Generator', find: true }
     : S.id === 'pylons' ? pylonGoal(P)
-    : S.id === 'pass2' ? (P.x < b2[0] + 6 ? { p: [b2[0] + 4, 10 + LIFT, b2[1]], label: 'The last bore', find: true } : { p: [LEVEL.out2[0], 12 + LIFT, LEVEL.out2[1]], label: 'Way out' })
+    : S.id === 'pass2' ? (P.x < b2[0] + 6 ? { p: [b2[0] + 4, 10 + LIFT, b2[1]], label: 'The last bore', find: true } : alongBore(BORE2, LEVEL.out2, P))
     : S.id === 'beacon' ? { p: [k[0], k[1] + 4, k[2]], label: 'Beacon' } : { p: [LEVEL.landing[0], k[1] + 2, LEVEL.landing[1] + (S.id === 'board' ? 16 : 0)], label: S.id === 'board' ? 'Rescue ship' : 'Landing pad' };
   // A place that has to be found shows on the compass only, until the player is near enough to see it.
   if (G.goal && G.goal.find && Math.hypot(G.goal.p[0] - P.x, G.goal.p[2] - P.z) > 110) G.goal.vague = true;
@@ -1488,14 +1607,14 @@ function director(dt) {
       G.goal = R.mech ? { p: [R.mech.x, R.mech.y + 27, R.mech.z], label: 'Siege mech' } : { p: [R.mechPod.x, R.mechPod.y + 12, R.mechPod.z], label: 'Siege mech' };
     } }
   if (G.rescue && G.rescue.aboard) G.goal = null;
-  rescueStep(dt); podStep(dt);
+  rescueStep(dt); podStep(dt); crashStep(dt); Story.step(dt);
   G.gen.hit = Math.max(0, G.gen.hit - dt);
   if (!G.opened) { G.level = 0; Sound.music(G.state === 'play', 0); return; }
 
   // Whoever lives near enough is put in place; the rest of the map waits.
   for (const o of G.posts) {
     const [what, x, z, group, more] = o.p;
-    if (o.done || Math.hypot(x - P.x, z - P.z) > 190 || G.enemies.length >= MOST_ALIVE + 10 || (more && more.dome && !G.domeDown) || (G.mission && G.mission.waits && G.mission.waits(o.p, P))) continue;      // a mission may hold a post back: decks that lie over one another are near on the map and far on foot
+    if (o.done || Math.hypot(x - P.x, z - P.z) > 190 || G.enemies.length >= MOST_ALIVE + 10 || (more && more.dome && !G.domeDown) || (!G.mission && !G.has.gun && (group === 'first' || group === 'wreck')) || (G.mission && G.mission.waits && G.mission.waits(o.p, P))) continue;      // a mission may hold a post back: decks that lie over one another are near on the map and far on foot
     o.done = true;
     if (more && more.nest !== undefined && !G.nest[more.nest].alive) continue;
     const type = RAIDERS.has(what) ? 'raider' : what;
@@ -1540,6 +1659,7 @@ function director(dt) {
     if (!n.alive) return;
     if (marks && marks[i] !== undefined) n.left = marks[i];
     const far = Math.hypot(n.x - P.x, n.z - P.z);
+    if (i === FIRST_NEST && !G.has.gun) return;                   // the mound by the ship lies quiet until the gun is found
     if (far < 60) {
       if (n.kind === 0) tipOnce('nest', 'Nest mound', 'Skitters hatch here. Its dry husk burns, and the fire eats its way in to the brood. Light it from as far off as you like: a flame, a spark, a blast, or a gun run hot.');
       else if (n.kind === 1) tipOnce('nest1', 'Acid blister', 'Spitters hatch here. The brood sits on an island in a pool of acid. Light the rim of husk, or the island itself, and the fire crosses to it. A bolt of electricity in the pool hurts everything standing in it.');
@@ -1575,7 +1695,7 @@ function director(dt) {
     break;
   }
   if (P.x > 714 && P.x < 840) tipOnce('bones', 'The boneyard', 'The worm died here. Its ribs lie in a line that ends where it went under the last ridge.');
-  if (G.has.cell && !G.over && P.x > rimX(P.z, -1) - 46) tipOnce('gorge', 'The gorge', 'Too wide and too high to jump. The winch house upstream runs the bridge out. The dead giants at the narrows lean over the gap: cut one through at the foot. Or go down the gully to the south and freeze a way to the far ledge.');
+  if (G.has.cell && !G.over && P.x > rimX(P.z, -1) - 46) tipOnce('gorge', 'The gorge', 'Too wide and too high to jump. The winch house upstream extends the bridge. The dead giants at the narrows lean over the gap: cut one through at the foot. Or go down the gully to the south and freeze a way to the far ledge.');
   if (Math.hypot(P.x - LEVEL.bore2[0], P.z - LEVEL.bore2[1]) < 30) tipOnce('fall', 'The cave-in', 'Earth has come down across the bore. The kinetic pulse (' + Keys.name('melee') + ') digs through it, and so does a grenade.');
   if (P.x > 560) tipOnce('camp', 'The raider camp', 'The generator shed has metal walls and a wooden door. Wood can be shot through, or burned.');
   // How busy the music is.
@@ -1684,7 +1804,9 @@ function frame(now) {
   Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6));
   for (const p of G.pods) if (p.state === 0) Render.draw('droppod', Models.mats('droppod', { x: p.px, y: p.py, z: p.pz, yaw: 0, t: p.t, burn: 1 }, scratch, p.big ? 2.4 : 1), NONE, 1, 1);
   if (G.ship && G.ship.shown) Render.draw('shuttle', Models.mats('shuttle', G.ship, scratch), NONE, 1, 1);
-  if (inGame && !P.dead && !P.aboard) Render.draw('hero', Models.mats('hero', posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 3) / 5, .25, 1), cam.back > 9);
+  if (G.ship && G.ship.shown && G.ship.gun) Render.draw('shipgun', Models.mats('shipgun', G.ship.gun, scratch), NONE, 1, 1);
+  const body = G.has.gun || P.gun === 1 ? 'hero' : 'bare';
+  if (inGame && !P.dead && !P.aboard) Render.draw(body, Models.mats(body, posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 3) / 5, .25, 1), cam.back > 9);
   for (const e of near) Render.draw(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));
   for (const p of G.pickups) Render.draw(p.kind, Models.mats(p.kind, { x: p.x, y: p.y + .6 + Math.sin(p.t * 3) * .5, z: p.z, yaw: p.t * 1.5 }, scratch), NONE, 1);
   for (const s of G.shots) {

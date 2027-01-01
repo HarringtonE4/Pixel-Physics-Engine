@@ -173,6 +173,7 @@ button.warn{background:var(--amber);border-color:var(--amber);color:#041018}
         <label>Music <input id="mus" type="range" min="0" max="100" value="70"></label>
         <label>Mouse speed <input id="sens" type="range" min="30" max="250" value="100"></label>
         <label>Picture detail <input id="res" type="range" min="40" max="100" value="100"></label>
+        <button type="button" class="quiet" id="voice" aria-pressed="true">Spoken read-outs: on</button>
         <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span>
       </div>
     </div>
@@ -224,6 +225,7 @@ var TALL = !!(ARRIVE && (ARRIVE.level === 3 || ARRIVE.level === 4));
 <script src="models.js"></script>
 <script src="render.js"></script>
 <script src="audio.js"></script>
+<script src="story.js"></script>
 <script src="fx.js"></script>
 <script src="keys.js"></script>
 <script src="save.js"></script>

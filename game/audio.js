@@ -319,12 +319,13 @@ function sting(kind) {
 // room: its echo (secs long; dark: 1 bright, near 0 dull; how much of it out of doors and under a roof).
 // muffle: [in the open, under a roof] a ceiling in Hz on everything that happens in the world, for where there is no air to carry it.
 // air: what is always there. where: 'out', 'in' (under a roof) or both.
-//   wind: noise through a moving filter. hum: one or two steady tones. breath: the marshal's own, inside a helmet.
+//   breeze: a soft wind. Noise with its hiss taken off twice over, and a loudness that swells and sinks over some twenty seconds, never at a beat.
+//   wind: noise through a moving filter, harder. hum: one or two steady tones. breath: the marshal's own, inside a helmet.
 // life: small sounds now and then: [which, least and most seconds apart, where].
 const SCENES = {
   forest: { theme: 'forest', room: { secs: 1.6, dark: .5, out: .08, in: .3 },
-    air: [{ kind: 'wind', freq: 420, q: .6, gain: .05, sway: .13, depth: 160, where: 'out' }, { kind: 'wind', freq: 2600, q: .4, gain: .011, sway: .31, depth: 900, where: 'out' },
-      { kind: 'wind', freq: 180, q: .8, gain: .035, sway: .07, depth: 60, where: 'in' }, { kind: 'hum', freq: 52, beat: .4, gain: .025, where: 'in' }],
+    air: [{ kind: 'breeze', freq: 480, gain: .075, sway: .043, where: 'out' }, { kind: 'breeze', freq: 1000, gain: .022, sway: .067, where: 'out' },
+      { kind: 'breeze', freq: 220, gain: .08, sway: .037, where: 'in' }, { kind: 'hum', freq: 52, beat: .4, gain: .025, where: 'in' }],
     life: [['bird', 4, 11, 'out'], ['insects', 9, 22, 'out'], ['creak', 12, 30, 'out'], ['drip', 2, 7, 'in'], ['rumble', 15, 35, 'in']] },
   // Aboard a ship: engines through the deck, air in the ducts. Out on the hull there is no air, and nothing carries.
   ship: { theme: 'ship', room: { secs: 1.8, dark: .8, out: .05, in: .28 }, muffle: [1100, 0],
@@ -361,11 +362,29 @@ function room(secs, dark) {
   for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let low = 0; for (let i = 0; i < n; i++) { low += ((Math.random() * 2 - 1) * (1 - i / n) ** 2.6 - low) * dark; d[i] = low; } }
   return b;
 }
+// Twelve seconds of noise that is darker than hiss (it falls off toward the high end, as wind does), its end faded into its start so that it loops unheard.
+let soft = null;
+function softNoise() {
+  const rate = ctx.sampleRate, n = rate * 12, over = rate * 2, all = new Float32Array(n + over), b = ctx.createBuffer(1, n, rate), d = b.getChannelData(0);
+  let low = 0, mid = 0;
+  for (let i = 0; i < n + over; i++) { const w = Math.random() * 2 - 1; low += (w - low) * .012; mid += (w - mid) * .09; all[i] = low * .8 + mid * 1.25; }
+  for (let i = 0; i < n; i++) { const k = i / over; d[i] = k < 1 ? all[i] * Math.sin(k * Math.PI / 2) + all[n + i] * Math.cos(k * Math.PI / 2) : all[i]; }
+  return b;
+}
 function makeAir(a) {
   const g = gain(0, amb), stop = [];
   if (a.kind === 'hum') {
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = a.cut || 20000; f.connect(g);
     for (const off of a.beat ? [0, a.beat] : [0]) { const o = ctx.createOscillator(); o.type = a.type || 'sine'; o.frequency.value = a.freq + off; o.connect(f); o.start(); stop.push(o); }
+  } else if (a.kind === 'breeze') {
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), low = ctx.createBiquadFilter(), swell = gain(.62, g);
+    src.buffer = soft ||= softNoise(); src.loop = true; f.type = f2.type = 'lowpass'; low.type = 'highpass'; low.frequency.value = 170; low.Q.value = .3;
+    for (const q of [f, f2]) { q.frequency.value = a.freq; q.Q.value = .3; }
+    src.connect(low); low.connect(f); f.connect(f2); f2.connect(swell); src.start(0, Math.random() * 8); stop.push(src);
+    for (const [rate, loud, open] of [[a.sway, .15, .2], [a.sway * 1.618, .08, .1], [a.sway * 2.71, .03, .04]]) {      // three slow waves that never fall in step
+      const o = ctx.createOscillator(); o.frequency.value = rate; o.start(); stop.push(o);
+      o.connect(gain(loud, swell.gain)); for (const q of [f, f2]) o.connect(gain(a.freq * open, q.frequency));
+    }
   } else {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), lfo = ctx.createOscillator();
     src.buffer = hiss; src.loop = true; f.type = 'bandpass'; src.connect(f); src.start(0, Math.random()); lfo.start(); stop.push(src, lfo);
@@ -444,6 +463,8 @@ return {
     tone(95 * p, .14, { gain: heavy ? .3 : .2, slide: .45 });                    // the thump
     noise(.22, { freq: 900, type: 'lowpass', gain: .05, slide: .5 });            // what is left of it
   },
+  // The rescue ship's heavy gun, from where it is.
+  heavyGun(far) { const k = near(far) * rnd(.85, 1), p = rnd(.94, 1.06); noise(.08, { freq: 1500 * p, q: .6, gain: .26 * k, slide: .3 }); tone(120 * p, .1, { type: 'square', gain: .12 * k, slide: .35 }); tone(62 * p, .18, { gain: .36 * k, slide: .45 }); },
   hit(what, far) { (HITS[what] || HITS.dirt)(near(far) * 1.2); },
   boom(size, far) {
     const k = near(far) * Math.min(1.4, size / 7);

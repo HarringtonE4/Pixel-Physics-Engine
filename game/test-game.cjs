@@ -6,15 +6,17 @@ const run = n => { for (let k = 0; k < n; k++) s.step(); };
 const type = (x, y, z) => s.typeAt(s.at(x, y, z));
 s.buildLevel(); run(30);
 // The land stands U cubes over where its heights were first written (see "Raising the land" in level.js): every height here is counted from there.
-const L = s.LEVEL, U = L.ship.y - 8, sx = L.ship.x, door = [sx, 17 + U, L.ship.z - L.ship.long];
+const L = s.LEVEL, U = L.ship.y - 8, sx = L.ship.x, door = [sx, 17 + U + 5, L.ship.z - L.ship.long];      // the wreck lies at a slant: her stern is about five cubes up
+// The first cube of a material in a box, for the tests that need one of it to shoot at.
+const first = (t, x0, x1, y0, y1, z0, z1) => { for (let y = y1; y >= y0; y--) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (type(x, y, z) === id(t)) return [x, y, z]; return null; };
 
 ok('the cargo door is shut at the start', type(...door) === id('hull'));
 s.command({ k: 'door' }); run(200);
-ok('the door opens and the ramp comes down', type(...door) === 0 && type(sx, 8 + U, L.ship.z - L.ship.long - 6) === id('hull'));
+ok('the door opens and the ramp comes down', type(...door) === 0 && [2, 6, 11].every(k => { const c = first('hull', sx, sx, 8 + U, 16 + U, door[2] - k, door[2] - k); return c !== null; }));
 
 // A wooden crate: bullets chew it up.
 let wood = s.count[id('wood')];
-for (let k = 0; k < 20; k++) s.command({ k: 'shoot', c: [132, 12 + U, 147], d: [0, 0, 1], n: [0, 0, -1], power: 1 });
+for (let k = 0; k < 20; k++) s.command({ k: 'shoot', c: first('wood', 82, 87, 8 + U, 20 + U, 104, 109) || [84, 12 + U, 104], d: [0, -1, 0], n: [0, 1, 0], power: 1 });
 run(40);
 ok('bullets break wood', s.count[id('wood')] < wood || s.debrisList().length > 0, `wood ${wood} -> ${s.count[id('wood')]}`);
 
@@ -26,7 +28,7 @@ ok('bullets barely mark the hull', hull - s.count[id('hull')] < 12, `lost ${hull
 
 // Glass shatters as a pane.
 let glass = s.count[id('glass')];
-s.command({ k: 'shoot', c: [sx, 22 + U, L.ship.z - 20], d: [0, -1, 0], n: [0, 1, 0], power: 1 }); run(30);
+s.command({ k: 'shoot', c: first('glass', sx - 15, sx + 15, 16 + U, 32 + U, L.ship.z - 29, L.ship.z - 9), d: [0, -1, 0], n: [0, 1, 0], power: 1 }); run(30);
 ok('one bullet shatters glass around it', glass - s.count[id('glass')] >= 3 || s.debrisList().some(p => p.t === id('glass')), `glass ${glass} -> ${s.count[id('glass')]}`);
 
 // A blast, and what it reports back.
@@ -46,6 +48,30 @@ s.command({ k: 'gibs', x: 128, y: 14 + U, z: 90, n: 20 }); run(2);
 ok('a dying creature leaves gore', s.count[id('gore')] >= 15, `gore ${s.count[id('gore')]}`);
 s.command({ k: 'pulse', x: 128, y: 10 + U, z: 120, r: 18, d: [0, 0, -1], force: 1 });
 run(30);
+
+// ---- The crash site ----
+// The ship is torn open, and each of the three containers with the player's gear has a red door that comes off when it is asked to.
+{
+  s.events().length = 0;
+  const reds = () => L.gear.map(([x, z]) => { let n = 0; for (let y = 8 + U; y < 24 + U; y++) for (let b = -14; b <= 14; b++) for (let a = -14; a <= 14; a++) if (type(x + a, y, z + b) === id('red plastic')) n++; return n; }), before = reds();
+  for (let n = 0; n < 3; n++) s.command({ k: 'gear', n });
+  const told = s.events().filter(e => e.gear !== undefined).map(e => e.gear), after = reds();
+  ok('the three gear containers open', told.join() === '0,1,2' && after.every((n, k) => before[k] - n > 30), `red cubes ${before} -> ${after}`);
+  s.command({ k: 'gear', n: 0 }); ok('a container opens only once', s.events().filter(e => e.gear !== undefined).length === 3);
+}
+// The edge of the map, and the ridges, are too steep to climb: no step of six cubes or fewer leads up them, from any part of the valley.
+{
+  const { W, H, D } = s, land = new Set(['wall', 'stone', 'earth', 'turf'].map(id)), top = new Int16Array(W * D), seen = new Uint8Array(W * D), list = [];
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { let y = H - 2; while (y > 0 && !land.has(type(x, y, z))) y--; top[x + z * W] = y + 1; }
+  for (const [x, z] of [[70, 120], [350, 50], [500, 120], [600, 190], [720, 84], [920, 196], [960, 80]]) { seen[x + z * W] = 1; list.push(x + z * W); }
+  let high = 0;
+  for (let h = 0; h < list.length; h++) {
+    const x = list[h] % W, z = list[h] / W | 0;
+    if (Math.min(x, z, W - 1 - x, D - 1 - z) < 8 && top[list[h]] > 30 + U) high++;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const X = x + a, Z = z + b, n = X + Z * W; if (X < 1 || Z < 1 || X > W - 2 || Z > D - 2 || seen[n] || top[n] - top[list[h]] > 6) continue; seen[n] = 1; list.push(n); }
+  }
+  ok('nobody climbs out over the edge of the map', high === 0, `${high} places on top of the edge can be walked to`);
+}
 
 // ---- The journey ----
 // Both worm bores are open from end to end: room for the player all along their lines. The second is shut only where it has fallen in.

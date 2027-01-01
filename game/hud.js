@@ -137,7 +137,7 @@ function draw(dt, fps) {
 
   // Bottom right: the gun's heat, grenades, the pulse.
   const rx = W - 28 * S;
-  label('MG-7 "HAMMER"', rx, by - 40 * S, 13, P.gun === 0 ? WHITE : 'rgba(242,245,247,.5)', 'right', P.gun === 0 ? 700 : 600);
+  if (G.has.gun) label('MG-7 "HAMMER"', rx, by - 40 * S, 13, P.gun === 0 ? WHITE : 'rgba(242,245,247,.5)', 'right', P.gun === 0 ? 700 : 600);
   if (P.alt) {
     const A = G.ALTS[P.alt.kind], on = P.gun === 1, y = by - 62 * S;
     c.fillStyle = on ? 'rgba(255,176,32,.9)' : DIM; c.fillRect(rx - 236 * S, y - 15 * S, 236 * S, 20 * S);
@@ -145,22 +145,24 @@ function draw(dt, fps) {
     label(String(P.alt.ammo), rx - 228 * S, y, 15, on ? '#041018' : AMBER, 'left', 700);
     label(Keys.short(on ? 'gun1' : 'gun2'), rx - 244 * S, y, 13, WHITE, 'right', 700);
   }
+  if (G.has.gun) {
   bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
   label(P.venting ? 'VENTING' : P.heat > .75 ? 'BURNING ROUNDS' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting || P.heat > .75 ? RED : TEAL, 'right');
   c.fillStyle = 'rgba(8,12,18,.8)'; c.fillRect(rx - 236 * S + 230 * S * .75 - 4 * S, by - 34 * S, 2 * S, 13 * S);      // past this mark the rounds burn
-  for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
+  } else label('NO GUN', rx, by - 24 * S, 13, 'rgba(242,245,247,.5)', 'right', 600);
+  if (G.has.nades) for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
   // The special belt, over the guns: a slot for each kind with how many there are, and the name of the one in hand.
   const sy = by - (P.alt ? 98 : 74) * S, held = G.BELT[P.special];
-  G.KINDS.forEach((q, k) => {
+  if (G.has.belt) G.KINDS.forEach((q, k) => {
     const on = q === P.special, n = P.belt[q], x = rx - (3 - k) * 38 * S - 34 * S, t = on ? Math.max(0, 1 - (G.time - (P.specialAt || -9)) * 3) : 0;
     c.fillStyle = on ? 'rgba(8,12,18,.85)' : DIM; c.fillRect(x, sy - 15 * S, 34 * S, 22 * S);
     if (on) { c.strokeStyle = n ? WHITE : 'rgba(242,245,247,.5)'; c.lineWidth = (2 + 3 * t) * S; c.strokeRect(x, sy - 15 * S, 34 * S, 22 * S); }
     c.globalAlpha = n ? 1 : .3; c.fillStyle = G.BELT[q].col; c.beginPath(); c.arc(x + 10 * S, sy - 4 * S, 6 * S, 0, 7); c.fill();
     label(String(n), x + 27 * S, sy + 1 * S, 15, WHITE, 'right', 700); c.globalAlpha = 1;
   });
-  label(held.name.toUpperCase(), rx - 156 * S, sy + 1 * S, 13, P.belt[P.special] ? held.col : 'rgba(242,245,247,.5)', 'right', 700);
-  label(Keys.short('special') + ' THROW   WHEEL SWITCH', rx, sy - 20 * S, 11, 'rgba(242,245,247,.6)', 'right', 600);
-  label(Keys.short('grenade'), rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
+  if (G.has.belt) label(held.name.toUpperCase(), rx - 156 * S, sy + 1 * S, 13, P.belt[P.special] ? held.col : 'rgba(242,245,247,.5)', 'right', 700);
+  if (G.has.belt) label(Keys.short('special') + ' THROW   WHEEL SWITCH', rx, sy - 20 * S, 11, 'rgba(242,245,247,.6)', 'right', 600);
+  if (G.has.nades) label(Keys.short('grenade'), rx - 112 * S, by - 1 * S, 14, WHITE, 'right', 700);
   const px = rx - 160 * S, py = by - 6 * S, ready = P.melee <= 0;
   c.strokeStyle = DIM; c.lineWidth = 4 * S; c.beginPath(); c.arc(px, py, 9 * S, 0, 7); c.stroke();
   c.strokeStyle = ready ? TEAL : 'rgba(53,224,230,.45)'; c.beginPath(); c.arc(px, py, 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - Math.min(1, P.melee / 1.1))); c.stroke();
@@ -243,6 +245,19 @@ function draw(dt, fps) {
   }
   if (G.phase === 'intro' && !P.dead) label(Keys.short('sprint') + ' sprint     ' + Keys.short('jump') + ' jump     ' + Keys.short('crouch') + ' crouch     ' + Keys.short('melee') + ' kinetic pulse', cx, H - 26 * S, 15, 'rgba(242,245,247,.8)', 'center');
 
+  // A read-out (story.js): who speaks, and the line being said, over the bottom of the screen.
+  const told = typeof Story !== 'undefined' && Story.now;
+  if (told && !P.dead) {
+    const a = clamp(told.t * 5, 0, 1), wide = Math.min(W * .62, 620 * S), y = H - 46 * S;
+    font(19, 600); const lines = []; let text = '';
+    for (const word of told.text.split(' ')) { if (text && c.measureText(text + ' ' + word).width > wide - 40 * S) { lines.push(text); text = word; } else text = text ? text + ' ' + word : word; }
+    lines.push(text);
+    const high = (34 + lines.length * 24) * S, top = y - high;
+    c.globalAlpha = .9; c.fillStyle = 'rgba(8,14,20,.78)'; c.fillRect(cx - wide / 2, top, wide, high); c.fillStyle = TEAL; c.fillRect(cx - wide / 2, top, 3 * S, high);
+    for (let k = 0; k < 14; k++) c.fillRect(cx + wide / 2 - (20 + k * 5) * S, top + 15 * S - Math.abs(Math.sin(t * 9 + k * 1.7)) * 7 * S, 2.5 * S, 2 * S + Math.abs(Math.sin(t * 9 + k * 1.7)) * 9 * S);      // the voice, as a row of bars
+    label(told.title.toUpperCase(), cx - wide / 2 + 18 * S, top + 19 * S, 12, TEAL, 'left', 700);
+    c.globalAlpha = a; lines.forEach((l, k) => label(l, cx - wide / 2 + 18 * S, top + (43 + k * 24) * S, 19, WHITE)); c.globalAlpha = 1;
+  }
   // The words in the middle.
   if (G.msg) {
     const m = G.msg, a = clamp(Math.min(m.t * 4, (m.dur - m.t) * 2), 0, 1), y = H * .24;

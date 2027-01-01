@@ -61,6 +61,8 @@ const raider = (glow, gun, back) => person({ suit: C.maroon2, plate: C.maroon, d
 
 const MODELS = {
   hero: person({ suit: C.under, plate: C.armor, dark: C.dark, trim: C.teal, mark: C.orange, visor: C.teal }, rifle(C.dark, C.teal)),
+  // The marshal before the gun is found: nothing in the hands.
+  bare: person({ suit: C.under, plate: C.armor, dark: C.dark, trim: C.teal, mark: C.orange, visor: C.teal }, () => {}),
   // The flame thrower carries its fuel on its back: two tanks, which go up when it dies.
   pyro: raider(C.flame, set => { set.box(1, -2, 3, 2, 1, 6, C.flame); set.box(1, -1, 7, 2, 0, 13, C.steel); set.box(1, -1, 14, 2, 0, 14, C.flame, 1); },
     set => { for (const x of [-2, 1]) { set.box(x, 2, -6, x + 1, 8, -4, C.orange); set.box(x, 9, -6, x + 1, 9, -4, C.steel); set.box(x, 5, -7, x + 1, 5, -7, C.yellow, 1); } }),
@@ -200,6 +202,15 @@ const MODELS = {
     ]);
   })(),
 
+  // The heavy machine gun under the rescue ship's nose: a ring that turns, and two long barrels that tip.
+  shipgun: build(.8, [
+    { at: [0, 0, 0], fill: set => { set.box(-2, 1, -2, 2, 1, 2, C.steel2); set.box(-3, -1, -1, -2, 1, 1, C.armor); set.box(2, -1, -1, 3, 1, 1, C.armor); } },
+    { at: [0, 0, 0], fill: set => { set.box(-1, -1, -3, 1, 1, 2, C.steel); set.box(-1, 0, 3, -1, 0, 9, C.dark); set.box(1, 0, 3, 1, 0, 9, C.dark); set.box(-1, -1, 7, 1, -1, 7, C.steel2); set.box(0, 1, 0, 0, 1, 1, C.red, 1); set.box(-1, 0, 10, -1, 0, 10, C.orange, 1); set.box(1, 0, 10, 1, 0, 10, C.orange, 1); } }
+  ]),
+  // The marshal's own gear, as it lies in the cargo containers.
+  mg7: build(.5, [{ at: [0, 3, 0], fill: set => rifle(C.dark, C.teal)({ box: (a, b, c, d, e, f, col, glow) => set.box(a - 1, b, c - 8, d - 1, e, f - 8, col, glow) }) }]),
+  belt: build(.5, [{ at: [0, 3, 0], fill: set => { for (let k = 0; k < 16; k++) { const a = k * .393; set.box(Math.round(5 * Math.cos(a)), 0, Math.round(5 * Math.sin(a)), Math.round(5 * Math.cos(a)), 1, Math.round(5 * Math.sin(a)), C.khaki); } for (const [a, c] of [[0, C.orange], [1.57, C.acid], [3.14, C.yellow], [4.71, C.ice]]) set.ball(Math.round(6 * Math.cos(a)), 0, Math.round(6 * Math.sin(a)), 1.4, 2, 1.4, c, 1); } }]),
+  nades: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-4, -2, -2, 4, -1, 2, C.olive); for (const x of [-3, 0, 3]) { set.ball(x, 1, 0, 1.5, 1.8, 1.5, C.olive2); set.box(x, 3, 0, x, 3, 0, C.red, 1); } } }]),
   // Things to pick up, a thrown charge, and a flying bolt.
   medkit: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.white); set.box(-1, 3, 0, 1, 3, 0, C.green, 1); set.box(0, 3, -1, 0, 3, 1, C.green, 1); set.box(-3, 0, 0, -3, 1, 0, C.green, 1); set.box(3, 0, 0, 3, 1, 0, C.green, 1); } }]),
   ammo: build(.5, [{ at: [0, 2, 0], fill: set => { set.box(-2, -1, -2, 2, 2, 2, C.olive); set.box(-1, 3, -1, 1, 3, 1, C.orange, 1); set.box(-3, 0, -1, -3, 1, 1, C.orange, 1); set.box(3, 0, -1, 3, 1, 1, C.orange, 1); } }]),
@@ -236,6 +247,8 @@ const personRig = a => {
 };
 const RIGS = {
   hero: personRig, pyro: personRig, cryo: personRig, grenadier: personRig, slinger: personRig, sniper: personRig,
+  bare: a => { const r = personRig(a), s = stride(a, .7); for (const k of [2, 3]) r[k] = [1.15 + (k === 2 ? s : -s), 0, 0, 0, r[k][4], (a.low || 0) * 2.4]; return r; },
+  shipgun: a => [[0, 0, 0, 0, 0, 0], [-(a.pitch || 0), 0, 0, 0, 0, -(a.kick || 0) * 1.5]],
   skitter: a => {
     const s = stride(a, .8), bob = Math.abs(Math.sin(a.walk * 2)) * .4 * a.swing, bite = Math.sin(a.act * Math.PI);
     return [[-bite * .25, 0, 0, 0, bob, 0], [bite * .5 - .1, 0, 0, 0, bob, bite * 1.5], [s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [-s, 0, 0, 0, bob, 0], [s, 0, 0, 0, bob, 0],
