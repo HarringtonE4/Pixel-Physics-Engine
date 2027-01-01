@@ -475,9 +475,9 @@ return {
   thump(far) { const k = near(far); tone(120, .15, { type: 'square', gain: .1 * k, slide: .5 }); noise(.08, { freq: 800, gain: .12 * k }); },
   whoosh(far) { const k = near(far); noise(.5, { freq: 1600, q: .7, gain: .12 * k, slide: .4 }); },
   charge(far) { const k = near(far); tone(160, .8, { type: 'sawtooth', gain: .08 * k, slide: 4 }); },
-  // A machine's sounds, for the sleepers of level four: quieter than a brute's, and gone sooner with distance.
-  clank(far) { const k = near(far) ** 2; noise(.06, { freq: 1500, q: 5, gain: .1 * k }); tone(190, .07, { type: 'square', gain: .035 * k, slide: .6 }); },
-  servo(far) { const k = near(far) ** 2; tone(240, .45, { type: 'sawtooth', gain: .045 * k, slide: 1.9 }); },
+  // A machine's sounds, for the sleepers of level four: about half as loud as a brute's. Kept low, because that level muffles all over 1100 Hz.
+  clank(far) { const k = near(far); noise(.09, { freq: 750, q: 2, gain: .3 * k }); tone(185, .11, { type: 'square', gain: .1 * k, slide: .6 }); tone(70, .14, { gain: .2 * k, slide: .6 }); },
+  servo(far) { const k = near(far); tone(170, .55, { type: 'sawtooth', gain: .17 * k, slide: 2.1 }); tone(85, .55, { type: 'square', gain: .07 * k, slide: 2.1 }); },
   // The lancer's beam hums for as long as one is burning. on: the nearest one's distance, or -1 for none.
   beam(far) {
     if (!ctx) return;
