@@ -38,7 +38,7 @@ function weakSpot4(cells, n, id) {
 // All of the asteroid breaks but its lowest cubes and the ridges round the edge of the map.
 // The walls of the sump shaft, of the passage at its foot and of the feed tank over it never break or melt either: one hole there
 // and the shaft drains into the mine instead of filling. (A woken sleeper, hammering at the field after the marshal, made one.)
-const KEEP_EDGE4 = 12, KEEP4 = [[R4.shaft.x0 - 8, R4.sump.z0 - 2, FEED4.hill[1], FEED4.hill[3], 4, MAPH], [STAIR4.x0 - 3, STAIR4.z0 - 3, STAIR4.x1 + 3, STAIR4.z1, 4, MAPH],
+const KEEP_EDGE4 = 12, KEEP4 = [[STAIR4.x0 - 3, STAIR4.z0 - 3, STAIR4.x1 + 3, STAIR4.z1, 4, MAPH],
   ...PANS4.map(p => [p.x0 - 2, p.z0 - 2, p.x1 + 2, p.z1 + 2, 4, B4.hollow - 1])];      // and the floor round each pan: a pan that is cracked holds no water, and the cable is never bridged      // and the walls of the miners' stair, or its gate is dug round
 function softWall4(i) {
   const x = i & XM, z = i >> XB & ZM, y = i >> YS;
@@ -150,25 +150,16 @@ function header4() {
 // The Hollows.
 function hollows4() {
   const G = R4.gallery, S = R4.store, K = BULKHEAD4, F = FEED4, T = R4.tank;
-  room4(G); room4(S); room4(R4.sump); room4(R4.shaft);
+  room4(G); room4(S);
   air4(350, B4.hollow, S.z1 + 1, 360, B4.hollow + 13, G.z0 - 1);                // the cold store's doorway
-  air4(K.x0, B4.hollow, K.z0, K.x1, K.y1, K.z1);                                // the doorway to the sump, and the stone across it
-  fill4(K.x0, B4.hollow, K.wall[0], K.x1, K.y1, K.wall[1], STONE);
   // The cable in the floor, with three breaks. At each break a pan two cubes deep, and a block of clear ice lying in it.
   fill4(G.x0, B4.hollow - 1, 188, G.x1, B4.hollow - 1, 188, METAL);
   for (const p of PANS4) { air4(p.x0, B4.hollow - 2, p.z0, p.x1, B4.hollow - 1, p.z1); fill4(p.x - 4, B4.hollow - 2, p.z - 3, p.x + 4, B4.hollow + 3, p.z + 3, ICE); }
   const [bx, by, bz] = LEVEL4.breaker;
   fill4(bx, by - 2, bz, bx + 1, by + 5, bz + 1, (x, y) => y >= by + 4 ? REDP : DARK);
   for (const [x, z] of RACKS4) fill4(x, B4.hollow, z, x + BLOCK4 - 1, B4.hollow + BLOCK4 - 1, z + BLOCK4 - 1, ACIDICE);
-  // The feed tank in its block on the plateau, the well down from its floor, and the mouth high in the shaft's wall with its plug.
-  // (Water let in at the foot of a shaft cannot lift what is frozen over it. It has to come in at the top.)
-  fill4(T.x0, T.y0, T.z0, T.x1, T.y1, T.z1, WATER);
-  fill4(F.x0, F.y, F.z0, F.x1, F.top, F.z1, WATER);
-  fill4(F.plug[0], F.y, F.z0, F.plug[1], F.y + 1, F.z1, ICE);
-  const [vx, vy, vz] = LEVEL4.feed;
-  fill4(vx - 1, vy - 2, vz, vx, vy + 4, vz + 1, DARK); fill4(vx - 2, vy + 5, vz, vx + 1, vy + 6, vz + 1, REDP);      // the feed valve: a post with a red wheel
 }
-// The strike: the big rock goes through the yard and the mine's roof. What it leaves is a pit with sloping sides down to the gallery.
+// The mine head goes up: the charges take the cap, the yard under it and the mine's roof. What is left is a pit with sloping sides down to the gallery.
 function strike4() {
   const S = STRIKE4, deep = B4.hollow;
   for (let y = B4.roof - 1; y <= B4.ground + 22; y++) {
@@ -181,10 +172,16 @@ function strike4() {
       else put(i, EMPTY);
     }
   }
-  // A cone of rubble on the gallery floor under the hole, to land on and to walk off.
-  for (let z = S.z - 13; z <= S.z + 13; z++) for (let x = S.x - 13; x <= S.x + 13; x++) {
-    const high = Math.round(16 - Math.hypot(x - S.x, z - S.z) * 1.25);      // high enough to jump back out from its top
-    for (let y = deep; y < deep + high; y++) { const i = at(x, y, z); if (typeAt(i) === EMPTY) put(i, rnd(i, 46) % 3 ? STONE : ICE); }
+  // The way in and out: a notch in the hole's west rim, and from its foot a ramp of rubble down east to the gallery floor.
+  const Rp = RAMP4, slope = (Rp.high - deep) / (Rp.foot - Rp.flat);
+  for (let x = Rp.top; x < S.x; x++) for (let z = S.z - Rp.half - 3; z <= S.z + Rp.half + 3; z++) {
+    const lip = Math.max(0, Math.abs(z - S.z) - Rp.half) * 2, floor = Math.max(Rp.high, B4.ground - (x - Rp.top)) + lip;
+    for (let y = Math.floor(floor); y <= B4.ground + 3; y++) { const i = at(x, y, z), t = typeAt(i); if (t === WALL) unwall(i); else if (t !== EMPTY) put(i, EMPTY); }
+  }
+  for (let z = R4.gallery.z0; z <= R4.gallery.z1; z++) for (let x = R4.gallery.x0; x <= Rp.foot; x++) {
+    const side = Math.max(0, Math.abs(z - S.z) - Rp.half - 2) * .8;
+    const high = Math.round(Rp.high - Math.max(0, x - Rp.flat) * slope - side);
+    for (let y = deep; y < high; y++) { const i = at(x, y, z); if (typeAt(i) === EMPTY) put(i, rnd(i, 46) % 3 ? STONE : ICE); }
   }
   solidsChanged = true;
 }
@@ -203,6 +200,17 @@ function house4(h) {
 function works4() {
   const y = B4.ground, E = HEARTH4, [f0, f1, g0, g1] = E.fire;
   for (const k in HOUSES4) house4(HOUSES4[k]);
+  // The mine head, capped when the miners left: a round slab of their stone let into the yard, with a dark rim and two red sockets
+  // for charges. And the rack the charges stand on, in the bunkhouse.
+  const M = STRIKE4;
+  air4(M.x - 12, y, M.z - 12, M.x + 12, y + 8, M.z + 12); rock4(M.x - 12, y - 4, M.z - 12, M.x + 12, y - 1, M.z + 12);      // level ground for it
+  fill4(M.x - 10, y - 2, M.z - 10, M.x + 10, y, M.z + 10, (X, Y, Z) => {
+    const r = Math.hypot(X - M.x, Z - M.z);
+    if (r > 10.2 || (Y === y && r <= 8.6)) return -1;
+    if (Y === y) return (X + Z) % 6 === 0 ? CORE : DARK;                     // the rim stands one cube proud, with lamps in it
+    return Math.abs(Math.abs(X - M.x) - 4) <= 1 && Math.abs(Z - M.z) <= 1 ? REDP : r > 8.6 ? DARK : (X + Z) % 7 === 0 ? DARK : STONE;
+  });
+  fill4(CHARGES4.x, y, CHARGES4.z, CHARGES4.x + 6, y + 2, CHARGES4.z + 1, (X, Y) => Y === y + 2 || X === CHARGES4.x || X === CHARGES4.x + 6 ? DARK : -1);
   // The furnace: a block of stone with a hollow in its south face. The fire lies in the hollow, behind a lip.
   fill4(E.x0, y - 1, E.z0, E.x1, y + 11, E.z1, STONE);
   fill4(f0, y + 2, g0, f1, y + 8, E.z1, (X, Y, Z) => Z > g1 && Y < y + 4 ? -1 : EMPTY);
@@ -219,16 +227,59 @@ function works4() {
   for (let z = P.z0 + 1; z <= P.z1; z += P.pylons) fill4(P.x, top4(P.x, z) - 3, z, P.x + 1, P.y - 1, z + 1, DARK);      // each pylon is set into the ice, or the pipe counts as top-heavy and falls
   for (const z of P.joints) fill4(P.x - 2, P.y - 2, z - 2, P.x + 3, P.y + 3, z + 3, (X, Y, Z) => typeAt(at(X, Y, Z)) === EMPTY ? ICE : -1);
 }
-// The Meridian: a hull on the Bowl's floor with a doorway in her north side and the helm inside.
+// The Meridian, the same ship that stood on the dunes of level three: level3.js's ship3(), cube for cube, set down in the Bowl with
+// her bow to the east. Hull plate on a foot of rock, ribs every 16 with glass between them, the deck plating, the helm on its dais
+// under the front window, the stations, the captain's chair and the lights. The breach in her north side is her door here, and the
+// hole in her front window is still there. The ridge behind her is cut back to make room.
+function hashShip4(x, z, s) {                                   // level three's hash3, so that the hole in her window has the edge it had there
+  let h = Math.imul(x | 0, 0x9E3779B1) ^ Math.imul(z | 0, 0x85EBCA6B) ^ Math.imul(s | 0, 0xC2B2AE35);
+  h = Math.imul(h ^ (h >>> 15), 0x2C1B3C6D); h = Math.imul(h ^ (h >>> 13), 0x297A2D39);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 function ship4() {
-  const S = SHIP4, [hx, hy, hz] = LEVEL4.ramp;
-  fill4(S.x0, S.y0, S.z0, S.x1, S.y1, S.z1, (x, y, z) => {
-    const shell = x - S.x0 < 2 || S.x1 - x < 2 || z - S.z0 < 2 || S.z1 - z < 2 || y - S.y0 < 2 || S.y1 - y < 2;
-    if (!shell) return EMPTY;
-    if (z - S.z0 < 2 && x >= S.door[0] && x <= S.door[1] && y >= S.y0 + 2 && y <= S.y0 + 14) return EMPTY;
-    return (x + (y >> 2)) % 8 === 0 || y === S.y0 + 1 ? DARK : HULL;
+  const S = SHIP4, FL = S.floor, RF = S.roof, zc = S.zc;
+  const plate = (x, y, z) => (x - S.dx) % 8 === 0 || (z - S.dz) % 8 === 0 ? DARK : METAL;
+  const skin = (x, y, z) => ((x - S.dx) & 7) === 0 || ((y - S.dy) & 7) === 0 ? DARK : HULL;
+  for (let x = S.x0 - 3; x < S.x1 + 3; x++) air4(x, B4.bowl, zc - 51, x, MAPH - 2, Math.min(MAPD - 4, zc + 50));      // room for her, up to the sky
+  for (let x = S.x0; x < S.x1; x++) {
+    const hw = shipHalf4(x), zA = zc - hw, zB = zc + hw - 1, rib = (x - S.dx) % 16 < 2;
+    for (let z = zA; z <= zB; z++) {
+      const side = z < zA + 2 || z > zB - 2, inner = !side && x < S.x1 - 2;
+      rock4(x, FL - 8, z, x, inner ? FL - 5 : FL - 1, z);                   // the foot she stands on: it comes right up under the walls
+      if (inner) fill4(x, FL - 4, z, x, FL - 1, z, plate);
+      fill4(x, RF, z, x, RF + 1, z, skin);
+      if (side) fill4(x, FL, z, x, RF - 1, z, (X, y) => rib || y < FL + 4 || y > RF - 5 ? skin(X, y, z) : GLASS);
+    }
+  }
+  // The front window, with the hole in it.
+  const hb = shipHalf4(S.x1 - 1);
+  fill4(S.x1 - 2, FL, zc - hb, S.x1 - 1, RF - 1, zc + hb - 1, (x, y, z) => {
+    if (y < FL + 2 || y > RF - 3 || z < zc - hb + 2 || z >= zc + hb - 2) return skin(x, y, z);
+    const edge = Math.min(z - S.gap[0], S.gap[1] - z);
+    return edge >= 0 && y < FL + 9 + Math.min(4, edge) + Math.round(hashShip4(z - S.dz + 202, y - S.dy + 62, 9) * 2) ? EMPTY : GLASS;      // the same jagged edge as on the dunes: level three's own numbers
   });
-  fill4(hx - 2, hy, hz + 4, hx + 2, hy + 3, hz + 5, (x, y) => y === hy + 3 ? CORE : DARK);
+  // The cross wall behind the bridge. Its door is shut for good.
+  fill4(S.x0, FL, zc - 46, S.x0 + 3, RF - 1, zc + 45, (x, y, z) => {
+    const door = z >= zc - 5 && z <= zc + 4 && y <= FL + 13;
+    return door ? (x === S.x0 + 3 ? (y === FL + 7 ? REDP : (z - zc + 5) % 5 === 0 ? METAL : DARK) : METAL) : (z - S.dz) % 8 === 0 || y === FL + 15 || (door || (z >= zc - 6 && z <= zc + 5 && y <= FL + 14)) ? DARK : METAL;
+  });
+  // The breach in her north side, with a dark frame round it: the way out.
+  for (let x = S.door[0] - 1; x <= S.door[1] + 1; x++) {
+    const zA = zc - shipHalf4(x), frame = x < S.door[0] || x > S.door[1];
+    fill4(x, FL, zA, x, FL + 13, zA + 1, (X, y) => frame || y === FL + 13 ? DARK : EMPTY);
+  }
+  // The bridge. The helm stands on a dais in the bow, under the front window.
+  const X = x => x + S.dx, Z = z => z + S.dz;
+  fill4(X(960), FL, Z(114), X(992), FL + 2, Z(142), plate);
+  for (let i = 0; i < 3; i++) fill4(X(954) + i * 2, FL, Z(114), X(955) + i * 2, FL + i, Z(142), plate);
+  fill4(X(979), FL + 3, Z(124), X(981), FL + 7, Z(132), (x, y, z) => y === FL + 7 ? CORE : y === FL + 6 && (z - S.dz) % 2 === 0 ? REDP : DARK);
+  // Rows of stations facing the bow, two barriers, and the captain's chair.
+  for (const [x, z] of [[896, 100], [896, 150], [936, 110], [936, 142]]) fill4(X(x), FL, Z(z), X(x) + 9, FL + 4, Z(z) + 3, (a, y, b) => y === FL + 4 && b > Z(z) && b < Z(z) + 3 && (a - X(x)) % 3 !== 0 ? CORE : y === FL + 4 ? PLASTIC : DARK);
+  for (const [x, z] of [[900, 122], [926, 136]]) fill4(X(x), FL, Z(z), X(x) + 2, FL + 4, Z(z) + 10, (a, y) => y === FL || a === X(x) + 1 ? (y === FL + 4 ? DARK : METAL) : EMPTY);
+  fill4(X(966), FL + 3, Z(126), X(969), FL + 8, Z(130), (x, y) => y < FL + 5 ? DARK : x === X(966) ? PLASTIC : EMPTY);
+  for (const [x, z] of [[884, 108], [884, 146], [920, 126], [950, 104], [950, 150]]) {
+    fill4(X(x) - 1, FL, Z(z) - 1, X(x) + 3, FL, Z(z) + 3, DARK); fill4(X(x), FL + 1, Z(z), X(x) + 2, FL + 10, Z(z) + 2, CORE); fill4(X(x), FL + 11, Z(z), X(x) + 2, FL + 11, Z(z) + 2, DARK);
+  }
 }
 // A sleeper's block: clear ice round a hollow just big enough to stand in.
 function pod4([x, y, z]) {
@@ -478,7 +529,7 @@ function tell4() {
   told4 = [state4.lit ? 1 : 0, state4.core ? 1 : 0, state4.struck ? 1 : 0,
     ...PANS4.map(p => Math.min(1, count4(p.x0, B4.hollow - 2, p.z0, p.x1, B4.hollow - 2, p.z1, WATER) / 99)),
     ...PANS4.map(p => count4(p.x - 4, B4.hollow - 2, p.z - 3, p.x + 4, B4.hollow + 3, p.z + 3, ICE) / PAN_ICE4),
-    count4(K.x0, B4.hollow, K.wall[0], K.x1, K.y1, K.wall[1], STONE) / BULK_STONE4, state4.breached ? 1 : 0,
+    count4(K.x0, B4.hollow, K.wall[0], K.x1, K.y1, K.wall[1], STONE) / (BULK_STONE4 || 1), state4.breached ? 1 : 0,
     state4.feed ? 1 : 0, high,
     count4(P.x0, P.y0, P.z0, P.x1, P.y1, P.z1, ICE) / PLUG_ICE4, wet / spots, state4.wall ? 1 : 0,
     ...PIPE4.joints.map(z => count4(PIPE4.x - 2, PIPE4.y - 2, z - 2, PIPE4.x + 3, PIPE4.y + 3, z + 3, ICE) / JOINT_ICE4),

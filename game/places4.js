@@ -12,8 +12,8 @@
 // high: the plateau west of the canyon, and the top of the Header's walls. tank: the floor of the Header.
 const BASE4 = { rock: 50, ground: 62, bowl: 56, run: 60, hollow: 24, roof: 46, lakeBed: 46, lakeIce: 54, lakeTop: 56, canyon: 56, high: 92, tank: 78, curtain: 110, ridge: 118 };
 
-const BOWL4 = { x: 256, z: 440, r: 44 };                                   // the crater the ship stands in
-const RUN4 = { x0: 244, x1: 267, z0: 286, z1: 398 };                       // the valley the supply pipe runs down
+const BOWL4 = { x: 244, z: 452, hx: 44, hz: 36, r: 24 };                   // the hollow the ship stands in: flat for hx, hz each way from its middle and r beyond that
+const RUN4 = { x0: 244, x1: 267, z0: 286, z1: 384 };                       // the valley the supply pipe runs down
 const YARD4 = { x0: 196, x1: 315, z0: 196, z1: 287 };                      // the station's yard, level ice
 const CURTAIN4 = { x0: 140, x1: 179 };                                     // the wall of glacier, right across the map
 const FALL4 = { x: 70, z: 240, r: 36, pool: 22, isle: 6 };                 // the crater of the fallen rock, its pool and the island in it
@@ -37,6 +37,9 @@ const ROOMS4 = {
 const STRIKE4 = { x: 277, z: 183, r: 13 };                                 // where the big rock comes down: over the west end of the gallery, clear of the first pan and of the pump house
 const BULKHEAD4 = { x0: 348, x1: 362, z0: 201, z1: 206, y1: 38, wall: [203, 204] };      // the doorway to the sump, and the stone that shuts it
 const FEED4 = { x0: 365, x1: 366, z0: 219, z1: 221, y: 82, top: 95, plug: [362, 364], hill: [362, 379, 200, 236], high: 125, gate: 213 };      // the feed: a well down from the tank's floor to a mouth high in the shaft's east wall, stopped with ice. The block the tank is cut into. The shutter that seals the shaft's foot.
+// What the charges leave: the cap and the yard under it lie in the gallery as a ramp of rubble. It starts in a notch in the
+// west rim of the hole (top), is level for a few cubes (flat, at height high) and runs down east to the floor short of the first pan.
+const RAMP4 = { top: 254, flat: 267, high: 52, foot: 293, half: 6 };
 const PANS4 = [[300, 188], [326, 188], [352, 188]].map(([x, z]) => ({ x0: x - 5, x1: x + 5, z0: z - 4, z1: z + 4, x, z }));      // the three breaks in the cable: a shallow pan in the floor with a block of ice in it
 const RACKS4 = [[344, 150], [352, 150], [360, 150], [344, 164], [352, 164], [360, 164]];      // blocks of frozen acid in the cold store: the corner of each
 const BLOCK4 = 4;                                                          // a block is this many cubes each way
@@ -48,22 +51,28 @@ const HOUSES4 = {
   bunks: { x0: 206, x1: 246, z0: 254, z1: 282, high: 12, door: ['n', 222, 230] }
 };
 const HEARTH4 = { x0: 220, x1: 232, z0: 206, z1: 217, fire: [224, 228, 212, 215] };      // the furnace, and the hollow in its south face where the fire lies
-const PIPE4 = { x: 256, y: 68, z0: 239, z1: 399, pylons: 20, joints: [300, 340, 380] };  // the supply pipe on its pylons, and the three joints that freeze
+const PIPE4 = { x: 256, y: 68, z0: 239, z1: 385, pylons: 20, joints: [300, 340, 380] };  // the supply pipe on its pylons, and the three joints that freeze
 
-// The Meridian, as much of her as this level needs: a hull on the floor of the Bowl with a doorway in her north side.
-const SHIP4 = { x0: 230, x1: 282, z0: 426, z1: 456, y0: 56, y1: 74, door: [250, 262] };
+// The Meridian, as she stood on the dunes of level three and cube for cube: her bow from the cross wall behind the bridge to the
+// front window, pointing east, with the breach in her north side for a door. Her south side is backed into the ridge.
+// dx, dy, dz carry level two's bridge here, as level three's SHIP3 does. floor: the first cube of air over her deck.
+const SHIP4 = { x0: 184, x1: 304, zc: 460, dx: -696, dy: 46, dz: 332, floor: 58, roof: 76, door: [252, 261], gap: [452, 467] };
+const shipHalf4 = x => x - SHIP4.dx < 900 ? 48 : Math.round(48 - (x - SHIP4.dx - 900) * 26 / 100);      // half her width at x
+const inShip4 = (x, z) => x >= SHIP4.x0 && x < SHIP4.x1 && z >= SHIP4.zc - shipHalf4(x) && z < SHIP4.zc + shipHalf4(x);
+// The miners' blasting charges, on a rack in the bunkhouse: [x, z] of the rack, and how many the mine head takes.
+const CHARGES4 = { x: 236, z: 272, n: 2 };
 
 // The sleepers: each stands in a hollow inside a block of clear ice. [x, first cube of air under it, z].
 const SLEEP4 = [[150, 62, 236], [164, 62, 252], [172, 62, 230], [156, 62, 266], [108, 62, 204], [98, 62, 282], [318, 24, 181], [338, 24, 196]];
 const POD4 = { half: 4, high: 13 };
 // Where rime crawlers come up: pits in the ice. [x, z, group].
 const BURROWS4 = [[236, 372, 'run'], [276, 352, 'run'], [246, 318, 'run'], [214, 262, 'yard'], [300, 262, 'yard'], [258, 222, 'yard'], [120, 250, 'west'], [104, 226, 'west'], [92, 262, 'west'], [196, 236, 'ember'], [190, 252, 'ember'],
-  [296, 180, 'mine'], [322, 196, 'mine'], [348, 180, 'mine'], [396, 150, 'nest'], [420, 170, 'nest'], [436, 144, 'nest'], [408, 186, 'nest'], [334, 290, 'lake'], [482, 336, 'lake'], [400, 382, 'lake'], [250, 410, 'ship'], [232, 404, 'ship'], [280, 406, 'ship'], [268, 392, 'ship']];
+  [296, 180, 'mine'], [322, 196, 'mine'], [348, 180, 'mine'], [396, 150, 'nest'], [420, 170, 'nest'], [436, 144, 'nest'], [408, 186, 'nest'], [334, 290, 'lake'], [482, 336, 'lake'], [400, 382, 'lake'], [246, 394, 'ship'], [230, 390, 'ship'], [284, 392, 'ship'], [270, 380, 'ship']];
 // Things to hide behind and break, all over the map: [kind, x, z, height if not the open ground, turned?]. x, z is the corner.
 // A serac is a pillar of glacier ice: it breaks and it melts. Crates and sleds are the miners'. A barrel goes off when it is holed.
 // Six barrels stand on the Lake's ice: one of them under the queen, or beside her, is a hole in her floor.
 const COVER4 = [
-  ['crate', 236, 416], ['crate', 272, 417], ['barrel', 226, 412], ['serac', 292, 414], ['serac', 221, 422],
+  ['crate', 236, 402], ['crate', 272, 403], ['barrel', 226, 398], ['serac', 292, 400], ['serac', 216, 404],
   ['serac', 248, 388], ['crate', 261, 383], ['sled', 260, 362, 0, 1], ['serac', 248, 348], ['barrel', 263, 345], ['serac', 265, 316], ['crate', 246, 304], ['serac', 266, 291],
   ['serac', 234, 356], ['serac', 279, 334], ['serac', 232, 310], ['serac', 281, 300],
   ['crate', 250, 246], ['barrel', 266, 270], ['pipes', 248, 276], ['sled', 252, 207], ['crate', 310, 250], ['crate', 198, 246], ['barrel', 311, 276], ['pipes', 252, 284],
@@ -83,7 +92,7 @@ const SECRETS4 = [
 // The nests in the canyon: mounds the flood drowns. [x, z].
 const NESTS4 = [[398, 140], [430, 150], [412, 172], [392, 186], [438, 184]];
 const TOWER4 = { x: 410, z: 304, half: 4, top: 64 };                       // the intake tower in the middle of the Lake
-const LAKE_BLOCKS4 = [[TOWER4.x - TOWER4.half - 5, TOWER4.z - 2], [TOWER4.x + TOWER4.half + 2, TOWER4.z - 2], [TOWER4.x - 2, TOWER4.z - TOWER4.half - 5], [TOWER4.x - 2, TOWER4.z + TOWER4.half + 2]], LAKE_BLOCK_Y4 = 59;      // four more blocks of frozen acid, on shelves round the tower just over the ice, for the queen: the corner of each, and their height
+const LAKE_BLOCKS4 = [], LAKE_BLOCK_Y4 = 59;                                                  // (blocks of frozen acid stood on the intake tower for the queen's fight: taken out)
 // Hailers hang under ledges: on the Curtain's east face either side of the crack, from the roof of the cable gallery, and on the
 // east wall of the canyon and its channel. [x, y, z] is the middle cube of the ledge's lower layer (it is 3 x 2 x 3), and the last
 // word says which way the wall it stands out from lies.
@@ -105,7 +114,6 @@ function top4(x, z) {
   if (between(x, CURTAIN4.x0, CURTAIN4.x1)) return B.curtain - Math.round(3 * swell4(x * 2 + 90, z * 2));
   const H = TANK4.hill;
   if (between(x, H[0], H[1]) && between(z, H[2], H[3])) return between(x, TANK4.x0, TANK4.x1) && between(z, TANK4.z0, TANK4.z1) ? B.tank : B.high;
-  if (between(x, FEED4.hill[0], FEED4.hill[1]) && between(z, FEED4.hill[2], FEED4.hill[3])) return FEED4.high;
   if (between(x, PLATEAU4.x0, PLATEAU4.x1) && between(z, PLATEAU4.z0, PLATEAU4.z1)) return B.high;
   if (x > CANYON4.x1 && between(z, H[2], CHANNEL4.z1)) return B.high + 8;
   if (between(x, CANYON4.x0, CANYON4.x1) && between(z, CANYON4.z0, CANYON4.z1)) return B.canyon;
@@ -115,7 +123,7 @@ function top4(x, z) {
   if (lake < LAKE4.r) return B.lakeBed;
   if (lake < LAKE4.r + 2) return B.lakeIce;                                 // the shelf the ice rests on
   if (lake < LAKE4.shore) y = Math.min(y, ramp(lake, LAKE4.r + 2, LAKE4.shore, B.lakeTop, B.ground));
-  const bowl = Math.hypot(x - BOWL4.x, z - BOWL4.z);
+  const bowl = Math.hypot(Math.max(0, Math.abs(x - BOWL4.x) - BOWL4.hx), Math.max(0, Math.abs(z - BOWL4.z) - BOWL4.hz));
   if (bowl < BOWL4.r + 12) y = Math.min(y, ramp(bowl, BOWL4.r, BOWL4.r + 12, B.bowl, B.ground + 1));
   const fall = Math.hypot(x - FALL4.x, z - FALL4.z);
   if (fall < FALL4.isle) return B.rock + 5;
@@ -127,9 +135,12 @@ function top4(x, z) {
 
 // Where things are for the page: [x, the first cube of air under it, z].
 const LEVEL4 = {
-  start: [256, SHIP4.y0 + 2, 444], yaw: Math.PI,                            // inside the ship, facing her doorway and the Run beyond
-  ramp: [256, SHIP4.y0 + 2, 446],                                           // her helm: where the level ends
-  hose: [256, BASE4.bowl, 414],                                             // where the hose from the pipe's end lies
+  start: [278, SHIP4.floor + 3, SHIP4.zc], yaw: Math.PI / 2,                // at the Meridian's helm, facing the front window
+  ramp: [280, SHIP4.floor + 3, SHIP4.zc],                                   // her helm on its dais: where the level ends
+  door: [256, BASE4.bowl, SHIP4.zc - 52],                                   // outside the breach in her north side
+  charges: [CHARGES4.x + 2, BASE4.ground, CHARGES4.z - 4],                  // in front of the rack of blasting charges, in the bunkhouse
+  stair: [(STAIR4.x0 + STAIR4.x1) >> 1, BASE4.ground, STAIR4.z1 + 5],       // the foot of the miners' stair
+  hose: [256, BASE4.bowl, 400],                                             // where the hose from the pipe's end lies
   board: [262, BASE4.ground, 262],                                          // the works' board, in the yard
   cage: [214, BASE4.ground, 234],                                           // the ember cage, in the furnace hall
   furnace: [226, BASE4.ground, 221],                                        // in front of the hearth
@@ -148,6 +159,7 @@ const LEVEL4 = {
   plug: [414, BASE4.canyon, 126],                                           // under the Header's plug of ice
   valve: [TOWER4.x, TOWER4.top + 1, TOWER4.z],                              // the valve, on top of the intake tower
   strike: [STRIKE4.x, BASE4.ground, STRIKE4.z],
+  wayIn: [RAMP4.top - 2, BASE4.ground, STRIKE4.z], wayOut: [RAMP4.flat + 8, BASE4.hollow + 16, STRIKE4.z],      // the head and the middle of the rubble ramp the charges leave
   joints: PIPE4.joints.map(z => [PIPE4.x, PIPE4.y, z]),
   // Names level one's code still looks for. Nothing of theirs is here, so they sit where nothing can reach them.
   cell: [-99, -99, -99], generator: [-99, -99, -99], console: [-99, -99, -99], winch: [-99, -99, -99], locker: [-99, -99, -99], alarm: [-99, -99, -99], nest: [],

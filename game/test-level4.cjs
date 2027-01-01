@@ -1,4 +1,4 @@
-// Level four's map and its rules, without a browser. node --max-old-space-size=4096 test-level4.cjs [melt|pan|acid|feed|fuse|strike|rock|pocket|thin]
+// Level four's map and its rules, without a browser. node --max-old-space-size=4096 test-level4.cjs [melt|pan|ship|fuse|strike|rock|pocket|thin|stair]
 // With no word it builds the map and checks that it stands and comes to rest. Each word tries one of the level's own rules.
 const S = require('./load4.cjs'), L = S.L4, B = L.BASE4, N = S.NAMES, T = i => S.typeAt(i);
 const mode = process.argv[2] || 'rest', cnt = n => S.count[N.indexOf(n)];
@@ -14,8 +14,8 @@ if (mode === 'rest') {
   const quiet = run(200), awake = S.awakeCount ? S.awakeCount() : -1, m = S.marks();
   console.log('quiet 200 ticks:', quiet, '| bodies', L.bodies().length);
   console.log('water', cnt('water'), 'ice', cnt('ice'), 'acid ice', cnt('acid ice'), 'oil', cnt('oil'), 'stone', cnt('stone'), 'metal', cnt('metal'));
-  say(L.bodies().length === 0 && m[6] === 1 && m[7] === 1 && m[8] === 1 && m[9] === 1 && m[13] === 1 && m.slice(16, 19).every(v => v > .9) && m.slice(19).every(v => v === 1) && cnt('acid ice') === (6 + L.LAKE_BLOCKS4.length) * 64,
-    'Pale Anchor stands: nothing is falling, and the pans\' ice, the bulkhead, the plug, the pipe\'s collars and the sleepers\' blocks are whole');  const perch = L.HAIL4.map(([x, y, z]) => { let n = 0; for (let Y = y; Y <= y + 1; Y++) for (let Z = z - 1; Z <= z + 1; Z++) for (let X = x - 1; X <= x + 1; X++) if (T(S.at(X, Y, Z)) === 1) n++; return n; });
+  say(L.bodies().length === 0 && m[6] === 1 && m[7] === 1 && m[8] === 1 && m[13] === 1 && m.slice(16, 19).every(v => v > .9) && m.slice(19).every(v => v === 1) && cnt('acid ice') === (6 + L.LAKE_BLOCKS4.length) * 64,
+    'Pale Anchor stands: nothing is falling, and the pans\' ice, the plug, the pipe\'s collars and the sleepers\' blocks are whole');  const perch = L.HAIL4.map(([x, y, z]) => { let n = 0; for (let Y = y; Y <= y + 1; Y++) for (let Z = z - 1; Z <= z + 1; Z++) for (let X = x - 1; X <= x + 1; X++) if (T(S.at(X, Y, Z)) === 1) n++; return n; });
   const pockets = m.slice(19 + L.SLEEP4.length);
   say(perch.every(n => n === 18) && pockets.length === L.POCKETS4.length && pockets.every(v => v === 1), 'the hailers\' ledges are there, and the steam pockets are shut', 'ledge cubes ' + perch.join(' ') + '; domes ' + pockets.join(' '));
 }
@@ -32,7 +32,7 @@ if (mode === 'rock') {
   say(cnt('lava') === lava0, 'and the core goes dark after half a minute');
   const lx = L.LAKE4.x + 30, lz = L.LAKE4.z, ly = top(lx, lz), w0 = T(S.at(lx, ly - 3, lz));
   act('rock', { x: lx, z: lz, hot: true }); run(40);
-  say(w0 === 8 && top(lx, lz) < ly - 1 && T(S.at(lx, top(lx, lz), lz)) === 8, 'a rock on the lake goes through the ice and leaves open water');
+  say(w0 === 8 && top(lx, lz) < ly && T(S.at(lx, top(lx, lz), lz)) === 8, 'a rock on the lake goes through the ice and leaves open water', 'the lid stood at ' + ly + ', the water stands at ' + top(lx, lz));      // the water may rise a cube into the hole
 }
 if (mode === 'pocket') {
   const [px, pz] = L.POCKETS4[0], y = L.top4(px, pz), n0 = 19 + L.SLEEP4.length, water = () => { let n = 0; for (let Y = y - 5; Y <= y + 4; Y++) for (let Z = pz - 7; Z <= pz + 7; Z++) for (let X = px - 7; X <= px + 7; X++) if (T(S.at(X, Y, Z)) === 8) n++; return n; };
@@ -73,24 +73,16 @@ if (mode === 'pan') {
   const m = S.marks();
   say(m[3] > .6 && m[6] < .2 && m[4] < .2 && m[7] === 1, 'a block of ice melted in its pan leaves the pan under water', 'water ' + m[3].toFixed(2) + ', ice left ' + m[6].toFixed(2) + ', next pan water ' + m[4]);
 }
-if (mode === 'acid') {
-  const K = L.BULKHEAD4;
-  act('take', { n: 0 }); act('set', { x: 353, y: B.hollow, z: K.wall[0] - 4 });
-  run(600, k => { if (k % 6 === 0) S.command({ k: 'spray', from: [355, B.hollow + 6, K.wall[0] - 16], to: [355, B.hollow + 2, K.wall[0] - 3], t: 16, n: 3, arc: 0, seed: k }); });
-  const left = S.marks()[9];
-  say(left < .985 && cnt('acid ice') < (6 + L.LAKE_BLOCKS4.length) * 64, 'frozen acid, warmed, eats into the bulkhead', 'stone left ' + left.toFixed(3));
-  S.command({ k: 'smash', x: 355, y: B.hollow + 5, z: K.wall[0], r: 2, d: [0, 0, 1], force: .6, chance: 1 }); run(30);
-  act('breach'); run(120);
-  say(S.marks()[9] < .05 && S.marks()[10] === 1, 'and the bulkhead gives way');
-}
-if (mode === 'feed') {
-  // The valve, then a sheet of ice from the freezer every few seconds, as a player would lay them.
-  const R = L.ROOMS4.shaft, top = () => S.marks()[12];
-  act('breach'); run(60); act('feed');
-  let cost = '';
-  for (let s = 0; s < 14; s++) { cost = run(300); if (s % 2) S.command({ k: 'fill', x: 355, y: R.y0 + top() - 1.2, z: 219, r: 5.2, t: 6, only: 8 }); }
-  const gallery = [0, 1, 2].map(n => S.marks()[3 + n]).join(' ');
-  say(top() >= 54 && m0[12] === 0, 'the feed fills the shaft to within a jump of its rim, and nothing leaks past the field at its foot', 'level ' + top() + ' of ' + (R.y1 - R.y0 + 1) + ' after 70 s; ' + cost);
+if (mode === 'ship') {
+  // The Meridian is level three's, cube for cube: the same counts of hull, glass and lamps inside her box, and a way out of her.
+  const SH = L.SHIP4, c = {};
+  for (let x = SH.x0; x < SH.x1; x++) for (let z = SH.zc - 48; z < SH.zc + 48; z++) for (let y = SH.floor - 4; y <= SH.roof + 1; y++) { const t = S.typeAt(S.at(x, y, z)); c[t] = (c[t] || 0) + 1; }
+  const want = { 23: 33524, 30: 14168, 25: 19544, 19: 4636, 26: 525, 24: 132, 29: 25 };      // counted in level three's ship (a cube-by-cube comparison of the two found no difference): metal, dark metal, hull, glass, core, plastic, red plastic
+  const off = Object.keys(want).filter(t => c[t] !== want[t]);
+  say(off.length === 0, 'the Meridian is level three\'s ship, cube for cube', off.length ? 'differs: ' + off.map(t => t + ' ' + c[t] + ' for ' + want[t]).join(', ') : 'hull, glass, deck and lamps all match');
+  const door = (SH.door[0] + SH.door[1]) >> 1, zA = SH.zc - L.shipHalf4(door);
+  let open = true; for (let y = SH.floor; y < SH.floor + 12; y++) for (let z = zA - 6; z <= zA + 3; z++) if (S.typeAt(S.at(door, y, z)) !== 0) open = false;
+  say(open && S.typeAt(S.at(door, SH.floor - 1, zA)) !== 0 && L.top4(door, zA - 4) >= SH.floor - 3, 'the breach in her north side is open, with ground outside no more than a step down', 'ground outside ' + L.top4(door, zA - 4) + ', her deck ' + SH.floor);
 }
 if (mode === 'fuse') {
   act('fuse');
@@ -106,9 +98,12 @@ if (mode === 'strike') {
   act('strike');
   const cost = run(400), S4 = L.STRIKE4;
   let open = true;
-  for (let y = B.hollow + 18; y <= B.ground + 4; y++) if (T(S.at(S4.x, y, S4.z)) !== 0) open = false;
-  const heap = (() => { for (let y = B.roof; y >= B.hollow; y--) if (T(S.at(S4.x, y, S4.z)) !== 0) return y + 1 - B.hollow; return 0; })();
-  say(open && heap >= 12 && L.bodies().length < 6, 'the strike opens the yard into the gallery, over a heap of rubble high enough to jump out from', 'heap ' + heap + ' high; ' + cost);
+  for (let y = L.RAMP4.high + 2; y <= B.ground + 4; y++) if (T(S.at(S4.x, y, S4.z)) !== 0) open = false;
+  // The way in and out: along the ramp's middle no step is more than three cubes (loose rubble lands on it) and there is room to stand all the way.
+  const R = L.RAMP4, line = []; let step = 0, room = true;
+  for (let x = R.top - 3; x <= R.foot + 2; x++) { let y = B.hollow; while (y < B.ground + 8 && T(S.at(x, y, S4.z)) !== 0) y++; line.push(y); for (let k = 0; k < 9; k++) if (T(S.at(x, y + k, S4.z)) !== 0) room = false; }
+  for (let k = 1; k < line.length; k++) step = Math.max(step, Math.abs(line[k] - line[k - 1]));
+  say(open && step <= 3 && room && Math.abs(line[0] - B.ground) <= 3 && line[line.length - 1] === B.hollow && L.bodies().length < 6, 'the charges open the mine head, and a ramp of rubble runs from the yard down to the gallery floor', 'heights ' + line.join(' ') + '; worst step ' + step + '; ' + cost);
 }
 
 if (mode === 'stair') {
@@ -121,5 +116,5 @@ if (mode === 'stair') {
   run(120, k => { if (k % 4 === 0) S.command({ k: 'spray', from: [A.x0 - 3, G + 5, A.z1 + 12], to: [A.x0 - 3, G + 4, A.z1], t: 16, n: 4, arc: 0, seed: 7 + k }); if (k % 10 === 0) S.command({ k: 'shoot', c: [A.x0 - 2.5, G + 3 + (k % 3), A.z1 + .5], d: [0, 0, -1], n: 1, power: 1 }); });
   say(wall() === w0 && gate() === 5 * (A.high + 1), 'and neither flame nor shot opens a way round it', 'wall ' + w0 + ' to ' + wall());
   act('stair'); run(30);
-  say(gate() === 0 && L.bodies().length < 2, 'the field goes when the marshal has stood on the plateau');
+  say(gate() === 0 && L.bodies().length < 2, 'the field goes when the breaker is thrown');
 }

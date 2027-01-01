@@ -499,13 +499,14 @@ const BRAINS = {
 
   // Walks through whatever is in its way. When it has a clear line it lowers its head and runs, and nothing stops that but the ship's hull.
   brute(e, dt, P, dx, dz, far) {
+    const V = e.T.voice || Sound;                               // a kind may bring its own stomp, thump and growl
     const dy = P.y - e.y, near = far < e.half + P.half + 2 && dy > -12 && dy < 9;
     if (e.act > 0) {
       const was = e.act; e.act += dt * 1.6;
       if (was < .5 && e.act >= .5) {
         const p = front(e, e.half + 2, 2);
         G.cmds.push({ k: 'pulse', x: p[0], y: p[1], z: p[2], r: 10, force: .9 }, { k: 'smash', x: p[0], y: p[1], z: p[2], r: 4, d: [0, 1, 0], force: .5, chance: .8, only: .96 });
-        Sound.stomp(0); G.shake = Math.max(G.shake, .7 * clamp(1 - far / 50, 0, 1));
+        V.stomp(0); G.shake = Math.max(G.shake, .7 * clamp(1 - far / 50, 0, 1));
         Fx.burst(p, 24, { c: [.5, .4, .3], speed: 30, up: 14, life: .7, size: .4, glow: 0 });
         trample(e, 11, 32, 50);
         if (far < 11 && Math.abs(dy) < 10) { hurt(32, e, 'slam'); P.vx += dx / far * 50; P.vz += dz / far * 50; P.vy = 30; P.ground = false; }
@@ -515,10 +516,10 @@ const BRAINS = {
     if (e.state === 'move') {
       e.ram = mix(e.ram, 0, Math.min(1, dt * 4));
       if (e.act > 0) stand(e, dt);
-      else if (go(e, dt, P.x, P.z, e.T.speed) > .35) { batter(e, 4.6, .96, .9, .6, 80); e.stuck = .1; Sound.thump(far); }
-      if ((e.tick -= dt) < 0 && e.swing > .3) { e.tick = .45; Sound.stomp(far); if (far < 50) G.shake = Math.max(G.shake, .2 * (1 - far / 50)); }
+      else if (go(e, dt, P.x, P.z, e.T.speed) > .35) { batter(e, 4.6, .96, .9, .6, 80); e.stuck = .1; (e.thumpAt > G.time ? 0 : (e.thumpAt = G.time + .3, V.thump(far))); }
+      if ((e.tick -= dt) < 0 && e.swing > .3) { e.tick = .45; V.stomp(far); if (far < 50) G.shake = Math.max(G.shake, .2 * (1 - far / 50)); }
       if (near && !e.act && e.wait2 < G.time) { e.act = .01; e.wait2 = G.time + 2.2; }
-      else if (e.sees && far > 24 && far < 105 && e.wait < 0 && !P.dead) { e.state = 'windup'; e.clock = 1; e.lx = dx / far; e.lz = dz / far; Sound.growl(far); }
+      else if (e.sees && far > 24 && far < 105 && e.wait < 0 && !P.dead) { e.state = 'windup'; e.clock = 1; e.lx = dx / far; e.lz = dz / far; V.growl(far); }
     } else if (e.state === 'windup') {
       stand(e, dt);
       e.ram = mix(e.ram, 1, Math.min(1, dt * 5)); e.lx = dx / far; e.lz = dz / far;

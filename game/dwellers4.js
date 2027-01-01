@@ -65,6 +65,7 @@ TYPES.sleeper = {
   name: 'Sleeper', hp: 230, shield: 0, armor: .8, speed: 17, half: 2.3, tall: 8.6, step: 3, jump: 0, pace: .45, blob: 3.4, gore: 6, bits: 40, eye: 7.2, col: [.45, .55, .65], head: 1.5,
   takes(e, amount, how) { return e.asleep && how !== 'fire' && how !== 'blast' ? 0 : how === 'fire' ? amount * .35 : amount; }      // the ice round it takes the bullets, and a flame that melts it out does an iron frame little harm
 };
+TYPES.sleeper.voice = { stomp: far => Sound.clank(far), thump: far => Sound.clank(far), growl: far => Sound.servo(far) };      // a machine: clanks and a servo's whine, not a brute's stamping and roar
 WEAK.sleeper = 'shock';
 BRAINS.sleeper = (e, dt, P, dx, dz, far) => BRAINS.brute(e, dt, P, dx, dz, far);
 const frame = (scale, body, trim, plate, lamp) => {
@@ -205,24 +206,18 @@ BRAINS.hailer = (e, dt, P, dx, dz, far) => {
 }
 
 // ---- The rime queen ----
-// What the crawlers are the brood of: a crawler the size of a truck, crowned with spines. On the Lake's old ice she heals through
-// her feet and bullets barely mark her. She is too heavy for thin ice, and in the water she neither heals nor shrugs anything off.
-// Frozen in there (the mission does that, and the acid on her back) she is held with her back open.
+// What the crawlers are the brood of: a crawler the size of a truck, crowned with spines. She does not mend. She is too heavy for thin ice: going through it
+// costs her an eighth of her health (the mission does that), and in the water every hit counts double.
 // Besides the brute's charge and slam she has a breath of frost, which freezes open water and the marshal's feet, and a slab
 // she tears out of the lake and throws. Her charge scores the ice behind her: where she has run, it is one cube thick.
 const turn4 = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + Math.max(-k, Math.min(k, d)); };
 TYPES.queen = {
   theme: 'boss',                                               // the level's boss music plays while she is up
-  name: 'Rime queen', hp: 2400, shield: 0, armor: 1, speed: 15, half: 3.8, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.4, gore: 6, bits: 90, eye: 12, col: [.7, .9, 1], big: true, head: 1.3,
+  name: 'Rime queen', hp: 1800, shield: 0, armor: 1, speed: 15, half: 3.8, tall: 14, step: 4, jump: 0, pace: .3, blob: 5.4, gore: 6, bits: 90, eye: 12, col: [.7, .9, 1], big: true, head: 1.3,
   takes(e, amount, how) {
     if (how === 'cold') return 0;                             // the water is her brood's, and hers
-    if (how === 'eaten') return amount;                       // the acid on her back
-    if (e.acid > 0) e.warmed = (e.warmed || 0) + amount;      // a block of frozen acid lies on her: whatever hits her warms it
-    if (e.locked > 0) return amount;
-    if (e.wet > .3) return amount * .5;
-    if (!e.onLake) return amount * .5;
-    if ((e.ring = (e.ring || 0) - 1) < 0) { e.ring = 6; Sound.hit('glass', e.far || 30); }
-    return amount * (how === 'blast' ? .35 : .12);
+    if (how === 'plunge') return amount;                      // going through the ice: the mission says how much
+    return e.wet > .3 ? amount * 2 : amount;                  // in the water every shot counts double
   }
 };
 WEAK.queen = 'fire';
@@ -265,7 +260,7 @@ BRAINS.queen = (e, dt, P, dx, dz, far) => {
     if (e.slab <= 0) { e.next = 3 + Math.random() * 2.5; e.torn = e.threw = false; }
     return;
   }
-  // She keeps to the Lake, where she mends. At its edge with the marshal beyond it she stands and throws.
+  // She keeps to the Lake. At its edge with the marshal beyond it she stands and throws.
   const out = Math.hypot(e.x - LAKE4.x, e.z - LAKE4.z), outP = Math.hypot(P.x - LAKE4.x, P.z - LAKE4.z), edge = LAKE4.r - 7;
   if (out > edge && outP > out && !(e.wet > .3) && !(e.act > 0)) {
     if (e.state === 'ram' || e.state === 'windup') { e.state = 'tired'; e.clock = 1; }
