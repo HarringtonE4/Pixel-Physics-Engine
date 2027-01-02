@@ -1843,11 +1843,11 @@ function frame(now) {
   Lights.near(cam.eye); Motes.update(Math.min(dt, .1), cam.eye);
   const P = G.player, eye = cam.eye, seen = b => (b.x - eye[0]) * cam.f[0] + (b.y - eye[1]) * cam.f[1] + (b.z - eye[2]) * cam.f[2] > -12;
   const blobs = [], inGame = G.state !== 'title';
-  if (inGame && !P.dead && !P.aboard) blobs.push([P.x, P.y + 1, P.z, 2.4]);
+  if (inGame && !P.dead && !P.aboard) blobs.push([P.x, P.y + 1, P.z, 2.4, 'hero', P.low > .5 ? 5 : 8]);
   if (G.ship && G.ship.shown && G.ship.y - G.ship.ground < 60) blobs.push([G.ship.x, G.ship.ground + 1, G.ship.z, 11]);
   for (const p of G.pods) if (p.state === 0 && p.py - p.y < 60) blobs.push([p.x, p.y + 1, p.z, p.big ? 9 : 4]);
   const near = G.enemies.filter(seen).sort((a, b) => a.far - b.far);
-  for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob]);
+  for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob, e.model, e.tall || e.T.tall]);
   Fx.build(cam);
   // Everybody and everything that moves: once as the sun sees them, for their shadows, and once for the picture.
   const figures = (put, who) => {

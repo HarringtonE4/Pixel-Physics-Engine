@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
 // What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `looks`, each under its name in capitals.
-const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks', 'clouds', 'wind'];
+const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks', 'clouds', 'wind', 'through', 'ripple', 'echoes'];
 const look = Object.fromEntries(LOOKS.map(k => [k, true]));
 const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
@@ -169,6 +169,7 @@ uniform float focal,time,skip;uniform bool shadows;uniform vec4 pal[40];
 uniform vec4 blob[${MOST_BLOBS}];uniform int blobs;
 uniform highp sampler3D stains;uniform float stainTime;            // marks of the fight (marks.js): kind, strength, when, and which 128-square
 #ifdef RICH
+uniform vec4 whoLow[${MOST_BLOBS}],whoHigh[${MOST_BLOBS}],whoGlow[${MOST_BLOBS}];      // each character's colours, for mirrors: legs (and how tall), head, what glows
 uniform int surf;                                                // 0 plain cubes, 1 patterns, 2 patterns and mirrors
 #endif
 out vec4 outC;
@@ -240,10 +241,10 @@ vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
 }
 #ifdef RICH
 // What a mirror shows: a short look along the mirrored ray, lit simply. False: nothing near, so it shows the sky.
-bool mirror(vec3 p,vec3 rd,out vec3 col){
-  col=vec3(0);
+bool mirror(vec3 p,vec3 rd,out vec3 col,out float t){
+  col=vec3(0);t=60.;
   rd+=vec3(lessThan(abs(rd),vec3(1e-4)))*2e-4;
-  vec3 inv=1./rd,s=step(0.,rd),n=-rd;ivec3 c=ivec3(floor(p));float t=0.,shade=0.;int m=0;
+  vec3 inv=1./rd,s=step(0.,rd),n=-rd;ivec3 c=ivec3(floor(p));float shade=0.;int m=0;t=0.;
   for(int i=0;i<48;i++){
     if(any(greaterThanEqual(c,TOP))||any(lessThan(c,ivec3(1))))break;
     bool jump=texelFetch(info,(c>>3).xzy,0).r<.5;
@@ -261,6 +262,41 @@ bool mirror(vec3 p,vec3 rd,out vec3 col){
   lightY=h.y;vec3 sl=skyLight(n),glow=vec3(0);float sun=max(dot(n,SUN),0.)*.6;
   if(rooms){roomLight(h,n,1.,sl,glow);sun*=airHere(h+n*2.6).a;}
   col=haze(b*(sl+sun*sunCol()+glow),rd,t);return true;
+}
+// The characters in a mirror, as soft upright shapes in their own colours. Returns how much of one is there.
+// The loop only picks who covers this spot most: whatever is written in a loop is written out many times by Windows' compiler.
+float echo(vec3 p,vec3 rd,float most,out vec3 col){
+  float all=0.,f=1./max(dot(rd.xz,rd.xz),1e-4);int who=0;
+  for(int i=0;i<12;i++){
+    vec4 b=blob[i];vec2 d=b.xz-p.xz;float t=dot(d,rd.xz)*f,k=(1.-length(d-rd.xz*t)/max(b.w*.85,.01))*step(0.,t)*step(t,most+1.)*step(abs(p.y+rd.y*t-b.y-whoLow[i].w*.5+1.),whoLow[i].w*.6);
+    if(k>all){all=k;who=i;}
+  }
+  col=vec3(0);if(all<=0.)return 0.;
+  vec4 b=blob[who];float t=dot(b.xz-p.xz,rd.xz)*f,y=(p.y+rd.y*t-b.y+1.)/whoLow[who].w;
+  col=mix(whoLow[who].rgb,whoHigh[who].rgb,smoothstep(.25,.7,y));
+  float a=smoothstep(0.,.65,all)*smoothstep(-.08,.06,y)*smoothstep(1.12,.86,y);vec4 g=whoGlow[who];
+  vec3 at=p+rd*t,gl=vec3(0);lightY=at.y;vec3 sl=skyLight(-rd);if(rooms){vec4 v=airHere(at-rd*3.);gl=v.rgb;sl*=.35+.65*v.a;}
+  col=col*(sl*1.5+gl*1.6+.08)+g.rgb*g.w*smoothstep(.55,.8,y)*smoothstep(.4,1.,all);return a;
+}
+// The net of light that moving water throws, in quarter cubes.
+float net(vec2 q){
+  q=(floor(q*4.)+.5)*.25*.62;float t=time*1.1;
+  float a=sin(q.x+1.4*sin(q.y*.9+t))+sin(q.y*1.1+1.3*sin(q.x*.8-t*.8)),b=sin(q.x*1.3-q.y*.7+1.2*sin(q.y*1.1-t*.9)+2.)+sin(q.y*1.2+q.x*.5+sin(q.x+t*1.2));
+  float l=max(1.-abs(a)*1.5,0.)+max(1.-abs(b)*1.5,0.)*.8;return l*(.35+.65*l);
+}
+bool wet(vec3 p){ivec3 c=ivec3(floor(p));return mat(c)==8;}
+// Where that light falls: on what stands under water, and on the walls and ceilings over it.
+vec3 ripple(vec3 p,vec3 n){
+  float k=0.;
+  if(wet(p+n*.5))k=2.2;
+  else if(n.y<.5){
+    vec3 o=p+n*1.6+vec3(0,(h31(floor(p*4.-n*.1))-.5)*4.,0);      // ragged, so that it thins out upward
+    if(wet(o-vec3(0,2,0)))k=.8;else if(wet(o-vec3(0,4.5,0)))k=.45;else if(wet(o-vec3(0,8,0)))k=.22;else if(n.y<-.5&&wet(o-vec3(0,13,0)))k=.18;
+  }
+  if(k<=0.)return vec3(0);
+  vec3 a=abs(n);vec2 q=a.y>.5?p.xz:a.x>.5?vec2(p.z,p.y*.8):vec2(p.x,p.y*.8);
+  vec4 v=rooms?airHere(p+n*2.6):vec4(.2,.2,.2,.5);
+  return net(q)*k*(vec3(.55,.9,1.)*.75*v.a+v.rgb*1.6+sunCol()*inSun*.5+vec3(.02,.05,.06));
 }
 // Each material's own fine pattern, in squares a quarter of a cube wide, fading out where those would be smaller than the picture's dots.
 // gloss: how much of a mirror it is, seen straight on. rough: how uneven.
@@ -284,7 +320,7 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   }
   vec2 uv=a.y>.5?in1.xz:a.x>.5?in1.zy:in1.xy,iq=floor(uv*4.);
   vec2 q=(iq+.5)*.25;                                            // where on the face, in quarter cubes
-  float far=1.,h=h31(floor(in1*4.)+17.),big=h31(floor(in1*2.)+5.),k=1.;vec3 was=base;
+  float far=1.,h=h31(floor(in1*4.)+17.),big=h31(floor(in1*2.)+5.),k=1.,split1=0.;vec3 was=base;
   if(m==3){                                                      // wood: grain up the trunk or along the plank, and here and there a crack
     k=.70+.50*h21(vec2(iq.x*1.7,floor(uv.y*.5+h21(vec2(iq.x,3.))*7.)));if(h21(vec2(iq.x,floor(uv.y*.8)))>.9)k*=.66;
   }else if(m==27){                                               // turf: blades of several greens, now and then a flower, and bare earth where it is cut
@@ -294,14 +330,14 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   else if(m==4||m==22){k=.87+.2*h+.08*a.y*sin((p.x*.7+p.z*1.5+sin(p.x*.35)*1.6)*2.2);if(m==22)gloss=.06;}      // sand: ripples, as the wind leaves them
   else if(m==39){k=.95+.07*h;float d=vnoise(vec2(q.x*.13+q.y*.05,q.y*.34));base*=mix(vec3(.80,.88,1.),vec3(1.03),smoothstep(.25,.62,d));was=mix(was,base,wide);base=was;}      // snow: long drifts, blue in the hollows
   else if(m==20||m==31||m==21){k=.74+.46*h;if(big>.9)base=mix(base,vec3(.30,.27,.25),.65);if(m==21)gloss=.08;}      // earth, with pebbles
-  else if(m==2||m==5||m==37){k=.84+.28*h;if(big>.86)k*=.82;far=(.84+.30*vnoise(q*.3+3.))*(1.-.5*crack(q));}      // stone: lighter and darker patches, and cracks
+  else if(m==2||m==5||m==37){k=.84+.28*h;if(big>.86)k*=.82;far=.84+.30*vnoise(q*.3+3.);split1=.5;}      // stone: lighter and darker patches, and cracks
   else if(m==1){
     if(ship())k=.95+.08*h21(vec2(iq.y*3.,float(c.x)));      // the ship's frame. Bedrock never mirrors, on any level (Eric)
     else if(frost()&&p.y>=under){                                 // glacier: pressed in layers, split by deep blue cracks
       k=.94+.10*h;gloss=.10;float l=a.y>.5?vnoise(q*.16):vnoise(vec2(q.x*.05,q.y*.55+vnoise(q*.09)*3.));
-      vec3 deep=mix(vec3(1),vec3(.50,.74,.95),max(smoothstep(.52,.72,l)*.7,crack(q*.8)*.95));base*=mix(vec3(1),deep,wide)*(1.+.10*wide);was=base;
+      base*=mix(vec3(1),mix(vec3(1),vec3(.50,.74,.95),smoothstep(.52,.72,l)*.7),wide)*(1.+.10*wide);was=base;split1=.35;
     }
-    else{k=.86+.24*h;if(big>.88)k*=.85;far=a.y>.5?.9+.2*vnoise(q*.2):(.80+.36*vnoise(vec2(q.x*.06,q.y*.42+vnoise(q*.1)*2.5)))*(1.-.45*crack(q));}      // rock: laid down in bands
+    else{k=.86+.24*h;if(big>.88)k*=.85;far=a.y>.5?.9+.2*vnoise(q*.2):(.80+.36*vnoise(vec2(q.x*.06,q.y*.42+vnoise(q*.1)*2.5)));split1=a.y>.5?0.:.45;}      // rock: laid down in bands
   }else if(m==23||m==25||m==30){                                 // metal: brushed in fine lines, with rivets
     k=.91+.15*h21(vec2(iq.y*3.1+float(c.y+c.x)*.7,a.y>.5?float(c.z):2.));
     // Plates of 8 cubes, some cut in two, each its own shade, a dark seam with a lit lip, rivets in the corners, and streaks run down the walls.
@@ -322,6 +358,7 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   else if(m==35)k=.72+.46*h21(vec2(iq.x+iq.y,floor(uv.y-uv.x))); // husk: woven
   else if(m==28||m==34){k=.80+.35*big;gloss=.12;}                // wet
   else k=.90+.2*h;
+  if(split1>0.)far*=1.-split1*crack(q);                          // cracks, called in one place only: every call is written out again
   if(m==3)tilt.x=(h21(vec2(iq.x*1.7,5.))-.5)*.5;                 // grain
   else if(m==4||m==22)tilt=vec2(.35,.75)*a.y*-.30*cos((p.x*.7+p.z*1.5+sin(p.x*.35)*1.6)*2.2);
   else if(gloss==0.&&m!=39)tilt+=(vec2(h,big)-.5)*.34;           // rock, earth and leaves: every chip its own way
@@ -348,6 +385,7 @@ void main(){
   vec3 fog=fogOf(rd);float fk=fogk();        // worked out once a ray, not once a wisp of smoke
   vec3 lo=vec3(1),hi=vec3(TOP);int hit=0;float shade=0.;
 #ifdef RICH
+  vec3 ice=ro,iceN=vec3(0);float iceMuch=0.;                       // the first ice the ray went through
   vec3 look=ro,along=rd,share=vec3(0);bool near=false;               // where a mirror was met, which way it shows, how much of it counts, and whether to look for things in it
 #endif
   vec3 a=(lo-ro)*inv,b=(hi-ro)*inv,nr=min(a,b),fr=max(a,b);float t=max(max3(nr),skip),tf=min3(fr);
@@ -381,6 +419,7 @@ void main(){
 #endif
           {
 #ifdef RICH
+            if(m==6&&iceMuch==0.){ice=p;iceN=n0;iceMuch=clear;}
             if(surf>0&&m==6)col*=.90+.22*h31(floor((p-n0*.01)*4.));       // ice: frosted
 #endif
             col=mix(col,vec3(.75,.78,.9),(.12+.5*f)*(m==9?.35:1.)+.1*w);al=max(al,.42+.3*f);
@@ -433,6 +472,12 @@ void main(){
           base=light(base,p,n,c);
 #ifdef RICH
           if(surf>0){
+            if(RIPPLE&&t<150.)base+=(raw*.8+.10)*ripple(p,n)*smoothstep(150.,90.,t);
+            if(THROUGH&&(m==35||(m==1&&frost()&&p.y>=under))){             // what is behind shines through: a nest from within, a glacier in the light
+              vec4 v=rooms?airHere(p-n*5.):vec4(0);float thin=.35+.65*vnoise(vec2(dot(p,vec3(.9,.2,.5)),p.y*.9+dot(p,vec3(.1,0.,.4))));
+              if(m==35)base+=vec3(1.,.40,.09)*thin*thin*(.20+.07*sin(time*1.5+p.x*.2+p.z*.2))+raw*v.rgb*thin*1.5;
+              else base+=vec3(.25,.62,1.)*thin*(v.rgb*.6+.10*v.a+.16*max(-dot(n,SUN),0.)*airHere(p+n*2.6).a);
+            }
             if(gloss>0.){
               vec3 a=abs(n),nb=BUMPS?normalize(n+(a.x>.5?vec3(0,tilt.y,tilt.x):a.y>.5?vec3(tilt.x,0,tilt.y):vec3(tilt,0))*.5):n,r=reflect(rd,n);float graze=pow(1.-abs(dot(rd,n)),4.);
               // Floors are true mirrors, near by. Walls only take a sheen from the air before them: a mirror there costs much and shows little.
@@ -452,10 +497,15 @@ void main(){
   }
   vec3 toward=rd,much=vec3(clear);
 #ifdef RICH
+  if(THROUGH&&surf>0&&iceMuch>0.){                                 // clear ice: bright where light comes from behind, blue in the thick of it
+    vec4 v=rooms?airHere(ice-iceN*3.):vec4(0.,0.,0.,.5);float s=pow(max(dot(rd,SUN),0.),3.)*v.a;
+    sum+=iceMuch*(vec3(.35,.75,1.)*(v.rgb*.55+.05*v.a)+vec3(.7,.9,1.)*s*.45)*(.7+.5*vnoise(ice.xz*.4+ice.y*.5))*exp(-dot(ice-ro,rd)*fk);
+  }
   // One mirror a ray: water first, else the floor. The sky is worked out once, for the ray or for its mirror.
   if(max3(share)>0.){
-    vec3 got;
-    if(near&&mirror(look,along,got))sum+=share*got;
+    vec3 got=vec3(0),who;float reach=60.;bool wall=near&&mirror(look,along,got,reach);
+    if(ECHOES&&near){float k=echo(look,along,reach,who);sum+=share*k*who;share*=1.-k;}
+    if(wall)sum+=share*got;
     else if(ship()||along.y<.02||(desert()&&look.y<under)){lightY=look.y;sum+=share*(near?fogOf(along)*.8:skyLight(along));}
     else{sum+=clear*fog;toward=along;much=share;}
   }
@@ -785,7 +835,14 @@ function array(data) {
   [[3, 0], [3, 3], [3, 6], [2, 9]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, at * 4); });
   return [v, b];
 }
-function addModel(name, data) { const m = { data, count: data.length / 11, vao: null }; if (gl) [m.vao] = array(data); models.set(name, m); }
+// A model's own colours, for mirrors: the lower half, the upper half, and what glows.
+function colours(data) {
+  const s = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+  for (let i = 0; i < data.length; i += 11) { const w = s[data[i + 10] > .5 ? 2 : data[i + 1] > 4 || (data[i + 9] & 15) === 1 ? 1 : 0]; for (let c = 0; c < 3; c++) w[c] += data[i + 6 + c]; w[3]++; }
+  const of = (w, or) => w[3] ? [w[0] / w[3], w[1] / w[3], w[2] / w[3]] : or; const low = of(s[0], of(s[1], [.3, .3, .3]));
+  return { low, high: of(s[1], low), glow: [...of(s[2], [0, 0, 0]), s[2][3] ? 1.4 : 0] };
+}
+function addModel(name, data) { const m = { data, count: data.length / 11, vao: null, hue: colours(data) }; if (gl) [m.vao] = array(data); models.set(name, m); }
 
 // The cubes: all of them the first time, afterwards only the part that changed. changed: the 16-cube blocks that did.
 // Each upload is one call with a small tightly packed copy. Many calls a frame, or calls that read a box out of the whole array
@@ -836,7 +893,12 @@ function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
   gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
   how(U); gl.uniform1i(U.stains, 7); gl.uniform1f(U.stainTime, stainNow()); if (r) gl.uniform1i(U.surf, mirrors ? 2 : 1); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
   const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
-  for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
+  const hues = r ? [new Float32Array(MOST_BLOBS * 4), new Float32Array(MOST_BLOBS * 4), new Float32Array(MOST_BLOBS * 4)] : null;
+  for (let i = 0; i < nb; i++) {
+    const b = blobs[i], m = hues && b[4] && models.get(b[4]); bl.set(b.slice(0, 4), i * 4);
+    if (m) { hues[0].set([...m.hue.low, b[5] || 6], i * 4); hues[1].set(m.hue.high, i * 4); hues[2].set(m.hue.glow, i * 4); }
+  }
+  if (r) ['whoLow', 'whoHigh', 'whoGlow'].forEach((k, i) => gl.uniform4fv(U[k + '[0]'], hues[i]));
   gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
   const nl = Math.min(MOST_LAMPS, lamps.length), lp = new Float32Array(MOST_LAMPS * 4), lc = new Float32Array(MOST_LAMPS * 3);
   for (let i = 0; i < nl; i++) { lp.set(lamps[i].slice(0, 4), i * 4); lc.set(lamps[i].slice(4, 7), i * 3); }

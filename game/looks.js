@@ -2,7 +2,7 @@
 // The drawing itself reads Render.look (render.js), where the same short names are listed. New ones start switched on.
 const Looks = (() => {
 const NAMES = {
-  tint: 'Stronger colors', dark: 'Darker rooms', faint: 'Fainter patterns', casts: 'Character shadows', worn: 'Worn armor and cloth', bumps: 'Small bumps', marks: 'Soot and splashes', clouds: 'Clouds', wind: 'Wind in leaves and turf', motes: 'Dust in the air', steady: 'Smooth camera on ledges'
+  tint: 'Stronger colors', dark: 'Darker rooms', faint: 'Fainter patterns', casts: 'Character shadows', worn: 'Worn armor and cloth', bumps: 'Small bumps', marks: 'Soot and splashes', clouds: 'Clouds', wind: 'Wind in leaves and turf', motes: 'Dust in the air', through: 'Light through ice and nests', ripple: 'Light from water', echoes: 'Characters in mirrors', steady: 'Smooth camera on ledges'
 };
 const look = Render.look, buttons = {};
 for (const k in NAMES) if (!(k in look)) look[k] = true;
