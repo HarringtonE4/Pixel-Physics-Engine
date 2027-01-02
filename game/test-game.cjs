@@ -87,6 +87,17 @@ run(30);
   };
   const one = open(s.BORE, []), two = open(s.BORE2, s.PLUGS);
   ok('the worm bores are open from end to end', one === 0 && two === 0, `blocked cubes ${one} and ${two}`);
+  // Each bore lies inside its ridge: the only ways in from the open air are its two ends. Counted well over head height, where nothing but rock stands.
+  const roofed = (x, y, z) => { for (let Y = y + 1; Y < s.H - 1; Y++) if (type(x, Y, z) === 1) return true; return false; };
+  const holes = [[s.BORE, s.LEVEL.bore, s.LEVEL.out], [s.BORE2, s.LEVEL.bore2, s.LEVEL.out2]].map(([pts, ...ends]) => {
+    const xs = pts.map(q => q[0]), zs = pts.map(q => q[2]), out = [];
+    for (let z = Math.min(...zs) - 16; z <= Math.max(...zs) + 38 && z < s.D - 4; z++) for (let x = Math.min(...xs) - 6; x <= Math.max(...xs) + 6; x++) for (const y of [5 + U, 8 + U, 12 + U]) {
+      if (type(x, y, z) === 1 || !roofed(x, y, z) || ends.some(e => Math.hypot(x - e[0], z - e[1]) < 23)) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => type(x + a, y, z + b) !== 1 && !roofed(x + a, y, z + b))) out.push([x, y, z].join());
+    }
+    return out;
+  });
+  ok('the bores have no holes but their two ends', holes.every(h => h.length < 6), holes.map(h => h.length + ' cells ' + h.slice(0, 4).join(' | ')).join('; '));
   // The falls of earth shut the second bore, and digging opens them.
   const [px, pz] = s.PLUGS[0], shut = () => { let n = 0; for (let y = 6 + U; y < 14 + U; y++) if (type(px, y, pz) !== 0) n++; return n; }, before = shut();
   for (let k = -1; k <= 1; k++) s.command({ k: 'dig', x: px + k * 3, y: 5 + U, z: pz, r: 3.6, h: 13, d: [1, 0, 0] });

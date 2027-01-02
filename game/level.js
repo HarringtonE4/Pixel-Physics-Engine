@@ -11,7 +11,7 @@ const POND = [176, 112, 15];
 // The three ridges that cross the valley, west to east. The first and the last have no gap: a worm bore runs under each. The second has the gate.
 // bulge: between these z the ridge is a mountain, this much wider on each side and centred on x = mid: there is room in it for a bore to wind.
 const PASS = { x: 290, z: 50, half: -20, wide: 25, bulge: { from: 58, to: 166, wide: 39, mid: 290 } }, GATE = { x: 702, z: 84, half: 8, wide: 5 },
-  PASS2 = { x: 870, z: 200, half: -20, wide: 20, bulge: { from: 90, to: 188, wide: 37, mid: 866 } };
+  PASS2 = { x: 870, z: 200, half: -20, wide: 20, bulge: { from: 90, to: 238, wide: 37, mid: 866 } };
 // The bores of the ancient worm: x, height of the floor, z. Each winds south or north through its mountain to a chamber, turns, and winds
 // back on the other side of it, about 270 cubes from mouth to mouth. Two stretches side by side keep 36 or more between their lines.
 // The first runs from the crash site to the Ironwood. The second runs from the boneyard to the beacon's hill, and has fallen in at two places.
