@@ -104,7 +104,8 @@ vec3 sky(vec3 rd){
   if(h<0.)col=mix(col,vec3(.12,.17,.13),smoothstep(0.,-.12,h));
   return col;
 }
-vec3 fogOf(vec3 rd){if(frost())return eye.y<under?vec3(.012,.014,.02):vec3(.035,.05,.075);if(desert())return eye.y<under?vec3(.035,.028,.02):mix(vec3(.93,.79,.58),desertSky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*(space<2.?max(space-1.,0.):0.)*.5:mix(vec3(.80,.66,.56),sky(vec3(rd.x,max(rd.y,.02),rd.z)),.35);}
+// The colour of the haze: the sky's own, but without its hills, dunes or sun disc. Those showed on the cliffs like a reflection.
+vec3 fogOf(vec3 rd){if(frost())return eye.y<under?vec3(.012,.014,.02):vec3(.035,.05,.075);if(desert())return eye.y<under?vec3(.035,.028,.02):mix(vec3(.93,.79,.58),mix(vec3(.99,.86,.64),vec3(.42,.62,.84),smoothstep(-.02,.45,rd.y))+vec3(1.,.9,.7)*pow(max(dot(rd,SUN),0.),9.)*.35,.35);return space>.5?vec3(.012,.016,.03)+vec3(.5,.18,.04)*(space<2.?max(space-1.,0.):0.)*.5:mix(vec3(.80,.66,.56),mix(vec3(.96,.74,.55),vec3(.27,.45,.63),smoothstep(-.05,.5,rd.y))+vec3(1.,.72,.42)*pow(max(dot(rd,SUN),0.),7.)*.2,.35);}
 vec3 haze(vec3 col,vec3 rd,float far){float k=1.-exp(-far*fogk());return mix(col,fogOf(rd),k);}
 // The light that comes from everywhere, and the colour that glowing cubes throw. Aboard the ship both are cooler and the first is dimmer.
 vec3 skyLight(vec3 n){if(frost())return mix(vec3(.075,.085,.105)+n.y*vec3(.02,.024,.03),vec3(.30,.36,.47)+n.y*vec3(.10,.12,.15)+n.x*.03,smoothstep(under-6.,under+3.,lightY));if(desert())return mix(vec3(.06,.053,.05)+n.y*vec3(.026,.023,.02),vec3(.50,.47,.45)+n.y*vec3(.14,.12,.09)+n.x*.04,smoothstep(under-1.,under+4.,lightY));return space>.5?vec3(.25,.28,.35)+n.y*vec3(.05,.06,.07)-min(n.y,0.)*vec3(.03,.06,.1)+(space<2.?max(space-1.,0.)*vec3(.16,.05,.0):clamp(space-2.,0.,1.)*vec3(.10,.15,.28)):vec3(.40,.46,.58)+n.y*vec3(.10,.12,.14)+n.x*.04;}
@@ -244,7 +245,7 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   else if(m==20||m==31||m==21){k=.74+.46*h;if(big>.9)base=mix(base,vec3(.30,.27,.25),.65);if(m==21)gloss=.08;}      // earth, with pebbles
   else if(m==2||m==5||m==37){k=.84+.28*h;if(big>.86)k*=.82;far=(.84+.30*vnoise(q*.3+3.))*(1.-.5*crack(q));}      // stone: lighter and darker patches, and cracks
   else if(m==1){
-    if(ship()){k=.95+.08*h21(vec2(iq.y*3.,float(c.x)));gloss=.14;rough=.02;}      // the ship's frame
+    if(ship())k=.95+.08*h21(vec2(iq.y*3.,float(c.x)));      // the ship's frame. Bedrock never mirrors, on any level (Eric)
     else if(frost()&&p.y>=under){                                 // glacier: pressed in layers, split by deep blue cracks
       k=.94+.10*h;gloss=.10;float l=a.y>.5?vnoise(q*.16):vnoise(vec2(q.x*.05,q.y*.55+vnoise(q*.09)*3.));
       vec3 deep=mix(vec3(1),vec3(.50,.74,.95),max(smoothstep(.52,.72,l)*.7,crack(q*.8)*.95));base*=mix(vec3(1),deep,wide)*(1.+.10*wide);was=base;
