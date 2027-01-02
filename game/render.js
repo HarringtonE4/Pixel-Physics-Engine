@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
 // What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `looks`, each under its name in capitals.
-const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks', 'clouds', 'wind', 'through', 'ripple', 'echoes', 'beams', 'mist'];
+const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks', 'clouds', 'wind', 'through', 'ripple', 'echoes', 'beams', 'mist', 'blur'];
 const look = Object.fromEntries(LOOKS.map(k => [k, true]));
 const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
@@ -677,14 +677,24 @@ void main(){
   outC=vec4(s/w,1);
 }`;
 const FINISH = `#version 300 es
-precision highp float;uniform sampler2D src,near,wide,air;uniform vec2 res;uniform float space;uniform bool strong,beams;out vec4 outC;
+precision highp float;uniform sampler2D src,near,wide,air;uniform highp sampler2D deep;uniform vec2 lens;uniform vec2 res;uniform float space;uniform bool strong,beams;out vec4 outC;
+float soft(vec2 uv){                                             // how far out of focus a spot is, 0 to 1: only what lies well behind. lens: the distance that is sharp, and how strong
+  float far=${ZB.toFixed(6)}/max(${ZA.toFixed(6)}-(textureLod(deep,uv,0.).r*2.-1.),1e-4);return clamp(1.15-1.5*lens.x/far,0.,1.)*lens.y;
+}
 vec3 curve(vec3 x){x*=.78;return clamp(x*(2.51*x+.06)/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){
   vec2 uv=gl_FragCoord.xy/res,v=uv-.5;
-  vec3 c=texture(src,uv).rgb+texture(near,uv).rgb*.34+texture(wide,uv).rgb*.30;
-  if(beams){                                                     // the beams, smoothed over the squares of their small sheet
-    vec2 d=6./res;vec3 a=vec3(0);for(int i=0;i<4;i++)for(int k=0;k<4;k++)a+=texture(air,uv+(vec2(i,k)-1.5)*d).rgb;c+=a/16.;
+  vec3 c=textureLod(src,uv,0.).rgb;
+  if(lens.y>0.){
+    float r=soft(uv),all=1.;
+    for(int i=1;i<32;i++){                                       // a round of spots about this one. What is sharp does not smear into what is not.
+      float a=float(i)*2.39996,d=sqrt(float(i)/32.);vec2 at=uv+vec2(cos(a),sin(a))*d*res.y*.011/res;
+      float w=smoothstep(d-.15,d+.05,min(soft(at),r+.15));c+=min(textureLod(src,at,0.).rgb,vec3(5.))*w;all+=w;
+    }
+    c/=all;
   }
+  c+=texture(near,uv).rgb*.34+texture(wide,uv).rgb*.30;
+  if(beams)c+=texture(air,uv).rgb;
   c=curve(c*(1.-.4*dot(v,v)));
   bool ship=space>.5,desert=space<-.5&&space>-1.5,frost=space<-1.5;
   vec3 tint=ship?vec3(.97,1.,1.05):desert?vec3(1.07,.97,.86):frost?vec3(.96,1.,1.06):vec3(1.04,1.,.95);
@@ -730,8 +740,8 @@ function sheets(w, h) {
     }
     if (page) for (const k of page.all) k.drop();
     const part = k => [Math.max(2, Math.ceil(w / k)), Math.max(2, Math.ceil(h / k)), gl.RGBA16F];
-    const all = [sheet(w, h, gl.RGBA16F, true), sheet(w, h, gl.RGBA8), sheet(...part(4)), sheet(...part(4)), sheet(...part(16)), sheet(...part(16)), sheet(...part(6))];
-    page = { w, h, all, main: all[0], flat: all[1], near: [all[2], all[3]], wide: [all[4], all[5]], air: all[6] };
+    const all = [sheet(w, h, gl.RGBA16F, true), sheet(w, h, gl.RGBA8), sheet(...part(4)), sheet(...part(4)), sheet(...part(16)), sheet(...part(16)), sheet(...part(6)), sheet(...part(6))];
+    page = { w, h, all, main: all[0], flat: all[1], near: [all[2], all[3]], wide: [all[4], all[5]], air: [all[6], all[7]] };
     if (!all.every(k => k.good)) throw new Error('no bright sheets');
     return true;
   } catch (e) { if (!gl.isContextLost()) { can = false; console.warn('The picture is drawn without its finish: ' + e.message); } page = null; return false; }
@@ -744,8 +754,8 @@ function finish() {
   if (a) {
     gl.useProgram(a.p); const U = a.u, v = view; how(U);
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, page.main.deep); gl.uniform1i(U.deep, 8);
-    gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f); gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]); gl.uniform2f(U.res, page.air.w, page.air.h);
-    gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, clock % 1000); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); fill(page.air);
+    gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f); gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]); gl.uniform2f(U.res, page.air[0].w, page.air[0].h);
+    gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, clock % 1000); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); fill(page.air[0]);
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, null);
   }
   gl.useProgram(soft); gl.uniform1i(SU.src, 4);
@@ -754,8 +764,14 @@ function finish() {
     take(0, from); gl.uniform1f(SU.cut, cut); gl.uniform2f(SU.dir, 1, 0); fill(a);
     take(0, a); gl.uniform1f(SU.cut, 0); gl.uniform2f(SU.dir, 0, 1); fill(b);
   }
+  if (a) {                                                       // the beams are smoothed: each square of their sheet asked at places of its own
+    gl.uniform2f(SU.size, page.air[0].w, page.air[0].h); gl.uniform1f(SU.cut, 0);
+    take(0, page.air[0]); gl.uniform2f(SU.dir, .8, 0); fill(page.air[1]); take(0, page.air[1]); gl.uniform2f(SU.dir, 0, .8); fill(page.air[0]);
+  }
   gl.useProgram(last); take(0, page.main); take(1, page.near[1]); take(2, page.wide[1]);
-  gl.uniform1i(FU.src, 4); gl.uniform1i(FU.near, 5); gl.uniform1i(FU.wide, 6); gl.uniform2f(FU.res, w, h); gl.uniform1f(FU.space, space); gl.uniform1i(FU.strong, look.tint); gl.uniform1i(FU.beams, !!a); gl.uniform1i(FU.air, 8); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, a ? page.air.tex : null); fill(page.flat);
+  gl.uniform1i(FU.src, 4); gl.uniform1i(FU.near, 5); gl.uniform1i(FU.wide, 6); gl.uniform2f(FU.res, w, h); gl.uniform1f(FU.space, space); gl.uniform1i(FU.strong, look.tint); gl.uniform1i(FU.beams, !!a); gl.uniform1i(FU.air, 8); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, a ? page.air[0].tex : null);
+  gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, page.main.deep); gl.uniform1i(FU.deep, 9); gl.uniform2f(FU.lens, lens[0], look.blur ? lens[1] : 0); fill(page.flat);
+  gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, null);
   gl.useProgram(edges); take(0, page.flat); gl.uniform1i(EU.src, 4); gl.uniform2f(EU.res, w, h); fill(null);
 }
 // The light in the air, as light.js worked it out: 64 x 64 boxes of four cubes, from x, z, over the whole height.
@@ -950,7 +966,7 @@ function upload(vox, info, changed) {
 }
 
 // One picture. view: { eye, r, u, f, focal, skip }. blobs: [x, y, z, radius] of each character. lamps: [x, y, z, reach, r, g, b].
-let clock = 0, view = null, size = [2, 2], space = 0, under = 0;
+let lens = [20, 0], clock = 0, view = null, size = [2, 2], space = 0, under = 0;
 function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
   view = v; size = [w, h]; clock = time; beams = mirrors;
   film = fine && can && !plain && sheets(w, h);
@@ -1036,5 +1052,5 @@ function boxes(data, count) {
 }
 function end() { if (film) finish(); gl.disable(gl.DEPTH_TEST); }
 
-return { look, stains, sunny, cast, get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { look, focus(far, much) { lens = [far, much]; }, stains, sunny, cast, get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

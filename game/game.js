@@ -1865,6 +1865,11 @@ function frame(now) {
   };
   const mid = [eye[0] + cam.f[0] * 42, eye[1] - 8, eye[2] + cam.f[2] * 42];
   if (Render.sunny(sharp.scale > .5 ? mid : null)) figures(Render.cast, G.enemies.filter(e => Math.abs(e.x - mid[0]) < 90 && Math.abs(e.z - mid[2]) < 90));
+  // Behind the title and the end screen everything but the ship or the marshal goes soft, as through a lens. Never in play.
+  const ending = !$('end').hidden;
+  G.soft = !inGame ? 1 : ending ? Math.min(1, (G.soft || 0) + .03) : 0;
+  if (!inGame) { const h = World.ray(eye, cam.f, 160), t = h ? h.t : 90; G.sharpAt = G.sharpAt ? mix(G.sharpAt, t, .04) : t; }      // what the title's camera looks at
+  Render.focus(!inGame ? G.sharpAt : Math.hypot(P.x - eye[0], P.y + 5 - eye[1], P.z - eye[2]), G.soft);
   Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6), sharp.scale > .75);      // when frames come slowly the mirrors go first, then the shadows
   figures(Render.draw, near);
   Render.boxes(Fx.data, Fx.count);
