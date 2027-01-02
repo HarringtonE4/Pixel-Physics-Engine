@@ -2,19 +2,28 @@
 // Then the characters, sparks and beams: small boxes drawn the ordinary way, hidden wherever the map is nearer.
 const Render = (() => {
 const W = MAPW, H = MAPH, D = MAPD, CW = W >> 4, CD = D >> 4, QX = Math.max(1, W >> 7), QZ = Math.max(1, D >> 7), NEAR = .5, FAR = 1500, ZA = (FAR + NEAR) / (FAR - NEAR), ZB = 2 * FAR * NEAR / (FAR - NEAR);
+const SUNFAR = 160, SUNDOTS = 1024, SUNWIDE = 64;                 // the characters' shadows: how deep, how fine, and half how wide in cubes
 const MOST_BLOBS = 24, MOST_LAMPS = 6, MOST_PARTS = 12;
 
 const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
-// What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `look`.
-const LOOKS = ['tint', 'dark', 'faint'];
+// What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `looks`, each under its name in capitals.
+const LOOKS = ['tint', 'dark', 'faint', 'casts'];
 const look = Object.fromEntries(LOOKS.map(k => [k, true]));
 const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
-uniform int look;
-${LOOKS.map((k, i) => `#define ${k.toUpperCase()} ((look&${1 << i})!=0)`).join('\n')}
+uniform int looks;
+${LOOKS.map((k, i) => `#define ${k.toUpperCase()} ((looks&${1 << i})!=0)`).join('\n')}
 const vec3 SUN=normalize(vec3(.42,.7,.58));
+// The characters as the sun sees them: how far from it the nearest one is, over a square of the map (see sunny()). sunMapAt: its middle, and half its width.
+uniform highp sampler2D sunMap;uniform vec4 sunMapAt;
+const vec3 SUNR=normalize(vec3(SUN.z,0.,-SUN.x)),SUNU=cross(SUN,SUNR);
+// 0 where a character stands between here and the sun. known: whether this place is on that square.
+float figures(vec3 p,out bool known){
+  vec3 d=p-sunMapAt.xyz;vec2 q=vec2(dot(d,SUNR),dot(d,SUNU))/max(sunMapAt.w,1.);known=CASTS&&sunMapAt.w>0.&&max(abs(q.x),abs(q.y))<.98;
+  return known&&textureLod(sunMap,q*.5+.5,0.).r<.5-(dot(d,SUN)+.35)/${(2 * SUNFAR).toFixed(1)}?0.:1.;
+}
 uniform vec4 lamp[${MOST_LAMPS}];uniform vec3 lampCol[${MOST_LAMPS}];uniform int lamps;
 // space: 0 under the forest's sky. 1 aboard a ship in low orbit: stars above, the planet turning below, no haze.
 // The part over 1 is how hard the air glows as the ship starts to skim it. ptime: seconds, for the planet to turn by.
@@ -195,12 +204,14 @@ float inSun=0.;                                                  // what light()
 vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
   float sun=max(dot(n,SUN),0.);
   if(sun>0.&&shadows)sun*=sunlight(p+n*.02);
+  // A character's own shape for a shadow. The soft spot underfoot stays too: full where no sun falls, faint where the sharp one shows.
+  bool known=false;float soft=1.;if(shadows){float f=figures(p,known);if(known&&sun>0.)soft=.35;sun*=f;}
   inSun=sun;
   float g=texture(info,(p+n*4.).xzy/vec3(${W},${D},${H})).g;
   lightY=p.y;
   vec3 skyl=skyLight(n),glow=g*g*glowLight();float ao=corners(c,n,p);
   if(rooms){roomLight(p,n,ao,skyl,glow);sun*=1.15;}
-  return base*((skyl*ao+sun*sunCol())*blobShade(p)+glow+lampLight(p,n));
+  return base*((skyl*ao+sun*sunCol())*mix(1.,blobShade(p),soft)+glow+lampLight(p,n));
 }
 #ifdef RICH
 // What a mirror shows: a short look along the mirrored ray, lit simply. False: nothing near, so it shows the sky.
@@ -419,6 +430,15 @@ void main(){
   vec3 d=(vP-eye)*cam;
   gl_Position=vec4(focal*d.x*res.y/res.x,focal*d.y,${ZA.toFixed(6)}*d.z-${ZB.toFixed(6)},d.z);
 }`;
+// The same models seen from the sun, for their shadows: only how far away they are.
+const SUN_VERT = `#version 300 es
+in vec3 aP,aN,aC;in vec2 aK;uniform mat4 part[${MOST_PARTS}];uniform vec4 sunMapAt;
+void main(){
+  const vec3 SUN=normalize(vec3(.42,.7,.58)),R=normalize(vec3(SUN.z,0.,-SUN.x)),U=cross(SUN,R);
+  vec3 d=(part[int(aK.x)]*vec4(aP,1)).xyz-sunMapAt.xyz;gl_Position=vec4(dot(d,R)/sunMapAt.w,dot(d,U)/sunMapAt.w,-dot(d,SUN)/${SUNFAR}.,1.);
+}`;
+const SUN_FRAG = `#version 300 es
+precision mediump float;void main(){}`;
 const MESH_FRAG = `#version 300 es
 precision highp float;precision highp sampler3D;
 uniform sampler3D info;uniform vec3 eye;uniform vec4 flash;uniform float lit,fade;
@@ -432,7 +452,8 @@ void main(){
     lightY=vP.y;
     vec3 skyl=skyLight(n),glow=g*g*glowLight();
     if(rooms)roomLight(vP,n,1.,skyl,glow);
-    col=vC*(skyl+max(dot(n,SUN),0.)*lit*sunCol()+glow+lampLight(vP,n));
+    bool known;float sun=max(dot(n,SUN),0.)*lit;if(sun>0.)sun*=mix(.25,1.,figures(vP+n*.3,known));      // an arm shades the chest, one raider the next
+    col=vC*(skyl+sun*sunCol()+glow+lampLight(vP,n));
     col+=pow(1.-max(dot(n,-rd),0.),3.)*.07;                    // a thin rim, so characters stand out from the ground
   }
   col=mix(col,flash.rgb,flash.a);
@@ -552,7 +573,7 @@ function light(data, x, z) {
 }
 function how(u) {
   const on = fine && !!airBox;
-  gl.uniform1i(u.look, bits()); gl.uniform1i(u.rooms, on); gl.uniform1i(u.film, film); gl.uniform1i(u.air, 3);
+  gl.uniform1i(u.looks, bits()); gl.uniform1i(u.rooms, on); gl.uniform1i(u.film, film); gl.uniform1i(u.air, 3); gl.uniform1i(u.sunMap, 2); gl.uniform4fv(u.sunMapAt, sunAt);
   if (on) { gl.uniform3fv(u.airAt, airBox); gl.uniform3f(u.airBy, 256, H, 256); }
 }
 
@@ -583,7 +604,7 @@ function setup(canvas, palette) {
     world = program(VERT, worldCode('')); plainU = locs(world); rich = {};
     mesh = program(MESH_VERT, plain ? MESH_PLAIN : MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh); query = null; asked = false;
   } catch (e) { error = 'The graphics card refused the drawing code: ' + String(e.message).split('\n')[0].slice(0, 200); console.error(e); return false; }
-  blank = gl.createVertexArray(); soft = page = airTex = airBox = null; can = true;
+  blank = gl.createVertexArray(); soft = page = airTex = airBox = sunProg = sunTex = null; can = true;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   for (const [unit, fmt, w, h, d, filter] of [[0, gl.RG8, W, D, H, gl.NEAREST], [1, gl.RGBA8, W >> 3, D >> 3, H >> 3, gl.LINEAR]]) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -598,6 +619,36 @@ function setup(canvas, palette) {
   [boxVao, boxBuf] = array(null);
   for (const m of models.values()) [m.vao] = array(m.data);
   return true;
+}
+// The characters' shadows: first call sunny(), then cast() for each model, then begin(). at: the middle of the square they are drawn for.
+let sunTex = null, sunSheet = null, sunProg = null, SN = {}, sunAt = [0, 0, 0, 0];
+const SUNV = (v => v.map(q => q / Math.hypot(...v)))([.42, .7, .58]), SUNR = (v => v.map(q => q / Math.hypot(...v)))([SUNV[2], 0, -SUNV[0]]);
+const SUNU = [SUNV[1] * SUNR[2] - SUNV[2] * SUNR[1], SUNV[2] * SUNR[0] - SUNV[0] * SUNR[2], SUNV[0] * SUNR[1] - SUNV[1] * SUNR[0]];
+function sunny(at) {
+  sunAt = [0, 0, 0, 0];
+  if (!at || !look.casts || plain || !gl || gl.isContextLost()) return false;
+  try {
+    if (!sunProg) {
+      sunProg = program(SUN_VERT, SUN_FRAG, ['aP', 'aN', 'aC', 'aK']); SN = locs(sunProg);
+      sunTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, sunTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SUNDOTS, SUNDOTS);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      sunSheet = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sunSheet); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sunTex, 0);
+      gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('no depth sheet');
+    }
+  } catch (e) { look.casts = false; gl.bindFramebuffer(gl.FRAMEBUFFER, null); console.warn('No character shadows on this graphics card: ' + e.message); return false; }
+  // The middle moves in whole dots of the shadow sheet, so that edges do not crawl as the camera moves.
+  const dot = SUNWIDE * 2 / SUNDOTS, c = [...at];
+  for (const v of [SUNR, SUNU]) { const d = at[0] * v[0] + at[1] * v[1] + at[2] * v[2], by = Math.round(d / dot) * dot - d; for (let k = 0; k < 3; k++) c[k] += v[k] * by; }
+  sunAt = [...c, SUNWIDE];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sunSheet); gl.viewport(0, 0, SUNDOTS, SUNDOTS); gl.useProgram(sunProg); gl.uniform4fv(SN.sunMapAt, sunAt);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+  return true;
+}
+function cast(name, mats) {
+  const m = models.get(name);
+  if (m) { gl.bindVertexArray(m.vao); gl.uniformMatrix4fv(SN['part[0]'], false, mats); gl.drawArrays(gl.TRIANGLES, 0, m.count); }
 }
 // What never changes for the map's drawing code.
 function settle(p, u) { gl.useProgram(p); gl.uniform1i(u.vox, 0); gl.uniform1i(u.info, 1); gl.uniform4fv(u['pal[0]'], pal); }
@@ -674,6 +725,7 @@ let view = null, size = [2, 2], space = 0, under = 0;
 function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
   view = v; size = [w, h];
   film = fine && can && !plain && sheets(w, h);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, sunTex);
   gl.bindFramebuffer(gl.FRAMEBUFFER, film ? page.main.f : null);
   gl.viewport(0, 0, w, h);
   const r = detail ? enrich(kindOf()) : null, U = r ? r.u : plainU;
@@ -749,5 +801,5 @@ function boxes(data, count) {
 }
 function end() { if (film) finish(); gl.disable(gl.DEPTH_TEST); }
 
-return { look, get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { look, sunny, cast, get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

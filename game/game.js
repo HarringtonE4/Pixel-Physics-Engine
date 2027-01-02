@@ -1846,18 +1846,24 @@ function frame(now) {
   const near = G.enemies.filter(seen).sort((a, b) => a.far - b.far);
   for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob]);
   Fx.build();
+  // Everybody and everything that moves: once as the sun sees them, for their shadows, and once for the picture.
+  const figures = (put, who) => {
+    for (const p of G.pods) if (p.state === 0) put('droppod', Models.mats('droppod', { x: p.px, y: p.py, z: p.pz, yaw: 0, t: p.t, burn: 1 }, scratch, p.big ? 2.4 : 1), NONE, 1, 1);
+    if (G.ship && G.ship.shown) put('shuttle', Models.mats('shuttle', G.ship, scratch), NONE, 1, 1);
+    if (G.ship && G.ship.shown && G.ship.gun) put('shipgun', Models.mats('shipgun', G.ship.gun, scratch), NONE, 1, 1);
+    const body = G.has.cutter && P.gun === 0 ? 'herocut' : G.has.gun || P.gun === 1 ? 'hero' : 'bare';
+    if (inGame && !P.dead && !P.aboard) put(body, Models.mats(body, posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 3) / 5, .25, 1), cam.back > 9);
+    for (const e of who) put(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));
+    for (const p of G.pickups) put(p.kind, Models.mats(p.kind, { x: p.x, y: p.y + .6 + Math.sin(p.t * 3) * .5, z: p.z, yaw: p.t * 1.5 }, scratch), NONE, 1);
+    for (const s of G.shots) {
+      const m = s.kind === 'grenade' ? 'grenade' : s.kind === 'belt' ? s.what : s.kind === 'bomb' ? 'bomb' : s.kind === 'slug' ? 'rock' : s.kind === 'pod' ? 'ammo' : null;
+      if (m) put(m, Models.mats(m, { x: s.x, y: s.y, z: s.z, yaw: s.life * 9 }, scratch, s.kind === 'pod' ? 2.4 : s.kind === 'slug' ? .7 : 1), NONE, 1);
+    }
+  };
+  const mid = [eye[0] + cam.f[0] * 42, eye[1] - 8, eye[2] + cam.f[2] * 42];
+  if (Render.sunny(sharp.scale > .5 ? mid : null)) figures(Render.cast, G.enemies.filter(e => Math.abs(e.x - mid[0]) < 90 && Math.abs(e.z - mid[2]) < 90));
   Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6), sharp.scale > .75);      // when frames come slowly the mirrors go first, then the shadows
-  for (const p of G.pods) if (p.state === 0) Render.draw('droppod', Models.mats('droppod', { x: p.px, y: p.py, z: p.pz, yaw: 0, t: p.t, burn: 1 }, scratch, p.big ? 2.4 : 1), NONE, 1, 1);
-  if (G.ship && G.ship.shown) Render.draw('shuttle', Models.mats('shuttle', G.ship, scratch), NONE, 1, 1);
-  if (G.ship && G.ship.shown && G.ship.gun) Render.draw('shipgun', Models.mats('shipgun', G.ship.gun, scratch), NONE, 1, 1);
-  const body = G.has.cutter && P.gun === 0 ? 'herocut' : G.has.gun || P.gun === 1 ? 'hero' : 'bare';
-  if (inGame && !P.dead && !P.aboard) Render.draw(body, Models.mats(body, posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 3) / 5, .25, 1), cam.back > 9);
-  for (const e of near) Render.draw(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));
-  for (const p of G.pickups) Render.draw(p.kind, Models.mats(p.kind, { x: p.x, y: p.y + .6 + Math.sin(p.t * 3) * .5, z: p.z, yaw: p.t * 1.5 }, scratch), NONE, 1);
-  for (const s of G.shots) {
-    const m = s.kind === 'grenade' ? 'grenade' : s.kind === 'belt' ? s.what : s.kind === 'bomb' ? 'bomb' : s.kind === 'slug' ? 'rock' : s.kind === 'pod' ? 'ammo' : null;
-    if (m) Render.draw(m, Models.mats(m, { x: s.x, y: s.y, z: s.z, yaw: s.life * 9 }, scratch, s.kind === 'pod' ? 2.4 : s.kind === 'slug' ? .7 : 1), NONE, 1);
-  }
+  figures(Render.draw, near);
   Render.boxes(Fx.data, Fx.count);
   Render.end();
   Hud.draw(dt, sharp.fps);
