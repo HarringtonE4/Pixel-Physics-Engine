@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
 // What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `looks`, each under its name in capitals.
-const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks', 'clouds', 'wind', 'through', 'ripple', 'echoes'];
+const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks', 'clouds', 'wind', 'through', 'ripple', 'echoes', 'beams', 'mist'];
 const look = Object.fromEntries(LOOKS.map(k => [k, true]));
 const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
@@ -278,6 +278,18 @@ float echo(vec3 p,vec3 rd,float most,out vec3 col){
   vec3 at=p+rd*t,gl=vec3(0);lightY=at.y;vec3 sl=skyLight(-rd);if(rooms){vec4 v=airHere(at-rd*3.);gl=v.rgb;sl*=.35+.65*v.a;}
   col=col*(sl*1.5+gl*1.6+.08)+g.rgb*g.w*smoothstep(.55,.8,y)*smoothstep(.4,1.,all);return a;
 }
+// Mist along the ground, in drifting patches, never higher than a marshal's knee: how much of it lies before this spot, and its colour.
+vec4 mist(vec3 p,vec3 n,vec3 rd,ivec3 c,float t){
+  float up=0.;                                                   // how high over the ground this spot is
+  if(n.y<.5){ivec3 o=c+ivec3(n);float f=fract(p.y);up=solid(o-ivec3(0,1,0))?f:solid(o-ivec3(0,2,0))?1.+f:9.;}
+  const float HIGH=1.7;if(up>=HIGH)return vec4(0);
+  float patchy=smoothstep(.34,.78,vnoise(p.xz*.055+vec2(time*.05,-time*.03))*.65+vnoise(p.xz*.21-vec2(time*.11,time*.04))*.35);
+  if(patchy<=0.)return vec4(0);
+  float len=min((HIGH-up)/max(abs(rd.y),.02),min(t,26.)),much=1.-exp(-len*patchy*(space>.5?.075:desert()?.05:frost()?.11:.085));
+  much*=smoothstep(8.,22.,t)*smoothstep(260.,120.,t);           // none right before the camera
+  lightY=p.y+1.;vec3 sl=skyLight(vec3(0,1,0)),gl=vec3(0);if(rooms)roomLight(p,vec3(0,1,0),1.,sl,gl);
+  return vec4((sl*.95+gl*.55+sunCol()*inSun*.25)*(desert()?vec3(1.,.85,.62):vec3(.86,.93,1.)),much*.5);
+}
 // The net of light that moving water throws, in quarter cubes.
 float net(vec2 q){
   q=(floor(q*4.)+.5)*.25*.62;float t=time*1.1;
@@ -491,6 +503,9 @@ void main(){
           }
 #endif
         }
+#ifdef RICH
+        if(MIST&&surf>0&&t>8.&&t<240.&&n.y>-.5&&m!=32&&m!=7&&m!=35){vec4 v=mist(p,n,rd,c,t);base=mix(base,v.rgb,v.a);}
+#endif
         if(film&&(m==10||m==12||m==16||m==18||m==26))base*=1.8;          // bright enough to glow
         sum+=clear*mix(base,fog,1.-exp(-t*fk));clear=0.;
     }
@@ -599,6 +614,53 @@ void main(){
   outC=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1);
 }`;
 
+// ---- Light beams ----
+// A small sheet, a sixth as wide and high as the picture: along each line of sight a few places ask whether the sun reaches them.
+// Only in shade does that show as a beam, so what is under open sky stays as clear as it was. Made for one kind of place at a time.
+const airCode = kind => `#version 300 es
+precision highp float;precision highp int;precision highp sampler3D;
+uniform sampler3D vox,info;uniform highp sampler2D deep;uniform vec3 eye,fwd;uniform mat3 cam;uniform vec2 res;uniform float focal,time;uniform vec4 pal[40];
+out vec4 outC;
+${only(SHARED, kind)}
+bool lit(vec3 p){
+  ivec3 c=ivec3(floor(p));
+  for(int i=0;i<36;i++){
+    if(c.x<1||c.y<1||c.z<1||c.x>${W - 2}||c.y>${H - 2}||c.z>${D - 2})return true;
+    float w=1.;ivec3 b=c;
+    if(texelFetch(info,(c>>3).xzy,0).r<.5){w=8.;b=(c>>3)<<3;}
+    else{int m=int(texelFetch(vox,c.xzy,0).r*255.+.5);if(m!=0&&pal[m].a==0.)return false;}
+    vec3 tm=(vec3(b)+w-p)/SUN;p+=SUN*(min(tm.x,min(tm.y,tm.z))+.01);c=ivec3(floor(p));
+  }
+  return true;
+}
+void main(){
+  vec2 q=(gl_FragCoord.xy*2.-res)/res.y;vec3 rd=normalize(cam*vec3(q,focal));
+  float z=textureLod(deep,gl_FragCoord.xy/res,0.).r*2.-1.,far=min(${ZB.toFixed(6)}/(${ZA.toFixed(6)}-z)/dot(rd,fwd),space>.5?130.:110.);
+  float j=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))),sum=0.;
+  for(int i=0;i<10;i++){
+    float f=(float(i)+j)/10.;vec3 p=eye+rd*far*f;
+    float shade=1.-.85*airHere(p).a*inAir(p);if(shade<.2)continue;
+    if(lit(p))sum+=shade*(.65+.7*vnoise(p.xz*.09+vec2(time*.10,p.y*.07)));
+  }
+  float toward=.35+.9*pow(max(dot(rd,SUN),0.),4.),thick=ship()?.0075:desert()?(eye.y<under?.0062:.0022):frost()?.0040:.0085;
+  outC=vec4(sunCol()*toward*(1.-exp(-sum/10.*far*thick)),1);
+}`;
+let airs = {}, beams = false;
+// Built on the side, as the rich map is: null until it is ready, or if it did not build.
+function airProgram(kind) {
+  let a = airs[kind];
+  if (!a) {
+    const p = gl.createProgram(); a = airs[kind] = { p, u: null, t: performance.now(), bad: false };
+    for (const [k, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, airCode(kind)]]) { const s = gl.createShader(k); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
+    gl.linkProgram(p); gl.flush(); return null;
+  }
+  if (a.u || a.bad) return a.u ? a : null;
+  const side = gl.getExtension('KHR_parallel_shader_compile');
+  if (side && !gl.getProgramParameter(a.p, side.COMPLETION_STATUS_KHR)) return null;
+  if (gl.isContextLost()) return null;
+  if (!gl.getProgramParameter(a.p, gl.LINK_STATUS)) { a.bad = true; console.warn('No light beams on this graphics card: ' + (gl.getProgramInfoLog(a.p) || gl.getAttachedShaders(a.p).map(s => gl.getShaderInfoLog(s)).join(' '))); return null; }
+  a.u = locs(a.p); settle(a.p, a.u); return a;
+}
 // ---- The finish ----
 // The picture is first drawn as plain light, with no limit to how bright. Then: what is brightest is spread out small and soft (SOFT,
 // twice, near and wide), laid over the picture, and the whole brought within what a screen can show, as film does it, with the level's
@@ -615,11 +677,14 @@ void main(){
   outC=vec4(s/w,1);
 }`;
 const FINISH = `#version 300 es
-precision highp float;uniform sampler2D src,near,wide;uniform vec2 res;uniform float space;uniform bool strong;out vec4 outC;
+precision highp float;uniform sampler2D src,near,wide,air;uniform vec2 res;uniform float space;uniform bool strong,beams;out vec4 outC;
 vec3 curve(vec3 x){x*=.78;return clamp(x*(2.51*x+.06)/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){
   vec2 uv=gl_FragCoord.xy/res,v=uv-.5;
   vec3 c=texture(src,uv).rgb+texture(near,uv).rgb*.34+texture(wide,uv).rgb*.30;
+  if(beams){                                                     // the beams, smoothed over the squares of their small sheet
+    vec2 d=6./res;vec3 a=vec3(0);for(int i=0;i<4;i++)for(int k=0;k<4;k++)a+=texture(air,uv+(vec2(i,k)-1.5)*d).rgb;c+=a/16.;
+  }
   c=curve(c*(1.-.4*dot(v,v)));
   bool ship=space>.5,desert=space<-.5&&space>-1.5,frost=space<-1.5;
   vec3 tint=ship?vec3(.97,1.,1.05):desert?vec3(1.07,.97,.86):frost?vec3(.96,1.,1.06):vec3(1.04,1.,.95);
@@ -651,9 +716,9 @@ function sheet(w, h, format, depth) {
   set(tex, format, gl.LINEAR);
   gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
   let rb = null;
-  if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+  if (depth) { rb = gl.createTexture(); set(rb, gl.DEPTH_COMPONENT24, gl.NEAREST); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, rb, 0); gl.bindTexture(gl.TEXTURE_2D, null); }      // the beams read it afterwards
   const good = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-  return { w, h, tex, f, good, drop() { gl.deleteFramebuffer(f); gl.deleteTexture(tex); if (rb) gl.deleteRenderbuffer(rb); } };
+  return { w, h, tex, f, good, drop() { gl.deleteFramebuffer(f); gl.deleteTexture(tex); if (rb) gl.deleteTexture(rb); }, deep: rb };
 }
 // The sheets the finish is drawn on, made again when the picture changes size. False if this card can't.
 function sheets(w, h) {
@@ -665,8 +730,8 @@ function sheets(w, h) {
     }
     if (page) for (const k of page.all) k.drop();
     const part = k => [Math.max(2, Math.ceil(w / k)), Math.max(2, Math.ceil(h / k)), gl.RGBA16F];
-    const all = [sheet(w, h, gl.RGBA16F, true), sheet(w, h, gl.RGBA8), sheet(...part(4)), sheet(...part(4)), sheet(...part(16)), sheet(...part(16))];
-    page = { w, h, all, main: all[0], flat: all[1], near: [all[2], all[3]], wide: [all[4], all[5]] };
+    const all = [sheet(w, h, gl.RGBA16F, true), sheet(w, h, gl.RGBA8), sheet(...part(4)), sheet(...part(4)), sheet(...part(16)), sheet(...part(16)), sheet(...part(6))];
+    page = { w, h, all, main: all[0], flat: all[1], near: [all[2], all[3]], wide: [all[4], all[5]], air: all[6] };
     if (!all.every(k => k.good)) throw new Error('no bright sheets');
     return true;
   } catch (e) { if (!gl.isContextLost()) { can = false; console.warn('The picture is drawn without its finish: ' + e.message); } page = null; return false; }
@@ -675,6 +740,14 @@ function finish() {
   const { w, h } = page, take = (unit, s) => { gl.activeTexture(gl.TEXTURE4 + unit); gl.bindTexture(gl.TEXTURE_2D, s.tex); };
   const fill = s => { gl.bindFramebuffer(gl.FRAMEBUFFER, s ? s.f : null); gl.viewport(0, 0, s ? s.w : w, s ? s.h : h); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(blank);
+  const a = beams && look.beams && fine && airBox ? airProgram(kindOf()) : null;
+  if (a) {
+    gl.useProgram(a.p); const U = a.u, v = view; how(U);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, page.main.deep); gl.uniform1i(U.deep, 8);
+    gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f); gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]); gl.uniform2f(U.res, page.air.w, page.air.h);
+    gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, clock % 1000); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); fill(page.air);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, null);
+  }
   gl.useProgram(soft); gl.uniform1i(SU.src, 4);
   for (const [from, [a, b], cut] of [[page.main, page.near, space > .5 ? 1.45 : space > -.5 ? 1.6 : 2.3], [page.near[1], page.wide, 0]]) {
     gl.uniform2f(SU.size, a.w, a.h);
@@ -682,7 +755,7 @@ function finish() {
     take(0, a); gl.uniform1f(SU.cut, 0); gl.uniform2f(SU.dir, 0, 1); fill(b);
   }
   gl.useProgram(last); take(0, page.main); take(1, page.near[1]); take(2, page.wide[1]);
-  gl.uniform1i(FU.src, 4); gl.uniform1i(FU.near, 5); gl.uniform1i(FU.wide, 6); gl.uniform2f(FU.res, w, h); gl.uniform1f(FU.space, space); gl.uniform1i(FU.strong, look.tint); fill(page.flat);
+  gl.uniform1i(FU.src, 4); gl.uniform1i(FU.near, 5); gl.uniform1i(FU.wide, 6); gl.uniform2f(FU.res, w, h); gl.uniform1f(FU.space, space); gl.uniform1i(FU.strong, look.tint); gl.uniform1i(FU.beams, !!a); gl.uniform1i(FU.air, 8); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, a ? page.air.tex : null); fill(page.flat);
   gl.useProgram(edges); take(0, page.flat); gl.uniform1i(EU.src, 4); gl.uniform2f(EU.res, w, h); fill(null);
 }
 // The light in the air, as light.js worked it out: 64 x 64 boxes of four cubes, from x, z, over the whole height.
@@ -730,7 +803,7 @@ function setup(canvas, palette) {
     world = program(VERT, worldCode('')); plainU = locs(world); rich = {};
     mesh = program(MESH_VERT, plain ? MESH_PLAIN : MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh); query = null; asked = false;
   } catch (e) { error = 'The graphics card refused the drawing code: ' + String(e.message).split('\n')[0].slice(0, 200); console.error(e); return false; }
-  blank = gl.createVertexArray(); soft = page = airTex = airBox = sunProg = sunTex = stainTex = null; can = true;
+  blank = gl.createVertexArray(); soft = page = airTex = airBox = sunProg = sunTex = stainTex = null; airs = {}; can = true;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   for (const [unit, fmt, w, h, d, filter] of [[0, gl.RG8, W, D, H, gl.NEAREST], [1, gl.RGBA8, W >> 3, D >> 3, H >> 3, gl.LINEAR]]) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -877,9 +950,9 @@ function upload(vox, info, changed) {
 }
 
 // One picture. view: { eye, r, u, f, focal, skip }. blobs: [x, y, z, radius] of each character. lamps: [x, y, z, reach, r, g, b].
-let view = null, size = [2, 2], space = 0, under = 0;
+let clock = 0, view = null, size = [2, 2], space = 0, under = 0;
 function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
-  view = v; size = [w, h];
+  view = v; size = [w, h]; clock = time; beams = mirrors;
   film = fine && can && !plain && sheets(w, h);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, sunTex);
   if (!stainTex) stains(null);
