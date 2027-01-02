@@ -488,7 +488,7 @@ function setLevel(n, carry, menu) {
   const M = MISSIONS[n] || null, from = M || ONE;
   // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
   if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
-    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, save: Save.stored ? null : Save.carry(), set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, fine: Render.fine } }); } catch (e) {}
+    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, save: Save.stored ? null : Save.carry(), set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, fine: Render.fine, detail: Render.detail } }); } catch (e) {}
     try { history.replaceState(null, '', M && M.tall ? '#level' + n : location.pathname + location.search); } catch (e) {}
     $('go').disabled = true; $('go').textContent = 'Loading';
     G.state = 'title';                                        // so that the page does not ask whether to leave
@@ -552,13 +552,15 @@ $('retry').onclick = revive;
 $('again').onclick = restart;
 $('restart').onclick = restart;
 // Sound, mouse speed and difficulty are remembered on this device, where the browser allows it.
-const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, voice: Story.voice, fine: Render.fine })); } catch { /* not allowed here */ } };
+const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, voice: Story.voice, fine: Render.fine, detail: Render.detail })); } catch { /* not allowed here */ } };
 function setVoice(on) { Story.voice = on; $('voice').textContent = 'Spoken read-outs: ' + (on ? 'on' : 'off'); $('voice').setAttribute('aria-pressed', on); }
 function setFine(on) { Render.fine = Lights.on = on; $('fine').textContent = 'Room light and glow: ' + (on ? 'on' : 'off'); $('fine').setAttribute('aria-pressed', on); }
 $('fine').onclick = () => { setFine(!Render.fine); keep(); };
+function setDetail(on) { Render.detail = on; $('detail').textContent = 'Surface detail: ' + (on ? 'on' : 'off'); $('detail').setAttribute('aria-pressed', on); }
+$('detail').onclick = () => { setDetail(!Render.detail); keep(); };
 $('voice').onclick = () => { setVoice(!Story.voice); keep(); };
 function setHard(h) { G.hard = h; for (const b of document.querySelectorAll('[data-hard]')) b.classList.toggle('on', +b.dataset.hard === h); }
-try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.fine === false) setFine(false); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
+try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.fine === false) setFine(false); if (o.detail === false) setDetail(false); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
 setHard(G.hard);
 for (const b of document.querySelectorAll('[data-hard]')) b.onclick = () => { setHard(+b.dataset.hard); keep(); };
 $('vol').oninput = e => { Sound.volume = e.target.value / 100; keep(); };
@@ -1838,7 +1840,7 @@ function frame(now) {
   const near = G.enemies.filter(seen).sort((a, b) => a.far - b.far);
   for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob]);
   Fx.build();
-  Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6));
+  Render.begin(cam, w, h, now / 1000, sharp.scale > .5, blobs, Fx.lamps(eye, 6), sharp.scale > .75);      // when frames come slowly the mirrors go first, then the shadows
   for (const p of G.pods) if (p.state === 0) Render.draw('droppod', Models.mats('droppod', { x: p.px, y: p.py, z: p.pz, yaw: 0, t: p.t, burn: 1 }, scratch, p.big ? 2.4 : 1), NONE, 1, 1);
   if (G.ship && G.ship.shown) Render.draw('shuttle', Models.mats('shuttle', G.ship, scratch), NONE, 1, 1);
   if (G.ship && G.ship.shown && G.ship.gun) Render.draw('shipgun', Models.mats('shipgun', G.ship.gun, scratch), NONE, 1, 1);
@@ -1864,7 +1866,7 @@ function arrive(a) {
   Sound.start();                                              // the sound was on before the page loaded again: most browsers let it carry on without another click
   if (a.save) { Save.restore(a.save); G.invuln = Save.debug.god; campaign(); }      // the campaign rode along, where the browser keeps nothing itself
   const o = a.set;                                            // the settings too, where the browser does not keep them itself
-  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.fine === false) setFine(false); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
+  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.fine === false) setFine(false); if (o.detail === false) setDetail(false); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
   if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry, a.menu); else if (a.level > 1) connect();
   else if (!a.menu) show('title');                            // level one, picked while another level's map was up
 }

@@ -131,6 +131,7 @@ precision highp float;precision highp int;precision highp sampler3D;
 uniform sampler3D vox,info;uniform vec3 eye,fwd;uniform mat3 cam;uniform vec2 res;
 uniform float focal,time,skip;uniform bool shadows;uniform vec4 pal[40];
 uniform vec4 blob[${MOST_BLOBS}];uniform int blobs;
+uniform int surf;                                                // 0 plain cubes, 1 patterns, 2 patterns and mirrors
 out vec4 outC;
 ${SHARED}
 const ivec3 TOP=ivec3(${W - 1},${H - 1},${D - 1});
@@ -172,14 +173,98 @@ float blobShade(vec3 p){
   for(int i=0;i<${MOST_BLOBS};i++){if(i>=blobs)break;vec3 d=p-blob[i].xyz;if(d.y>.5||d.y<-14.)continue;float r=blob[i].w*(1.+.05*-d.y);k*=1.-.55*smoothstep(r,r*.45,length(d.xz+SUN.xz*d.y*.5))*smoothstep(-14.,-4.,d.y);}
   return k;
 }
+float inSun=0.;                                                  // what light() found: how much sun falls here
 vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
   float sun=max(dot(n,SUN),0.);
   if(sun>0.&&shadows)sun*=sunlight(p+n*.02);
+  inSun=sun;
   float g=texture(info,(p+n*4.).xzy/vec3(${W},${D},${H})).g;
   lightY=p.y;
   vec3 skyl=skyLight(n),glow=g*g*glowLight();float ao=corners(c,n,p);
   if(rooms){roomLight(p,n,ao,skyl,glow);sun*=1.15;}
   return base*((skyl*ao+sun*sunCol())*blobShade(p)+glow+lampLight(p,n));
+}
+// What a mirror shows: a short look along the mirrored ray, lit simply.
+vec3 mirror(vec3 p,vec3 rd,int most){
+  rd+=vec3(lessThan(abs(rd),vec3(1e-4)))*2e-4;
+  vec3 inv=1./rd,s=step(0.,rd),n=-rd;ivec3 c=ivec3(floor(p));float t=0.;
+  for(int i=0;i<most;i++){
+    if(any(greaterThanEqual(c,TOP))||any(lessThan(c,ivec3(1))))break;
+    bool jump=texelFetch(info,(c>>3).xzy,0).r<.5;
+    if(!jump){
+      vec4 v=texelFetch(vox,c.xzy,0);int m=int(v.r*255.+.5);
+      if(m!=0&&(pal[m].a==0.||m==13||m==33)){
+        vec3 h=p+rd*t,b=pal[m].rgb*(.8+.4*v.g);
+        if(m==1&&frost()&&h.y>=under)b=vec3(.6,.78,.93);
+        if(m==10||m==13||m==16||m==26||m==33)return (m==26&&desert()?vec3(1.,.66,.26):b)*1.6;
+        lightY=h.y;vec3 sl=skyLight(n),glow=vec3(0);float sun=max(dot(n,SUN),0.)*.6;
+        if(rooms){roomLight(h,n,1.,sl,glow);sun*=airHere(h+n*2.6).a;}
+        return haze(b*(sl+sun*sunCol()+glow),rd,t);
+      }
+    }
+    t=advance(c,p,rd,inv,s,jump,n);
+  }
+  return space>.5||rd.y<.02||(desert()&&p.y<under)?fogOf(rd)*.8:sky(rd);      // nothing near: the sky, or indoors the dark
+}
+// Each material's own fine pattern, in squares a quarter of a cube wide, fading out where those would be smaller than the picture's dots.
+// gloss: how much of a mirror it is, seen straight on. rough: how uneven.
+// Cracks in rock and ice, drawn in quarter cubes: each runs one way in a zigzag, and thins out to nothing at its ends.
+float split(vec2 q){
+  float x=q.x*.085+.34*vnoise(vec2(q.y*.28,3.))+.10*vnoise(vec2(q.y*1.1,8.)),id=floor(x),live=smoothstep(.50,.80,vnoise(vec2(id*7.3,q.y*.11+id*3.1)));
+  return live>0.?1.-smoothstep(.5,1.,abs(x-id-.5)/(.010+.022*live)):0.;
+}
+float crack(vec2 q){return max(split(q),split(vec2(q.y+q.x*.45,q.x-q.y*.3)+31.));}
+vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out float rough){
+  gloss=rough=0.;
+  float dots=.125*focal*res.y/max(t,1.),near=smoothstep(1.2,3.2,dots),wide=smoothstep(.25,.9,dots);
+  if(wide<=0.)return base;
+  vec3 a=abs(n),in1=p-n*.01;vec2 uv=a.y>.5?p.xz:a.x>.5?p.zy:p.xy,iq=floor(uv*4.);
+  vec2 q=(iq+.5)*.25;                                            // where on the face, in quarter cubes
+  float far=1.,h=h31(floor(in1*4.)+17.),big=h31(floor(in1*2.)+5.),k=1.;vec3 was=base;
+  if(m==3){                                                      // wood: grain up the trunk or along the plank, and here and there a crack
+    k=.70+.50*h21(vec2(iq.x*1.7,floor(uv.y*.5+h21(vec2(iq.x,3.))*7.)));if(h21(vec2(iq.x,floor(uv.y*.8)))>.9)k*=.66;
+  }else if(m==27){                                               // turf: blades of several greens, now and then a flower, and bare earth where it is cut
+    if(n.y>.5){k=.80+.36*h;base=mix(base,base*vec3(1.28,1.14,.62),step(.72,big)*.6);if(h31(floor(in1*4.)+91.)>.9972){base=mix(vec3(1.,.82,.30),vec3(.92,.88,1.),step(.5,big));k=1.;}}
+    else{k=.75+.45*h;if(n.y<-.5||fract(p.y)<.35+.5*h21(vec2(iq.x,float(c.y))))base=vec3(.17,.09,.05);}
+  }else if(m==32||m==7){k=.68+.56*h;base=mix(base,base*vec3(1.45,1.22,.55),step(.8,big)*.5);}      // leaves
+  else if(m==4||m==22){k=.87+.2*h+.08*a.y*sin((p.x*.7+p.z*1.5+sin(p.x*.35)*1.6)*2.2);if(m==22)gloss=.06;}      // sand: ripples, as the wind leaves them
+  else if(m==39){k=.95+.07*h;float d=vnoise(vec2(q.x*.13+q.y*.05,q.y*.34));base*=mix(vec3(.80,.88,1.),vec3(1.03),smoothstep(.25,.62,d));was=mix(was,base,wide);base=was;}      // snow: long drifts, blue in the hollows
+  else if(m==20||m==31||m==21){k=.74+.46*h;if(big>.9)base=mix(base,vec3(.30,.27,.25),.65);if(m==21)gloss=.08;}      // earth, with pebbles
+  else if(m==2||m==5||m==37){k=.84+.28*h;if(big>.86)k*=.82;far=(.84+.30*vnoise(q*.3+3.))*(1.-.5*crack(q));}      // stone: lighter and darker patches, and cracks
+  else if(m==1){
+    if(space>.5){k=.95+.08*h21(vec2(iq.y*3.,float(c.x)));gloss=.14;rough=.02;}      // the ship's frame
+    else if(frost()&&p.y>=under){                                 // glacier: pressed in layers, split by deep blue cracks
+      k=.94+.10*h;gloss=.10;float l=a.y>.5?vnoise(q*.16):vnoise(vec2(q.x*.05,q.y*.55+vnoise(q*.09)*3.));
+      vec3 deep=mix(vec3(1),vec3(.50,.74,.95),max(smoothstep(.52,.72,l)*.7,crack(q*.8)*.95));base*=mix(vec3(1),deep,wide)*(1.+.10*wide);was=base;
+    }
+    else{k=.86+.24*h;if(big>.88)k*=.85;far=a.y>.5?.9+.2*vnoise(q*.2):(.80+.36*vnoise(vec2(q.x*.06,q.y*.42+vnoise(q*.1)*2.5)))*(1.-.45*crack(q));}      // rock: laid down in bands
+  }else if(m==23||m==25||m==30){                                 // metal: brushed in fine lines, with rivets
+    k=.91+.15*h21(vec2(iq.y*3.1+float(c.y+c.x)*.7,a.y>.5?float(c.z):2.));
+    // Plates of 8 cubes, some cut in two, each its own shade, a dark seam with a lit lip, rivets in the corners, and streaks run down the walls.
+    vec2 id=floor(uv/8.),e=uv-id*8.,size=vec2(8);float cut=h21(id*1.7+4.);
+    if(cut>.78){size.x=4.;id.x+=.5*step(4.,e.x);e.x=mod(e.x,4.);}else if(cut>.56){size.y=4.;id.y+=.5*step(4.,e.y);e.y=mod(e.y,4.);}
+    vec2 o=min(e,size-e);
+    float seam=min(o.x,o.y),own=h21(id*2.+float(m));
+    far=.86+.26*own;far*=mix(1.,.5,step(seam,.25));if(seam>.25&&(e.y<.5||e.x<.5))far*=1.22;
+    if(o.x>.5&&o.x<1.&&o.y>.5&&o.y<1.)k*=1.55;
+    if(a.y<.5)far*=1.-.26*smoothstep(.55,.8,vnoise(vec2(q.x*1.7,q.y*.16+own*9.)))*smoothstep(0.,2.,e.y);
+    else far*=1.-.16*smoothstep(.5,.75,vnoise(q*.45));          // and scuffed where it is walked on
+    gloss=m==30?.17:.22;rough=.006+.012*h21(vec2(iq.y,7.));
+  }else if(m==24||m==29||m==17){k=.97+.05*h;gloss=.11;}          // plastic
+  else if(m==36)k=.86+.22*h21(vec2(iq.x,floor(uv.y*1.5)));       // bone: long fibres
+  else if(m==35)k=.72+.46*h21(vec2(iq.x+iq.y,floor(uv.y-uv.x))); // husk: woven
+  else if(m==28||m==34){k=.80+.35*big;gloss=.12;}                // wet
+  else k=.90+.2*h;
+  base=mix(was,base*k,near)*mix(1.,far,wide);
+  // An edge worn light, only where the cube beside is empty and this face ends.
+  float edge=smoothstep(3.,7.,dots);
+  if(edge>0.){
+    ivec3 u=a.x>.5?ivec3(0,1,0):ivec3(1,0,0),v=a.z>.5?ivec3(0,1,0):ivec3(0,0,1);vec3 f=p-vec3(c);float x=dot(f,vec3(u)),y=dot(f,vec3(v)),e=0.;const float w=.11;
+    if(x<w)e=float(!solid(c-u));else if(x>1.-w)e=float(!solid(c+u));
+    if(e==0.){if(y<w)e=float(!solid(c-v));else if(y>1.-w)e=float(!solid(c+v));}
+    base*=1.+e*edge*(gloss>.1?.5:m==27||m==32||m==39||m==7?.10:.26);
+  }
+  return base;
 }
 void main(){
   vec2 q=(gl_FragCoord.xy*2.-res)/res.y;
@@ -226,7 +311,20 @@ void main(){
             }else base=vec3(.20,.21,.25)*(.8+.4*h);                             // the rock under it
           }
           else if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
-          base=light(base,p,n,c);
+          float gloss=0.,rough=0.;if(surf>0)base=surface(m,base,p,n,c,t,gloss,rough);
+          vec3 raw=base;base=light(base,p,n,c);
+          if(surf>0){
+            if(gloss>0.){
+              vec3 r=reflect(rd,n);float graze=pow(1.-abs(dot(rd,n)),4.);
+              // Floors are true mirrors, near by. Walls only take a sheen from the air before them: a mirror there costs much and shows little.
+              float f=n.y>.5&&gloss>.12&&surf>1?(gloss+(.62-gloss)*graze)*smoothstep(190.,90.,t):0.;
+              if(f>.05){vec3 jit=vec3(h31(floor(p*4.)+1.),0.,h31(floor(p*4.)+3.))-vec3(.5,0.,.5);base=mix(base,mirror(p+n*.02,normalize(r+jit*rough*2.),40)*mix(vec3(1),raw*1.6,.35),f);}
+              else if(n.y>-.5){lightY=p.y;vec3 sl=skyLight(r),gl=vec3(0);if(rooms)roomLight(p+r*4.,n,1.,sl,gl);base+=(sl*.5+gl*.6)*gloss*(.35+graze);}
+              base+=sunCol()*pow(max(dot(r,SUN),0.),60.)*inSun*gloss*9.;
+            }
+            if((m==39||(m==1&&frost()&&p.y>=under))&&t<90.&&h31(floor(p*4.)+floor(rd*26.))>.9975)base+=vec3(1.5,1.8,2.3)*(.2+inSun);      // snow glitters as you move
+            if(m==32||m==7)base+=raw*sunCol()*.3*max(0.,dot(rd,SUN))*(1.-inSun);                                                       // leaves with the sun behind them
+          }
         }
         if(film&&(m==10||m==12||m==16||m==18||m==26))base*=1.8;          // bright enough to glow
         sum+=clear*mix(base,fog,1.-exp(-t*fk));clear=0.;break;
@@ -240,7 +338,18 @@ void main(){
         if(before!=m&&(m==8||m==9||m==11||m==6)){           // the surface catches the sky
           vec3 p=ro+rd*t;float f=pow(1.-abs(dot(rd,n0)),3.);
           float w=n0.y>.5?.5+.5*sin(p.x*.55+time*1.3)*sin(p.z*.6-time):.3;
-          col=mix(col,vec3(.75,.78,.9),(.12+.5*f)*(m==9?.35:1.)+.1*w);al=max(al,.42+.3*f);
+          if(surf>0&&(m==8||m==9)&&clear>.4){                    // water and oil: small waves, and what stands round them upside down
+            vec3 wn=n0;if(n0.y>.5)wn=normalize(n0+vec3(sin(p.x*.9+time*1.4)+.6*sin(p.z*1.7+p.x*.4-time),0.,cos(p.z*1.1-time*1.2)+.6*sin(p.x*1.9+time*.8))*(m==9?.012:.035));
+            vec3 r=reflect(rd,wn),see;float g=.10+.80*pow(1.-abs(dot(rd,wn)),4.);
+            if(surf>1&&n0.y>.5&&t<260.)see=mirror(p+n0*.02,r,48);else{lightY=p.y;see=space>.5||(desert()&&p.y<under)?skyLight(r):sky(r)*.9;}
+            see+=sunCol()*pow(max(dot(r,SUN),0.),180.)*6.;
+            vec3 deep=m==8?vec3(.03,.17,.27):col*.5;
+            if(rooms){vec4 v=airHere(p+n0*2.);float k=inAir(p);deep*=mix(1.,.5+.5*v.a,k);deep+=v.rgb*.25*k;}
+            col=mix(deep,see,g);al=max(al,.55+.4*g);
+          }else{
+            if(surf>0&&m==6)col*=.90+.22*h31(floor((p-n0*.01)*4.));       // ice: frosted
+            col=mix(col,vec3(.75,.78,.9),(.12+.5*f)*(m==9?.35:1.)+.1*w);al=max(al,.42+.3*f);
+          }
         }
         if(before!=m&&m==19){float f=pow(1.-abs(dot(rd,n0)),2.);al=max(al,.1+.5*f);}
         if(veil>1e8&&al>.3)veil=t;
@@ -334,6 +443,7 @@ void main(){
   vec3 s=.5*(texture(src,uv-g/6.).rgb+texture(src,uv+g/6.).rgb),t=s*.5+.25*(texture(src,uv-g*.5).rgb+texture(src,uv+g*.5).rgb);
   float l=L(t);outC=vec4(l<lo||l>hi?s:t,1);
 }`;
+let detail = true;                                               // patterns on the cubes, and mirrors (Settings)
 let fine = true, can = true, film = false, page = null, soft, last, edges, SU, FU, EU;      // fine: wanted (Settings). can: this card is able to. film: done for this picture
 let airTex = null, airBox = null;
 function sheet(w, h, format, depth) {
@@ -483,7 +593,7 @@ function upload(vox, info, changed) {
 
 // One picture. view: { eye, r, u, f, focal, skip }. blobs: [x, y, z, radius] of each character. lamps: [x, y, z, reach, r, g, b].
 let view = null, size = [2, 2], space = 0, under = 0;
-function begin(v, w, h, time, shadows, blobs, lamps) {
+function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
   view = v; size = [w, h];
   film = fine && can && !plain && sheets(w, h);
   gl.bindFramebuffer(gl.FRAMEBUFFER, film ? page.main.f : null);
@@ -493,7 +603,7 @@ function begin(v, w, h, time, shadows, blobs, lamps) {
   gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f);
   gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
-  how(U); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
+  how(U); gl.uniform1i(U.surf, !detail ? 0 : mirrors ? 2 : 1); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
   const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
   for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
   gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
@@ -560,5 +670,5 @@ function boxes(data, count) {
 }
 function end() { if (film) finish(); gl.disable(gl.DEPTH_TEST); }
 
-return { light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { get detail() { return detail; }, set detail(v) { detail = v; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();
