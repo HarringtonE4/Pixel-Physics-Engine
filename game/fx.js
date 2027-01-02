@@ -78,11 +78,12 @@ return {
     for (let k = lights.length - 1; k >= 0; k--) { const l = lights[k]; if (l.age > l.life) lights.splice(k, 1); else l.age += dt; }
   },
   // Fills the vertex list for this frame.
-  build() {
+  build(air) {
     n = 0;
     for (const o of once) o.p ? cube(o.p, o.h, o.c, o.glow) : line(o.a, o.b, o.w, o.c, o.glow);
     once.length = 0;
     for (const l of lines) line(l.a, l.b, l.w * (1 - l.age / l.life * .6), l.c, 2);
+    if (air) Motes.draw(box, air.eye, air.f);
     for (const b of bits) cube([b.x, b.y, b.z], b.size * (1 - .7 * b.age / b.life), b.c, b.glow);
   },
   // The brightest lights near the eye, for the map to be lit by: [x, y, z, reach, r, g, b].

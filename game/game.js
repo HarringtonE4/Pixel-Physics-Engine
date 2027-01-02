@@ -1840,7 +1840,7 @@ function frame(now) {
   // New cubes go to the graphics card. After a big load (fire and smoke over a wide area) the next one waits a frame, which halves the traffic.
   if (fresh) { if (Render.sent > 1e6 && !waited) waited = true; else { Render.upload(World.vox, info, changed); changed.clear(); fresh = waited = false; } }
 
-  Lights.near(cam.eye);
+  Lights.near(cam.eye); Motes.update(Math.min(dt, .1), cam.eye);
   const P = G.player, eye = cam.eye, seen = b => (b.x - eye[0]) * cam.f[0] + (b.y - eye[1]) * cam.f[1] + (b.z - eye[2]) * cam.f[2] > -12;
   const blobs = [], inGame = G.state !== 'title';
   if (inGame && !P.dead && !P.aboard) blobs.push([P.x, P.y + 1, P.z, 2.4]);
@@ -1848,7 +1848,7 @@ function frame(now) {
   for (const p of G.pods) if (p.state === 0 && p.py - p.y < 60) blobs.push([p.x, p.y + 1, p.z, p.big ? 9 : 4]);
   const near = G.enemies.filter(seen).sort((a, b) => a.far - b.far);
   for (const e of near) blobs.push([e.x, e.y + 1, e.z, e.T.blob]);
-  Fx.build();
+  Fx.build(cam);
   // Everybody and everything that moves: once as the sun sees them, for their shadows, and once for the picture.
   const figures = (put, who) => {
     for (const p of G.pods) if (p.state === 0) put('droppod', Models.mats('droppod', { x: p.px, y: p.py, z: p.pz, yaw: 0, t: p.t, burn: 1 }, scratch, p.big ? 2.4 : 1), NONE, 1, 1);

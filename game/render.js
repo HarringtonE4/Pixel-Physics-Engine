@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
 // What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `looks`, each under its name in capitals.
-const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks'];
+const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks', 'clouds', 'wind'];
 const look = Object.fromEntries(LOOKS.map(k => [k, true]));
 const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
@@ -92,11 +92,21 @@ vec3 frostSky(vec3 rd){
   float s=max(dot(rd,SUN),0.);col+=vec3(1.,.96,.9)*(smoothstep(.9994,.9997,s)*7.+pow(s,1200.)*1.5+pow(s,60.)*.08);
   return col;
 }
+// Clouds as square as everything else, drifting slowly. much: how much of the sky they cover. thick: how solid they look.
+void clouds(inout vec3 col,vec3 rd,float much,float thick,vec3 light,vec3 dark){
+  if(!CLOUDS||rd.y<.015)return;
+  vec2 u=rd.xz*(1.25/(rd.y+.07))*3.+vec2(ptime*.045,ptime*.018),c=floor(u*2.)*.5+.25;
+  float d=vnoise(c*.34)*.62+vnoise(c*.9+11.)*.38;if(d<much)return;
+  vec2 e=c+normalize(SUN.xz)*.75;float d2=vnoise(e*.34)*.62+vnoise(e*.9+11.)*.38;      // the cloud a step nearer to the sun: none there, so this side is lit
+  float a=thick*smoothstep(.015,.16,rd.y)*(.55+.45*smoothstep(much,much+.10,d));
+  col=mix(col,mix(light,dark,smoothstep(-.02,.12,d2-much)*.75+.2*smoothstep(much,much+.25,d)),a);
+}
 vec3 desertSky(vec3 rd){
   float h=rd.y;
   vec3 col=mix(vec3(.99,.86,.64),vec3(.42,.62,.84),smoothstep(-.02,.45,h));
   col=mix(col,vec3(.20,.38,.66),smoothstep(.4,1.,h)*.6);
   float s=max(dot(rd,SUN),0.);col+=vec3(1.,.9,.7)*(pow(s,90.)*1.4+pow(s,9.)*.35);
+  clouds(col,rd,.60,.34,vec3(1.,.96,.88),vec3(.90,.84,.78));
   float a=atan(rd.z,rd.x);
   float r1=.035+.02*sin(a*2.+.6)+.012*sin(a*5.3+2.)+.006*sin(a*13.);                // far dunes
   col=mix(col,vec3(.86,.70,.47),smoothstep(r1+.006,r1-.004,h)*.9);
@@ -111,6 +121,7 @@ vec3 sky(vec3 rd){
   vec3 col=mix(vec3(.96,.74,.55),vec3(.27,.45,.63),smoothstep(-.05,.5,h));
   col=mix(col,vec3(.09,.19,.37),smoothstep(.35,1.,h)*.7);
   float s=max(dot(rd,SUN),0.);col+=vec3(1.,.72,.42)*(pow(s,60.)*.7+pow(s,7.)*.2);
+  clouds(col,rd,.55,.82,vec3(1.02,.90,.78),vec3(.56,.55,.62));
   float a=atan(rd.z,rd.x);
   float r1=.07+.04*sin(a*3.+1.)+.022*sin(a*7.3)+.012*sin(a*17.);
   float r2=.03+.03*sin(a*5.+2.)+.016*sin(a*11.7+1.)+.008*sin(a*29.)+.004*sin(a*71.);
@@ -264,7 +275,14 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   gloss=rough=0.;tilt=lean=vec2(0);vec3 plainBase=base;
   float dots=.125*focal*res.y/max(t,1.),near=smoothstep(1.2,3.2,dots),wide=smoothstep(.25,.9,dots);
   if(wide<=0.)return base;
-  vec3 a=abs(n),in1=p-n*.01;vec2 uv=a.y>.5?p.xz:a.x>.5?p.zy:p.xy,iq=floor(uv*4.);
+  vec3 a=abs(n),in1=p-n*.01;
+  // A calm wind: gusts run over the land, and where one passes leaves and blades slide to and fro and turn to the light.
+  float gust=0.;
+  if(WIND&&!frost()&&!desert()&&(m==32||m==7||(m==27&&n.y>.5))){
+    gust=smoothstep(.42,.85,vnoise(p.xz*.035-vec2(time*.42,time*.17)));float w=(m==27?.16:.30)*(.25+gust),s=time*1.7+p.x*.21+p.z*.16+p.y*.3;
+    in1+=vec3(sin(s)+.35*sin(s*2.3+1.),m==27?0.:.4*sin(s*1.3),.6*cos(s*.9))*w;
+  }
+  vec2 uv=a.y>.5?in1.xz:a.x>.5?in1.zy:in1.xy,iq=floor(uv*4.);
   vec2 q=(iq+.5)*.25;                                            // where on the face, in quarter cubes
   float far=1.,h=h31(floor(in1*4.)+17.),big=h31(floor(in1*2.)+5.),k=1.;vec3 was=base;
   if(m==3){                                                      // wood: grain up the trunk or along the plank, and here and there a crack
@@ -307,6 +325,7 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   if(m==3)tilt.x=(h21(vec2(iq.x*1.7,5.))-.5)*.5;                 // grain
   else if(m==4||m==22)tilt=vec2(.35,.75)*a.y*-.30*cos((p.x*.7+p.z*1.5+sin(p.x*.35)*1.6)*2.2);
   else if(gloss==0.&&m!=39)tilt+=(vec2(h,big)-.5)*.34;           // rock, earth and leaves: every chip its own way
+  if(gust>0.){tilt+=vec2(.35,.14)*gust*sin(time*2.6+p.x*.5+p.z*.4);k*=1.+.16*gust*(m==27?1.:.8);}
   tilt=(tilt+lean*1.6)*near;
   base=mix(was,base*k,near)*mix(1.,far,wide);
   if(FAINT)base=mix(plainBase,base,.55);                         // Eric: calmer than the first version
