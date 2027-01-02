@@ -281,7 +281,7 @@ const POSTS3 = [
 const CACHES3 = [
   ['medkit', 70, 312, 'ship'], ['ammo', 172, 346, 'sun'], ['medkit', 286, 344, 'sun'], ['plasma', 240, 174, 'sun'], ['ammo', 366, 262, 'sun'], ['medkit', 176, 290, 'sun'],
   ['ammo', 322, 150, 'up'], ['medkit', 150, 152, 'up'], ['arc', 250, 204, 'up'], ['medkit', 150, 290, 'up'], ['ammo', 160, 396, 'up'], ['bomber', 280, 410, 'up'], ['medkit', 240, 350, 'up'],
-  ['medkit', 196, 290, 'low'], ['ammo', 270, 100, 'low'], ['plasma', 222, 206, 'low'], ['ammo', 222, 290, 'low'], ['medkit', 320, 320, 'low'], ['ammo', 176, 420, 'low'],
+  ['medkit', 196, 290, 'low'], ['ammo', 270, 100, 'low'], ['plasma', 131, 209, 'strong'], ['ammo', 222, 290, 'low'], ['medkit', 320, 320, 'low'], ['ammo', 176, 420, 'low'],
   ['medkit', 376, 300, 'low'], ['ammo', 470, 256, 'low'], ['medkit', 406, 140, 'ctl'], ['bomber', 444, 140, 'ctl'], ['ammo', 60, 256, 'vault'], ['medkit', 30, 238, 'vault']
 ];
 // Places noted in passing, for the end screen: x, z, name, deck, and about how high the player stands there.

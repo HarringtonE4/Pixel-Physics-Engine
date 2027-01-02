@@ -7,7 +7,7 @@ const ACTIONS = [
   ['fire', 'Fire', 'Mouse0'], ['grenade', 'Grenade', 'Mouse2'], ['special', 'Throw the special in hand', 'KeyG'], ['switch', 'Switch special (oil, acid, shock, frost)', 'KeyH'], ['sprint', 'Sprint', 'ShiftLeft'], ['jump', 'Jump', 'Space'],
   ['take', 'Swap for the gun on the ground', 'KeyV'], ['crouch', 'Crouch (hold)', 'KeyC'],
   ['melee', 'Kinetic pulse (melee, it digs)', 'KeyQ'], ['vent', 'Vent the gun\'s heat', 'KeyR'],
-  ['gun1', 'Machine gun in hand', 'Digit1'], ['gun2', 'Picked-up gun in hand', 'Digit2'], ['use', 'Use', 'KeyE'],
+  ['gun1', 'Main gun in hand', 'Digit1'], ['gun2', 'Picked-up gun in hand', 'Digit2'], ['use', 'Use', 'KeyE'],
   ['pause', 'Pause', 'KeyP'], ['sound', 'Sound on or off', 'KeyM'], ['readout', 'Speed readout', 'KeyT']
 ];
 const STORE = 'ironwood.keys', NEVER = new Set(['Escape', 'MetaLeft', 'MetaRight', 'ContextMenu', 'F5', 'F11', 'F12']);

@@ -109,10 +109,18 @@ const ALTS = {
   bomber: { name: 'Bomber', ammo: 9, gap: .7 },
   stoner: { name: 'Slinger', ammo: 36, gap: .2 },
   arc: { name: 'Arc caster', ammo: 18, gap: .42 },         // found, or off a sniper: a bolt of electricity
-  melter: { name: 'Melter', ammo: 15, gap: .5 },           // found, or off anything that spits: it lobs acid
-  plasma: { name: 'Plasma cutter', ammo: 70, gap: .09 }    // found: hotter than fire. It burns sand away and fuses the sand round the hole into glass
+  melter: { name: 'Melter', ammo: 15, gap: .5 }            // found, or off anything that spits: it lobs acid
 };
 G.ALTS = ALTS;
+// The main gun, which runs on heat and never dry. The MG-7 until the plasma cutter is found on level three: that takes its place for
+// good (G.has.cutter). hurt, cubes and pylon: what one shot does to a body, to cubes and to a shield pylon, and with the heavy
+// rounds aboard. heat: how much of the gauge one shot fills.
+const MAIN = {
+  mg: { name: 'MG-7 "HAMMER"', word: 'the machine gun', hurt: [10, 15], cubes: [1, 1.6], pylon: [1.6, 2.5], heat: .021, wide: 1 },
+  cutter: { name: 'PLASMA CUTTER', word: 'the plasma cutter', hurt: [11, 16], cubes: [1.3, 1.9], pylon: [1.8, 2.7], heat: .028, wide: .5 }
+};
+const mainGun = () => G.has && G.has.cutter ? MAIN.cutter : MAIN.mg;
+G.mainGun = mainGun;
 // ---- The marshal's own gear ----
 // On level one it is lost in the crash and lies in three cargo containers by the ship, in the order of LEVEL.gear. has: the name in G.has.
 const GEAR = [{ kind: 'mg7', has: 'gun', name: 'MG-7', where: 'Your gun' }, { kind: 'nades', has: 'nades', name: 'Grenades', where: 'Your grenades' }, { kind: 'belt', has: 'belt', name: 'Grenade belt', where: 'Your belt' }];
@@ -134,10 +142,12 @@ G.BELT = BELT; G.KINDS = KINDS;
 // What a monster always leaves behind: a charge of what it used.
 G.chargeOf = e => e.type === 'raider' ? { pyro: 'oil', sniper: 'coil', cryo: 'frost' }[e.kind] : { spitter: 'acid', spit: 'acid', flyer: 'acid', drone: 'coil', cinder: 'oil', hailer: 'frost' }[e.type];
 // What is carried from one level to the next, and back out of the save. A save from before the belt only knew the oil grenades.
-const packed = () => { const P = G.player; return { alt: P.alt ? { ...P.alt } : null, nades: P.nades, belt: { ...P.belt }, heavy: !!G.has.heavy }; };
+const packed = () => { const P = G.player; return { alt: P.alt ? { ...P.alt } : null, nades: P.nades, belt: { ...P.belt }, heavy: !!G.has.heavy, cutter: !!G.has.cutter }; };
 G.unpack = kit => {
   const P = G.player, had = kit.belt || { oil: kit.oil || 0 };
   P.alt = kit.alt ? { ...kit.alt } : null; P.nades = Math.max(P.nades, kit.nades || 0); G.has.heavy = !!kit.heavy;
+  if (kit.cutter) G.has.cutter = true;
+  if (P.alt && P.alt.kind === 'plasma') { P.alt = null; G.has.cutter = true; }      // a save from when the cutter was a second gun with shots in it
   for (const k of KINDS) P.belt[k] = Math.min(BELT_MOST, Math.max(P.belt[k], had[k] || 0));
 };
 G.dropOf = { pyro: 'burner', cryo: 'freezer', grenadier: 'bomber', slinger: 'stoner', sniper: 'arc' };
@@ -601,10 +611,10 @@ const HOT_ROUNDS = .75, HOT_TRACE = [1, .42, .12], LIGHTS = new Set([3, 5, 7, 9,
 const ablaze = e => { e.burn = Math.max(e.burn || 0, e.oiled > 0 ? 5 : 0); };      // only a monster covered in oil catches from a round
 const TRACE = [1, .8, .45], PIERCE_KEEPS = .6;             // what a bullet has left after going through thin cover
 function fire() {
-  const P = G.player, m = muzzle(), a = G.aim, hotGun = P.heat > HOT_ROUNDS;
+  const P = G.player, m = muzzle(), a = G.aim, gun = mainGun(), cut = gun === MAIN.cutter, up = G.has.heavy ? 1 : 0, hurt = gun.hurt[up], cubes = gun.cubes[up], hotGun = !cut && P.heat > HOT_ROUNDS;
   let d = unit([a.p[0] - m[0], a.p[1] - m[1], a.p[2] - m[2]]);
   if (d[0] * cam.f[0] + d[1] * cam.f[1] + d[2] * cam.f[2] < .5) d = cam.f;
-  const wide = (.016 + P.heat * .02 + (P.swing > .3 ? .007 : 0) + (P.ground ? 0 : .015)) * (P.crouch ? .55 : 1), sx = (rand() + rand() - 1) * wide, sy = (rand() + rand() - 1) * wide;
+  const wide = (.016 + P.heat * .02 + (P.swing > .3 ? .007 : 0) + (P.ground ? 0 : .015)) * (P.crouch ? .55 : 1) * gun.wide, sx = (rand() + rand() - 1) * wide, sy = (rand() + rand() - 1) * wide;
   d = unit([d[0] + cam.r[0] * sx + cam.u[0] * sy, d[1] + cam.r[1] * sx + cam.u[1] * sy, d[2] + cam.r[2] * sx + cam.u[2] * sy]);
   const hit = World.ray(m, d, 420);
   let t = hit ? hit.t : 420, who = null;
@@ -613,23 +623,24 @@ function fire() {
   // Thin soft cover does not stop a bullet: through up to three cubes of wood, earth, ice, bone or glass it goes on, weaker.
   const thru = !who && hit && World.SOFT.has(hit.m) ? World.through(m, d, hit.t) : -1;      // where it comes out again, along the line
   if (who) {
-    const shielded = who.shield > 0, r = Enemies.damage(who, G.has.heavy ? 15 : 10, d, end);
+    const shielded = who.shield > 0, r = Enemies.damage(who, hurt, d, end, cut ? sears(who) : undefined);
     G.hitMark = r === 3 ? .35 : .14; G.hitKind = r;
     if (hotGun) ablaze(who);
     Fx.burst(end, shielded ? 5 : 4, shielded ? { c: [.3, .6, 1], speed: 14, life: .25, size: .18 } : { c: who.T.col, c2: who.T.gore === 28 ? [.6, .1, .3] : [1, .8, .3], speed: 16, dir: [-d[0], .3, -d[2]], life: .4, size: .22, glow: who.T.gore === 28 ? 0 : 1 });
     if (G.time - (G.lastHitSound || 0) > .07) { G.lastHitSound = G.time; Sound.hit(shielded ? 'shield' : who.T.gore === 28 ? 'flesh' : 'metal', 0); }
     if (!shielded && who.T.gore === 28 && Math.random() < .35) G.cmds.push({ k: 'gibs', x: end[0], y: end[1], z: end[2], n: 1, t: 28, v: [d[0] * .2, .1, d[2] * .2], wide: .15, size: .5 });
   } else if (hit) {
-    G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: G.has.heavy ? 1.6 : 1, deep: thru > 0 ? Math.ceil(thru - hit.t) : 0 });
-    if (hotGun ? LIGHTS.has(hit.m) : hit.m === 35 && P.heat > .6) { G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); if (hotGun) tipOnce('hotgun', 'Burning rounds', 'Above three quarters heat the gun\'s rounds set fire to whatever burns: wood, plants, oil, gunpowder.'); }
-    if (G.atGenerator(hit.c)) { hitGenerator(G.has.heavy ? 15 : 10); G.hitMark = .14; G.hitKind = 1; }
-    { const n = G.atPylon(hit.c); if (n >= 0) { hitPylon(n, G.has.heavy ? 2.5 : 1.6); G.hitMark = .14; G.hitKind = 1; tipOnce('pylon', 'Shield pylon', 'Bullets barely mark the core. A blast, the kinetic pulse or electricity does far more. Or bring down what it stands on.'); } }
+    if (cut) plasma(hit, d, cubes, thru > 0 ? Math.ceil(thru - hit.t) : 0);
+    else G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power: cubes, deep: thru > 0 ? Math.ceil(thru - hit.t) : 0 });
+    if (!cut && (hotGun ? LIGHTS.has(hit.m) : hit.m === 35 && P.heat > .6)) { G.cmds.push({ k: 'burn', c: hit.c, n: hit.n }); if (hotGun) tipOnce('hotgun', 'Burning rounds', 'Above three quarters heat the gun\'s rounds set fire to whatever burns: wood, plants, oil, gunpowder.'); }
+    if (G.atGenerator(hit.c)) { hitGenerator(hurt); G.hitMark = .14; G.hitKind = 1; }
+    { const n = G.atPylon(hit.c); if (n >= 0) { hitPylon(n, gun.pylon[up]); G.hitMark = .14; G.hitKind = 1; tipOnce('pylon', 'Shield pylon', 'Bullets barely mark the core. A blast, the kinetic pulse or electricity does far more. Or bring down what it stands on.'); } }
     const c = MATS[hit.m].rgb, out = [hit.n[0] * .8 - d[0] * .3, hit.n[1] * .8 - d[1] * .3 + .3, hit.n[2] * .8 - d[2] * .3], hard = hit.m === 23 || hit.m === 25 || hit.m === 30 || hit.m === 26;
     Fx.burst(end, hard ? 5 : 3, hard ? { c: [1, .85, .4], speed: 26, dir: out, life: .3, size: .14 } : { c, speed: 13, dir: out, life: .45, size: .24, glow: 0 });
     if (G.time - (G.lastHitSound || 0) > .09) { G.lastHitSound = G.time; Sound.hit(SOUNDS[hit.m] || 'dirt', t); }
     // Metal turns a bullet that strikes it at a slant: the ricochet can still hit something.
     const into = -(d[0] * hit.n[0] + d[1] * hit.n[1] + d[2] * hit.n[2]);
-    if (hard && into < .75 && Math.random() < .7) {
+    if (!cut && hard && into < .75 && Math.random() < .7) {
       const r = unit([d[0] + 2 * into * hit.n[0] + rand(-.08, .08), d[1] + 2 * into * hit.n[1] + rand(-.08, .08), d[2] + 2 * into * hit.n[2] + rand(-.08, .08)]), o = [end[0] + hit.n[0] * .3, end[1] + hit.n[1] * .3, end[2] + hit.n[2] * .3];
       const h2 = World.ray(o, r, 90);
       let t2 = h2 ? h2.t : 90, w2 = null;
@@ -646,23 +657,44 @@ function fire() {
     for (const e of G.enemies) { const tb = World.hitBox(m, d, e, .12); if (tb >= t && tb < t2) { t2 = tb; w2 = e; } }
     end = [m[0] + d[0] * t2, m[1] + d[1] * t2, m[2] + d[2] * t2];
     if (w2) {
-      const r = Enemies.damage(w2, (G.has.heavy ? 15 : 10) * PIERCE_KEEPS, d, end);
+      const r = Enemies.damage(w2, hurt * PIERCE_KEEPS, d, end, cut ? sears(w2) : undefined);
       G.hitMark = r === 3 ? .35 : .14; G.hitKind = r;
       if (hotGun) ablaze(w2);
       Fx.burst(end, 4, { c: w2.T.col, c2: [1, .8, .3], speed: 16, dir: [-d[0], .3, -d[2]], life: .4, size: .22 });
     } else if (h2) {
-      G.cmds.push({ k: 'shoot', c: h2.c, d, n: h2.n, power: (G.has.heavy ? 1.6 : 1) * PIERCE_KEEPS });
+      if (cut) plasma(h2, d, cubes * PIERCE_KEEPS); else G.cmds.push({ k: 'shoot', c: h2.c, d, n: h2.n, power: cubes * PIERCE_KEEPS });
       if (hotGun && LIGHTS.has(h2.m)) G.cmds.push({ k: 'burn', c: h2.c, n: h2.n });
       Fx.burst(end, 2, { c: MATS[h2.m].rgb, speed: 11, dir: [h2.n[0], h2.n[1] + .3, h2.n[2]], life: .4, size: .22, glow: 0 });
     }
   }
-  Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, hotGun ? HOT_TRACE : TRACE, hotGun ? .14 : .1, .06);
-  Fx.cube(m, .55 + rand(.3), [1, .9, .6], 2);
-  Fx.light(m, 16, [1.6, 1.2, .6], .06);
-  Sound.shot(G.has.heavy); Enemies.noise(P.x, P.z, 60);
-  const steady = P.crouch ? .5 : 1;
+  if (cut) {                                                  // a beam, not a round: whiter as the gun heats up
+    const k = P.heat, c = [.85 + k * .15, .5 + k * .35, 1];
+    Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, c, .2 + k * .12, .09);
+    Fx.cube(m, .5 + rand(.25), c, 2.2); Fx.light(m, 16, [1.4, .8, 2], .07); Fx.light(end, 22, [1.6, 1, 2.4], .12);
+    if (Math.random() < .5) Fx.burst(end, 2, { c: [.9, .7, 1], c2: [1, .8, .4], speed: 16, life: .35, size: .2 });
+    Sound.cutter(G.has.heavy);
+  } else {
+    Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, hotGun ? HOT_TRACE : TRACE, hotGun ? .14 : .1, .06);
+    Fx.cube(m, .55 + rand(.3), [1, .9, .6], 2);
+    Fx.light(m, 16, [1.6, 1.2, .6], .06);
+    Sound.shot(G.has.heavy);
+  }
+  Enemies.noise(P.x, P.z, 60);
+  const steady = (P.crouch ? .5 : 1) * (cut ? .4 : 1);       // a beam hardly kicks
   P.kick = 1; P.pitch += (.004 + rand(.004)) * steady; P.yaw += rand(-.003, .003) * steady; G.shake = Math.max(G.shake, .1);
 }
+// What the plasma cutter does to the cube it strikes. Sand burns away and the sand round the hole fuses to glass. Glass melts, a
+// little wider, and sand behind it glazes over in its turn. Anything else is cut as a strong bullet cuts it, and catches if it can burn.
+function plasma(hit, d, power, deep = 0) {
+  const sand = hit.m === 4 || hit.m === 22;
+  if (sand) G.cmds.push({ k: 'plasma', c: hit.c });
+  else if (hit.m === 19) G.cmds.push({ k: 'plasma', c: hit.c, r: 1 });
+  else G.cmds.push({ k: 'shoot', c: hit.c, d, n: hit.n, power, deep });
+  if (LIGHTS.has(hit.m)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });      // not ice: that stays for the burner, as with the MG-7's burning rounds
+}
+// Plasma counts as fire to whatever fire hurts most, and as plain harm to the rest: a main gun must not be useless against what lives in
+// the fire. A coat of frost takes it as it takes bullets.
+const sears = e => Enemies.WEAK[e.type] === 'fire' && !(e.coat > 0) ? 'fire' : undefined;
 // The gun taken from a raider. Each throws a material of the engine, as theirs did.
 function fireAlt() {
   const P = G.player, A = P.alt, m = muzzle(), a = G.aim;
@@ -691,15 +723,6 @@ function fireAlt() {
     if (who || hit) { if (shock(end, who, false)) { G.hitMark = .14; G.hitKind = 1; } }
     if (hit && !who && SPARKS.has(hit.m)) G.cmds.push({ k: 'burn', c: hit.c, n: hit.n });      // a spark sets fuel alight
     G.shake = Math.max(G.shake, .15);
-  } else if (A.kind === 'plasma') {
-    const hit = World.ray(m, d, 130);
-    let t = hit ? hit.t : 130, who = null;
-    for (const e of G.enemies) { const tb = World.hitBox(m, d, e, .4); if (tb >= 0 && tb < t) { t = tb; who = e; } }
-    const end = [m[0] + d[0] * t, m[1] + d[1] * t, m[2] + d[2] * t];
-    Fx.tracer(m, end, [.85, .55, 1], .3, .09); Fx.light(end, 22, [1.6, 1, 2.4], .12);
-    if (who) { Enemies.damage(who, 13, d, end, 'fire'); G.hitMark = .14; G.hitKind = 1; }
-    else if (hit) { G.cmds.push({ k: 'plasma', c: hit.c }, { k: 'burn', c: hit.c, n: hit.n }); if (Math.random() < .5) Fx.burst(end, 2, { c: [.9, .7, 1], c2: [1, .8, .4], speed: 16, life: .35, size: .2 }); }
-    Sound.zap(0); G.shake = Math.max(G.shake, .06);
   } else if (A.kind === 'melter') {
     G.shots.push({ kind: 'acid', foe: false, x: m[0], y: m[1] + .5, z: m[2], vx: d[0] * 80, vy: d[1] * 80 + 12, vz: d[2] * 80, g: 70, life: 4, r: .7 });
     Sound.thump(0);
@@ -1002,7 +1025,7 @@ function playerStep(dt) {
   } else if (fireHeld && !G.has.gun) melee();                  // no gun yet: the trigger finger has the pulse
   else if (fireHeld) {
     if (P.cool <= 0) {
-      fire(); P.cool = Math.max(P.cool, -dt) + 1 / 11.5; P.heat += .021; P.quiet = 0;       // about 4 seconds of steady fire to overheat
+      fire(); P.cool = Math.max(P.cool, -dt) + 1 / 11.5; P.heat += mainGun().heat; P.quiet = 0;       // about 4 seconds of steady fire to overheat, 3 with the cutter
       if (P.heat >= 1) { P.heat = 1; P.venting = P.ventFor = 2; P.ventFrom = 1; Sound.hot(); Sound.vent(); say('', 'Gun overheated', 1.5); }
     }
   } else { P.cool = Math.max(P.cool, 0); if (P.quiet > .35) P.heat = Math.max(0, P.heat - dt * .5); }
@@ -1030,7 +1053,9 @@ function playerStep(dt) {
     if (Math.hypot(p.x - P.x, p.z - P.z) > (p.wait ? 7 : PICK_REACH) || Math.abs(p.y - P.y - 3) > PICK_REACH * 1.9) continue;
     if (p.wait > p.t) continue;
     const own = GEAR.find(g => g.kind === p.kind);
+    if (p.kind === 'plasma' && G.has.cutter) p.kind = 'ammo';      // one is enough: where another lay there is a box
     if (own) takeGear(own);
+    else if (p.kind === 'plasma') takeCutter();
     else if (p.kind === 'medkit') { if (P.hp >= 100) continue; P.hp = Math.min(100, P.hp + 45); say('', 'Health restored', 2); }
     else if (ALTS[p.kind]) {
       const A = ALTS[p.kind];
@@ -1040,7 +1065,7 @@ function playerStep(dt) {
         if (P.alt.ammo >= A.ammo * 2) { if (!p.full) { p.full = true; say('', A.name + ' is full: ' + P.alt.ammo + ' shots', 2.5); } continue; }
         P.alt.ammo = Math.min(A.ammo * 2, P.alt.ammo + (p.ammo || A.ammo)); say('', A.name + ' reloaded: ' + P.alt.ammo + ' shots', 2.5);
       }
-      else { P.alt = { kind: p.kind, ammo: p.ammo || A.ammo }; say('', A.name + ' picked up. ' + Keys.short('gun2') + ' takes it in hand, ' + Keys.short('gun1') + ' the machine gun.', 3.5); }
+      else { P.alt = { kind: p.kind, ammo: p.ammo || A.ammo }; say('', A.name + ' picked up. ' + Keys.short('gun2') + ' takes it in hand, ' + Keys.short('gun1') + ' ' + mainGun().word + '.', 3.5); }
     }
     else if (BELT[p.kind]) { if (!stow(p.kind, p.n || 1)) continue; say('', BELT[p.kind].name + ': ' + P.belt[p.kind] + ' on the belt', 1.6); }
     else {                                                       // a box: grenades, and two specials of the kinds this level's monsters cannot stand, the scarcest first
@@ -1052,6 +1077,13 @@ function playerStep(dt) {
     }
     Sound.pickup(); G.pickups.splice(k, 1);
   }
+}
+// The plasma cutter: the marshal's main gun from here on.
+function takeCutter() {
+  const P = G.player;
+  G.has.cutter = true; P.gun = 0; P.heat = 0; P.venting = 0;
+  say('Plasma cutter', 'Your main gun from now on, in place of the MG-7. It runs on heat and never runs dry. It hurts raiders double, burns through sand and melts glass.', 7);
+  Fx.light([P.x, P.y + 5, P.z], 30, [1.6, 1, 2.4], .5);
 }
 // A piece of the marshal's own gear, out of its container.
 function takeGear(g) {
@@ -1267,7 +1299,7 @@ function crush(moving) {
 function newJourney() {
   G.stage = 0; G.opened = false; G.through = false; G.through2 = false; G.over = false; G.bridged = false; G.lit = false; G.endIn = 0; G.rescue = null; G.ship = null; G.downs = 0; G.check = null;
   G.debugRun = !!G.invuln;                                   // a run with invulnerability on at any time sets no records (see finish)
-  { const own = !!G.mission; G.has = { cell: false, heavy: false, gun: own, nades: own, belt: own }; }      // level one starts with nothing in hand
+  { const own = !!G.mission; G.has = { cell: false, heavy: false, gun: own, nades: own, belt: own, cutter: G.levelNo > 3 }; }      // level one starts with nothing in hand; the cutter is found on level three and kept after it
   G.doorDown = false; G.gear = LEVEL.gear && !G.mission ? LEVEL.gear.map(() => 0) : []; Story.stop();
   G.gen = { hp: 260, top: 260, hit: 0 };
   G.pylon = LEVEL.pylons.map(() => ({ hp: 120, top: 120, hit: 0 })); G.domeDown = false; G.mechDead = false; G.alarm = { state: 'quiet', t: 0, beep: 0 }; G.took = 0; G.secrets = SECRETS.map(() => false);
@@ -1805,7 +1837,7 @@ function frame(now) {
   for (const p of G.pods) if (p.state === 0) Render.draw('droppod', Models.mats('droppod', { x: p.px, y: p.py, z: p.pz, yaw: 0, t: p.t, burn: 1 }, scratch, p.big ? 2.4 : 1), NONE, 1, 1);
   if (G.ship && G.ship.shown) Render.draw('shuttle', Models.mats('shuttle', G.ship, scratch), NONE, 1, 1);
   if (G.ship && G.ship.shown && G.ship.gun) Render.draw('shipgun', Models.mats('shipgun', G.ship.gun, scratch), NONE, 1, 1);
-  const body = G.has.gun || P.gun === 1 ? 'hero' : 'bare';
+  const body = G.has.cutter && P.gun === 0 ? 'herocut' : G.has.gun || P.gun === 1 ? 'hero' : 'bare';
   if (inGame && !P.dead && !P.aboard) Render.draw(body, Models.mats(body, posed(), scratch), G.flashHurt > .5 ? [1, .2, .1, .3] : G.flashShield > .3 ? [.3, .6, 1, G.flashShield * .5] : NONE, P.lit, clamp((cam.back - 3) / 5, .25, 1), cam.back > 9);
   for (const e of near) Render.draw(e.model, Models.mats(e.model, e, e.mats), [e.flashC[0], e.flashC[1], e.flashC[2], e.flash * .75], e.lit, clamp((G.time - e.born) * 2.5, .1, 1));
   for (const p of G.pickups) Render.draw(p.kind, Models.mats(p.kind, { x: p.x, y: p.y + .6 + Math.sin(p.t * 3) * .5, z: p.z, yaw: p.t * 1.5 }, scratch), NONE, 1);

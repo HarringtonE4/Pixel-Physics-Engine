@@ -61,6 +61,11 @@ const raider = (glow, gun, back) => person({ suit: C.maroon2, plate: C.maroon, d
 
 const MODELS = {
   hero: person({ suit: C.under, plate: C.armor, dark: C.dark, trim: C.teal, mark: C.orange, visor: C.teal }, rifle(C.dark, C.teal)),
+  // With the plasma cutter: a heavier body, two glowing coils round it and two prongs the beam jumps between.
+  herocut: person({ suit: C.under, plate: C.armor, dark: C.dark, trim: C.teal, mark: C.orange, visor: C.teal }, set => {
+    set.box(0, -2, 3, 2, 1, 10, C.steel); set.box(0, -2, 5, 2, 2, 5, C.pink, 1); set.box(0, -2, 8, 2, 2, 8, C.pink, 1); set.box(1, -4, 4, 1, -3, 6, C.dark);
+    set.box(0, 1, 11, 2, 1, 15, C.dark); set.box(0, -2, 11, 2, -2, 15, C.dark); set.box(1, 0, 11, 1, 0, 12, C.pink, 1);
+  }),
   // The marshal before the gun is found: nothing in the hands.
   bare: person({ suit: C.under, plate: C.armor, dark: C.dark, trim: C.teal, mark: C.orange, visor: C.teal }, () => {}),
   // The flame thrower carries its fuel on its back: two tanks, which go up when it dies.
@@ -246,7 +251,7 @@ const personRig = a => {
     [s - 1.35 * low, 0, 0, 0, -6.5 * low, 0], [-s + 1.2 * low, 0, 0, 0, -6.5 * low, 0]];
 };
 const RIGS = {
-  hero: personRig, pyro: personRig, cryo: personRig, grenadier: personRig, slinger: personRig, sniper: personRig,
+  hero: personRig, herocut: personRig, pyro: personRig, cryo: personRig, grenadier: personRig, slinger: personRig, sniper: personRig,
   bare: a => { const r = personRig(a), s = stride(a, .7); for (const k of [2, 3]) r[k] = [1.15 + (k === 2 ? s : -s), 0, 0, 0, r[k][4], (a.low || 0) * 2.4]; return r; },
   shipgun: a => [[0, 0, 0, 0, 0, 0], [-(a.pitch || 0), 0, 0, 0, 0, -(a.kick || 0) * 1.5]],
   skitter: a => {

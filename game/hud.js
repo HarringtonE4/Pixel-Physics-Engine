@@ -71,7 +71,7 @@ function draw(dt, fps) {
     if (p[2] < 1 || p[2] > 160) continue;
     c.fillStyle = k.kind === 'medkit' ? '#44e06a' : G.BELT[k.kind] ? G.BELT[k.kind].col : AMBER;
     c.beginPath(); c.moveTo(p[0], p[1] + 6 * S); c.lineTo(p[0] - 5 * S, p[1] - 3 * S); c.lineTo(p[0] + 5 * S, p[1] - 3 * S); c.fill();
-    if (G.ALTS[k.kind] && p[2] < 60) label(G.ALTS[k.kind].name.toUpperCase(), p[0], p[1] - 9 * S, 12, k === G.offer ? WHITE : 'rgba(242,245,247,.7)', 'center', 700);
+    if ((G.ALTS[k.kind] || k.kind === 'plasma') && p[2] < 60) label((k.kind === 'plasma' ? 'Plasma cutter' : G.ALTS[k.kind].name).toUpperCase(), p[0], p[1] - 9 * S, 12, k === G.offer ? WHITE : 'rgba(242,245,247,.7)', 'center', 700);
   }
   // Where to go.
   if (G.goal && !G.goal.vague) {
@@ -137,7 +137,7 @@ function draw(dt, fps) {
 
   // Bottom right: the gun's heat, grenades, the pulse.
   const rx = W - 28 * S;
-  if (G.has.gun) label('MG-7 "HAMMER"', rx, by - 40 * S, 13, P.gun === 0 ? WHITE : 'rgba(242,245,247,.5)', 'right', P.gun === 0 ? 700 : 600);
+  if (G.has.gun) label(G.mainGun().name, rx, by - 40 * S, 13, P.gun === 0 ? WHITE : 'rgba(242,245,247,.5)', 'right', P.gun === 0 ? 700 : 600);
   if (P.alt) {
     const A = G.ALTS[P.alt.kind], on = P.gun === 1, y = by - 62 * S;
     c.fillStyle = on ? 'rgba(255,176,32,.9)' : DIM; c.fillRect(rx - 236 * S, y - 15 * S, 236 * S, 20 * S);
@@ -147,8 +147,8 @@ function draw(dt, fps) {
   }
   if (G.has.gun) {
   bar(rx - 236 * S, by - 34 * S, 230 * S, 13 * S, P.heat, P.venting ? RED : P.heat > .75 ? RED : P.heat > .45 ? AMBER : TEAL);
-  label(P.venting ? 'VENTING' : P.heat > .75 ? 'BURNING ROUNDS' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting || P.heat > .75 ? RED : TEAL, 'right');
-  c.fillStyle = 'rgba(8,12,18,.8)'; c.fillRect(rx - 236 * S + 230 * S * .75 - 4 * S, by - 34 * S, 2 * S, 13 * S);      // past this mark the rounds burn
+  label(P.venting ? 'VENTING' : P.heat > .75 && !G.has.cutter ? 'BURNING ROUNDS' : 'HEAT', rx - 244 * S, by - 23 * S, 12, P.venting || P.heat > .75 ? RED : TEAL, 'right');
+  if (!G.has.cutter) { c.fillStyle = 'rgba(8,12,18,.8)'; c.fillRect(rx - 236 * S + 230 * S * .75 - 4 * S, by - 34 * S, 2 * S, 13 * S); }      // past this mark the machine gun's rounds burn
   } else label('NO GUN', rx, by - 24 * S, 13, 'rgba(242,245,247,.5)', 'right', 600);
   if (G.has.nades) for (let k = 0; k < 5; k++) { c.fillStyle = k < P.nades ? AMBER : DIM; c.beginPath(); c.arc(rx - 12 * S - k * 20 * S, by - 6 * S, 6.5 * S, 0, 7); c.fill(); }
   // The special belt, over the guns: a slot for each kind with how many there are, and the name of the one in hand.
@@ -195,7 +195,7 @@ function draw(dt, fps) {
   }
   let ry = 30 * S;
   if (G.has.cell && !G.lit) { label('POWER CELL', rx, ry, 14, TEAL, 'right', 700); ry += 18 * S; }
-  if (G.has.heavy) { label('HEAVY ROUNDS', rx, ry, 14, AMBER, 'right', 700); ry += 18 * S; }
+  if (G.has.heavy) { label(G.has.cutter ? 'STRONGER BEAM' : 'HEAVY ROUNDS', rx, ry, 14, AMBER, 'right', 700); ry += 18 * S; }
   if (G.rescue && !G.rescue.aboard) {
     const left = Math.max(0, G.RESCUE.eta - G.rescue.t), down = G.rescue.landed;
     label(down ? 'RESCUE SHIP ON THE PAD' : G.rescue.held ? 'RESCUE SHIP HOLDING OFF' : 'RESCUE SHIP  ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), rx, ry + 2 * S, 18, down ? TEAL : G.rescue.held ? RED : AMBER, 'right', 700);

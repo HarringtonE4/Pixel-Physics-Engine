@@ -463,6 +463,13 @@ return {
     tone(95 * p, .14, { gain: heavy ? .3 : .2, slide: .45 });                    // the thump
     noise(.22, { freq: 900, type: 'lowpass', gain: .05, slide: .5 });            // what is left of it
   },
+  // The plasma cutter: a short hot hiss over a falling hum, soft enough to hear eleven times a second.
+  cutter(heavy) {
+    const p = rnd(.95, 1.05) * (heavy ? .85 : 1);
+    tone(620 * p, .1, { type: 'sawtooth', gain: .05, slide: .45 });
+    tone(150 * p, .12, { gain: .15, slide: .6 });
+    noise(.09, { freq: 3400 * p, q: .8, gain: .09, slide: .5 });
+  },
   // The rescue ship's heavy gun, from where it is.
   heavyGun(far) { const k = near(far) * rnd(.85, 1), p = rnd(.94, 1.06); noise(.08, { freq: 1500 * p, q: .6, gain: .26 * k, slide: .3 }); tone(120 * p, .1, { type: 'square', gain: .12 * k, slide: .35 }); tone(62 * p, .18, { gain: .36 * k, slide: .45 }); },
   hit(what, far) { (HITS[what] || HITS.dirt)(near(far) * 1.2); },

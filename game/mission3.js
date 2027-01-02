@@ -218,7 +218,7 @@ const mission = {
       say('The great door is open', 'A dune is coming down into the hall. When it lies still, climb it to the doorway high in the west wall: the stair goes on from there.', 7);
     } else if (id === 'strong') {
       m.strong = true; cmd({ k: 'act', what: 'strong' }); Sound.door(); Sound.pickup();
-      say('The strongroom is open', 'The power cores are on the rack inside.', 4);
+      say('The strongroom is open', 'The power cores are on the rack inside, with whatever else the raiders thought worth locking up.', 5);
     } else if (id === 'core') {
       m.core = true; cmd({ k: 'act', what: 'core' }); Sound.pickup();
       say('Power core', 'It hums in the hand. The mining laser is in the Cistern, east of here, between the two tanks.', 6);
