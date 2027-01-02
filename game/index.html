@@ -76,6 +76,10 @@ input[type=range]{accent-color:var(--teal);width:130px}
 #debug button.on{background:rgba(255,176,32,.16);border-color:var(--amber);color:var(--amber)}
 #debug .label{font-size:14px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--soft)}
 #debug .pick button{padding:8px 14px}
+#looksFold{flex:1 0 100%;margin-top:0}
+#looks{gap:8px;margin:10px 0 14px}
+#looks button{padding:7px 14px;font-size:15px}
+#looks button[aria-pressed=false]{color:var(--soft);opacity:.7}
 #debugFold #debug{padding-bottom:12px}
 #dbgTag{position:fixed;top:10px;left:50%;transform:translateX(-50%);padding:2px 12px;border:1px solid var(--amber);background:rgba(8,14,20,.7);color:var(--amber);font-size:14px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;pointer-events:none;z-index:4}
 #dbgTag[hidden]{display:none}
@@ -174,9 +178,12 @@ button.warn{background:var(--amber);border-color:var(--amber);color:#041018}
         <label>Mouse speed <input id="sens" type="range" min="30" max="250" value="100"></label>
         <label>Picture detail <input id="res" type="range" min="40" max="100" value="100"></label>
         <button type="button" class="quiet" id="voice" aria-pressed="true">Spoken read-outs: on</button>
-        <button type="button" class="quiet" id="fine" aria-pressed="true">Room light and glow: on</button>
-        <button type="button" class="quiet" id="detail" aria-pressed="true">Surface detail: on</button>
         <span class="pick" role="group" aria-label="Difficulty"><button class="quiet" data-hard="0.6">Easy</button><button class="quiet" data-hard="1">Normal</button><button class="quiet" data-hard="1.5">Hard</button></span>
+        <details class="fold" id="looksFold">
+          <summary>Graphics</summary>
+          <p class="tips">If the picture stutters, lower the picture detail first, or switch these off one at a time.</p>
+          <div class="row" id="looks"><button type="button" class="quiet" id="fine" aria-pressed="true">Room light and glow: on</button><button type="button" class="quiet" id="detail" aria-pressed="true">Surface detail: on</button></div>
+        </details>
       </div>
     </div>
     <details class="fold" id="debugFold">
@@ -227,6 +234,7 @@ var TALL = !!(ARRIVE && (ARRIVE.level === 3 || ARRIVE.level === 4));
 <script src="models.js"></script>
 <script src="render.js"></script>
 <script src="light.js"></script>
+<script src="looks.js"></script>
 <script src="audio.js"></script>
 <script src="story.js"></script>
 <script src="fx.js"></script>

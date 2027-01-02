@@ -7,7 +7,13 @@ const MOST_BLOBS = 24, MOST_LAMPS = 6, MOST_PARTS = 12;
 const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
+// What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `look`.
+const LOOKS = ['tint', 'dark', 'faint'];
+const look = Object.fromEntries(LOOKS.map(k => [k, true]));
+const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
+uniform int look;
+${LOOKS.map((k, i) => `#define ${k.toUpperCase()} ((look&${1 << i})!=0)`).join('\n')}
 const vec3 SUN=normalize(vec3(.42,.7,.58));
 uniform vec4 lamp[${MOST_LAMPS}];uniform vec3 lampCol[${MOST_LAMPS}];uniform int lamps;
 // space: 0 under the forest's sky. 1 aboard a ship in low orbit: stars above, the planet turning below, no haze.
@@ -120,6 +126,7 @@ vec3 lampLight(vec3 p,vec3 n){
 void roomLight(vec3 p,vec3 n,float ao,inout vec3 skyl,inout vec3 glow){
   bool below=desert()&&p.y<under;float k=inAir(p);
   vec3 dim=space>.5?vec3(.46):below?vec3(.85):frost()?vec3(.30,.33,.40):vec3(.26,.30,.38);      // what is left where no sky is seen
+  if(DARK)dim*=space>.5?.58:below?.7:frost()?.66:.6;                                             // Eric: unlit rooms darker, so that lamps and fire matter
   float far=space>.5?.55:below?.85:1.;                                                            // past the edge, where nobody knows
   vec4 v=airHere(p+n*2.6);
   skyl*=mix(vec3(far),mix(dim,vec3(1.04),v.a)*(.55+.45*ao),k);
@@ -228,7 +235,7 @@ float split(vec2 q){
 }
 float crack(vec2 q){return max(split(q),split(vec2(q.y+q.x*.45,q.x-q.y*.3)+31.));}
 vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out float rough){
-  gloss=rough=0.;
+  gloss=rough=0.;vec3 plainBase=base;
   float dots=.125*focal*res.y/max(t,1.),near=smoothstep(1.2,3.2,dots),wide=smoothstep(.25,.9,dots);
   if(wide<=0.)return base;
   vec3 a=abs(n),in1=p-n*.01;vec2 uv=a.y>.5?p.xz:a.x>.5?p.zy:p.xy,iq=floor(uv*4.);
@@ -269,6 +276,7 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   else if(m==28||m==34){k=.80+.35*big;gloss=.12;}                // wet
   else k=.90+.2*h;
   base=mix(was,base*k,near)*mix(1.,far,wide);
+  if(FAINT)base=mix(plainBase,base,.55);                         // Eric: calmer than the first version
   // An edge worn light, only where the cube beside is empty and this face ends.
   float edge=smoothstep(3.,7.,dots);
   if(edge>0.){
@@ -460,7 +468,7 @@ void main(){
   outC=vec4(s/w,1);
 }`;
 const FINISH = `#version 300 es
-precision highp float;uniform sampler2D src,near,wide;uniform vec2 res;uniform float space;out vec4 outC;
+precision highp float;uniform sampler2D src,near,wide;uniform vec2 res;uniform float space;uniform bool strong;out vec4 outC;
 vec3 curve(vec3 x){x*=.78;return clamp(x*(2.51*x+.06)/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){
   vec2 uv=gl_FragCoord.xy/res,v=uv-.5;
@@ -468,7 +476,12 @@ void main(){
   c=curve(c*(1.-.4*dot(v,v)));
   bool ship=space>.5,desert=space<-.5&&space>-1.5,frost=space<-1.5;
   vec3 tint=ship?vec3(.97,1.,1.05):desert?vec3(1.07,.97,.86):frost?vec3(.96,1.,1.06):vec3(1.04,1.,.95);
-  c=mix(c,c*tint,.8);c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,ship||frost?1.05:desert?1.10:1.);
+  float full=ship||frost?1.05:desert?1.10:1.;
+  if(strong){                                                    // each level more its own: the shadows take the tint most, so that white stays white
+    vec3 low=ship?vec3(.80,1.,1.22):desert?vec3(1.24,.96,.70):frost?vec3(.80,1.,1.26):vec3(1.12,1.01,.80);
+    tint*=mix(low,mix(vec3(1),low,.35),smoothstep(0.,.8,dot(c,vec3(.3,.6,.1))));full+=.10;
+  }
+  c=mix(c,c*tint,.8);c=max(mix(vec3(dot(c,vec3(.3,.6,.1))),c,full),0.);
   outC=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1);
 }`;
 const EDGES = `#version 300 es
@@ -522,7 +535,7 @@ function finish() {
     take(0, a); gl.uniform1f(SU.cut, 0); gl.uniform2f(SU.dir, 0, 1); fill(b);
   }
   gl.useProgram(last); take(0, page.main); take(1, page.near[1]); take(2, page.wide[1]);
-  gl.uniform1i(FU.src, 4); gl.uniform1i(FU.near, 5); gl.uniform1i(FU.wide, 6); gl.uniform2f(FU.res, w, h); gl.uniform1f(FU.space, space); fill(page.flat);
+  gl.uniform1i(FU.src, 4); gl.uniform1i(FU.near, 5); gl.uniform1i(FU.wide, 6); gl.uniform2f(FU.res, w, h); gl.uniform1f(FU.space, space); gl.uniform1i(FU.strong, look.tint); fill(page.flat);
   gl.useProgram(edges); take(0, page.flat); gl.uniform1i(EU.src, 4); gl.uniform2f(EU.res, w, h); fill(null);
 }
 // The light in the air, as light.js worked it out: 64 x 64 boxes of four cubes, from x, z, over the whole height.
@@ -539,7 +552,7 @@ function light(data, x, z) {
 }
 function how(u) {
   const on = fine && !!airBox;
-  gl.uniform1i(u.rooms, on); gl.uniform1i(u.film, film); gl.uniform1i(u.air, 3);
+  gl.uniform1i(u.look, bits()); gl.uniform1i(u.rooms, on); gl.uniform1i(u.film, film); gl.uniform1i(u.air, 3);
   if (on) { gl.uniform3fv(u.airAt, airBox); gl.uniform3f(u.airBy, 256, H, 256); }
 }
 
@@ -736,5 +749,5 @@ function boxes(data, count) {
 }
 function end() { if (film) finish(); gl.disable(gl.DEPTH_TEST); }
 
-return { get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { look, get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

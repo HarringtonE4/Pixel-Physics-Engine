@@ -488,7 +488,7 @@ function setLevel(n, carry, menu) {
   const M = MISSIONS[n] || null, from = M || ONE;
   // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
   if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
-    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, save: Save.stored ? null : Save.carry(), set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, fine: Render.fine, detail: Render.detail } }); } catch (e) {}
+    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, save: Save.stored ? null : Save.carry(), set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, fine: Render.fine, detail: Render.detail, looks: Looks.kept() } }); } catch (e) {}
     try { history.replaceState(null, '', M && M.tall ? '#level' + n : location.pathname + location.search); } catch (e) {}
     $('go').disabled = true; $('go').textContent = 'Loading';
     G.state = 'title';                                        // so that the page does not ask whether to leave
@@ -552,16 +552,17 @@ $('retry').onclick = revive;
 $('again').onclick = restart;
 $('restart').onclick = restart;
 // Sound, mouse speed and difficulty are remembered on this device, where the browser allows it.
-const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, voice: Story.voice, fine: Render.fine, detail: Render.detail })); } catch { /* not allowed here */ } };
+const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, voice: Story.voice, fine: Render.fine, detail: Render.detail, looks: Looks.kept() })); } catch { /* not allowed here */ } };
 function setVoice(on) { Story.voice = on; $('voice').textContent = 'Spoken read-outs: ' + (on ? 'on' : 'off'); $('voice').setAttribute('aria-pressed', on); }
 function setFine(on) { Render.fine = Lights.on = on; $('fine').textContent = 'Room light and glow: ' + (on ? 'on' : 'off'); $('fine').setAttribute('aria-pressed', on); }
 $('fine').onclick = () => { setFine(!Render.fine); keep(); };
 function setDetail(on) { Render.detail = on; $('detail').textContent = 'Surface detail: ' + (!on ? 'off' : Render.sick ? 'could not load' : 'on'); $('detail').setAttribute('aria-pressed', on); }
 $('detail').onclick = () => { if (Render.detail && Render.sick) { Render.again(); setDetail(true); } else setDetail(!Render.detail); keep(); };      // pressed when it could not load: tries again
 Render.told = () => setDetail(Render.detail); setDetail(Render.detail);
+Looks.draw($('looks'), keep);
 $('voice').onclick = () => { setVoice(!Story.voice); keep(); };
 function setHard(h) { G.hard = h; for (const b of document.querySelectorAll('[data-hard]')) b.classList.toggle('on', +b.dataset.hard === h); }
-try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.fine === false) setFine(false); if (o.detail === false) setDetail(false); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
+try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.fine === false) setFine(false); if (o.detail === false) setDetail(false); Looks.set(o.looks); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
 setHard(G.hard);
 for (const b of document.querySelectorAll('[data-hard]')) b.onclick = () => { setHard(+b.dataset.hard); keep(); };
 $('vol').oninput = e => { Sound.volume = e.target.value / 100; keep(); };
@@ -574,12 +575,16 @@ function say(big, small, secs = 4) { G.msg = { big, small, t: 0, dur: secs }; }
 G.say = say;
 
 // ---- The camera ----
-const cam = { eye: [128, 40, 60], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], focal: 1.45, skip: .3, back: 13 };
+const cam = { drop: 0, wasY: 0, eye: [128, 40, 60], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], focal: 1.45, skip: .3, back: 13 };
 G.cam = cam;
 function camera(dt) {
   const P = G.player, sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), sp = Math.sin(P.pitch), cp = Math.cos(P.pitch);
   cam.f = [cp * sy, sp, cp * cy]; cam.r = [-cy, 0, sy]; cam.u = [-sp * sy, cp, -sp * cy];
-  const head = [P.x, P.y + mix(STANDS, CROUCHES, P.low || 0) * .9, P.z], side = 3.7, up = 1.9, back = 14.5;
+  // A ledge lifts the marshal by up to three cubes at once, and a stair drops them by one. The camera follows a moment later instead of jumping too.
+  const up1 = P.y - cam.wasY - Math.max(0, P.vy) * dt;
+  cam.drop = Render.look.steady && dt ? (cam.drop + (Math.abs(up1) > .5 && up1 > -2 && up1 < 3.6 && (P.ground || P.wet > .3) ? up1 : 0)) * Math.exp(-dt * 13) : 0;
+  cam.drop = Math.min(5, Math.max(-2, cam.drop)); cam.wasY = P.y;
+  const head = [P.x, P.y - cam.drop + mix(STANDS, CROUCHES, P.low || 0) * .9, P.z], side = 3.7, up = 1.9, back = 14.5;
   const hs = World.ray(head, cam.r, side + 1), s = hs ? Math.max(0, hs.t - 1) : side, hu = World.ray(head, [0, 1, 0], up + 1), h = hu ? Math.max(0, hu.t - 1) : up;
   const pivot = [head[0] + cam.r[0] * s, head[1] + h, head[2] + cam.r[2] * s], away = [-cam.f[0], -cam.f[1], -cam.f[2]];
   const hb = World.ray(pivot, away, back + 1.2), d = hb ? Math.max(.6, hb.t - 1.2) : back;
@@ -610,7 +615,7 @@ function aimAt() {
   for (const e of G.enemies) { const tb = World.hitBox(o, f, e, .25); if (tb >= 0 && tb < t) { t = tb; who = e; } }
   return { p: [o[0] + f[0] * t, o[1] + f[1] * t, o[2] + f[2] * t], who, far: t + lead, m: !who && hit ? hit.m : 0 };
 }
-const pose = { }, posed = () => Object.assign(pose, G.player, { yaw: G.player.face });
+const pose = { }, posed = () => Object.assign(pose, G.player, { yaw: G.player.face, y: G.player.y - cam.drop });
 const muzzle = () => Models.point('hero', posed(), 2, [1.5, 0, 16]);
 
 // ---- The gun ----
@@ -1867,7 +1872,7 @@ function arrive(a) {
   Sound.start();                                              // the sound was on before the page loaded again: most browsers let it carry on without another click
   if (a.save) { Save.restore(a.save); G.invuln = Save.debug.god; campaign(); }      // the campaign rode along, where the browser keeps nothing itself
   const o = a.set;                                            // the settings too, where the browser does not keep them itself
-  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.fine === false) setFine(false); if (o.detail === false) setDetail(false); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
+  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.fine === false) setFine(false); if (o.detail === false) setDetail(false); Looks.set(o.looks); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
   if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry, a.menu); else if (a.level > 1) connect();
   else if (!a.menu) show('title');                            // level one, picked while another level's map was up
 }
