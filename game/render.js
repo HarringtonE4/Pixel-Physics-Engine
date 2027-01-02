@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
 // What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `looks`, each under its name in capitals.
-const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps'];
+const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps', 'marks'];
 const look = Object.fromEntries(LOOKS.map(k => [k, true]));
 const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
@@ -156,6 +156,7 @@ precision highp float;precision highp int;precision highp sampler3D;
 uniform sampler3D vox,info;uniform vec3 eye,fwd;uniform mat3 cam;uniform vec2 res;
 uniform float focal,time,skip;uniform bool shadows;uniform vec4 pal[40];
 uniform vec4 blob[${MOST_BLOBS}];uniform int blobs;
+uniform highp sampler3D stains;uniform float stainTime;            // marks of the fight (marks.js): kind, strength, when, and which 128-square
 #ifdef RICH
 uniform int surf;                                                // 0 plain cubes, 1 patterns, 2 patterns and mirrors
 #endif
@@ -193,6 +194,15 @@ float corners(ivec3 c,vec3 n,vec3 p){
   float ld=float(solid(o-u-v)),lt=float(solid(o-u+v)),rd=float(solid(o+u-v)),rt=float(solid(o+u+v));
   float A=l+d+max(ld,l*d),B=r+d+max(rd,r*d),C=l+t+max(lt,l*t),E=r+t+max(rt,r*t);
   return 1.-.2*mix(mix(A,B,a),mix(C,E,a),b);
+}
+// Soot, blood, oil and burns, in ragged quarter cubes. Returns how wet it is.
+float stain(inout vec3 base,vec3 p,vec3 n,ivec3 c){
+  vec4 v=texelFetch(stains,ivec3(c.x&127,c.z&127,c.y),0)*255.+.5;int kind=int(v.r);
+  if(kind==0||int(v.a)!=((c.x>>7)|((c.z>>7)<<4)))return 0.;
+  float k=v.g/255.*(1.-smoothstep(60.,88.,mod(stainTime-floor(v.b)+256.,256.))),h=h31(floor((p-n*.01)*4.)+53.),on=smoothstep(-.10,.10,k*1.2-.1-h);
+  if(kind==1||kind==4)base=mix(base,base*.13+vec3(.006,.005,.005),on*(.70+.25*k));
+  else base=mix(base,kind==2?vec3(.17,.008,.035)*(.6+.8*h):vec3(.012,.013,.02),on*.92);
+  return kind==2||kind==3?on:0.;
 }
 // The soft shadow under each character.
 float blobShade(vec3 p){
@@ -398,7 +408,9 @@ void main(){
 #ifdef RICH
           float gloss=0.,rough=0.;if(surf>0)base=surface(m,base,p,n,c,t,gloss,rough);
           vec3 raw=base;
+          if(MARKS&&surf>0){float wet=stain(base,p,n,c);if(wet>0.)gloss=max(gloss,.16*wet);}else
 #endif
+          if(MARKS)stain(base,p,n,c);
           base=light(base,p,n,c);
 #ifdef RICH
           if(surf>0){
@@ -649,7 +661,7 @@ function setup(canvas, palette) {
     world = program(VERT, worldCode('')); plainU = locs(world); rich = {};
     mesh = program(MESH_VERT, plain ? MESH_PLAIN : MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh); query = null; asked = false;
   } catch (e) { error = 'The graphics card refused the drawing code: ' + String(e.message).split('\n')[0].slice(0, 200); console.error(e); return false; }
-  blank = gl.createVertexArray(); soft = page = airTex = airBox = sunProg = sunTex = null; can = true;
+  blank = gl.createVertexArray(); soft = page = airTex = airBox = sunProg = sunTex = stainTex = null; can = true;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   for (const [unit, fmt, w, h, d, filter] of [[0, gl.RG8, W, D, H, gl.NEAREST], [1, gl.RGBA8, W >> 3, D >> 3, H >> 3, gl.LINEAR]]) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -666,6 +678,29 @@ function setup(canvas, palette) {
   return true;
 }
 // The characters' shadows: first call sunny(), then cast() for each model, then begin(). at: the middle of the square they are drawn for.
+// Marks of the fight: a box of 128 x 128 cubes over the whole height that repeats over the map. data holds all of it; only x0.. is new.
+let stainTex = null, stainPack = new Uint8Array(4096), stainNow = () => G.time % 256;
+function stains(data, x0, y0, z0, wx, wy, wz) {
+  if (!gl || gl.isContextLost()) return;
+  gl.activeTexture(gl.TEXTURE7);
+  if (!stainTex) {
+    stainTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, stainTex); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, 128, 128, H);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+    if (data && (wx < 128 || wz < 128)) return stains(data, 0, 0, 0, 128, H, 128);
+  }
+  if (!data) return;
+  // Over the edge of the box it goes on at the other side: at most four pieces.
+  for (let z = z0, zn; z < z0 + wz; z += zn) {
+    zn = Math.min(z0 + wz - z, 128 - (z & 127));
+    for (let x = x0, xn; x < x0 + wx; x += xn) {
+      xn = Math.min(x0 + wx - x, 128 - (x & 127));
+      const need = xn * zn * wy * 4; if (stainPack.length < need) stainPack = new Uint8Array(need);
+      let to = 0;
+      for (let y = y0; y < y0 + wy; y++) for (let k = 0; k < zn; k++, to += xn * 4) { const from = ((x & 127) + ((z & 127) + k) * 128 + y * 16384) * 4; stainPack.set(data.subarray(from, from + xn * 4), to); }
+      gl.texSubImage3D(gl.TEXTURE_3D, 0, x & 127, z & 127, y0, xn, zn, wy, gl.RGBA, gl.UNSIGNED_BYTE, stainPack, 0);
+    }
+  }
+}
 let sunTex = null, sunSheet = null, sunProg = null, SN = {}, sunAt = [0, 0, 0, 0];
 const SUNV = (v => v.map(q => q / Math.hypot(...v)))([.42, .7, .58]), SUNR = (v => v.map(q => q / Math.hypot(...v)))([SUNV[2], 0, -SUNV[0]]);
 const SUNU = [SUNV[1] * SUNR[2] - SUNV[2] * SUNR[1], SUNV[2] * SUNR[0] - SUNV[0] * SUNR[2], SUNV[0] * SUNR[1] - SUNV[1] * SUNR[0]];
@@ -771,6 +806,7 @@ function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
   view = v; size = [w, h];
   film = fine && can && !plain && sheets(w, h);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, sunTex);
+  if (!stainTex) stains(null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, film ? page.main.f : null);
   gl.viewport(0, 0, w, h);
   const r = detail ? enrich(kindOf()) : null, U = r ? r.u : plainU;
@@ -779,7 +815,7 @@ function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
   gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f);
   gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
-  how(U); if (r) gl.uniform1i(U.surf, mirrors ? 2 : 1); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
+  how(U); gl.uniform1i(U.stains, 7); gl.uniform1f(U.stainTime, stainNow()); if (r) gl.uniform1i(U.surf, mirrors ? 2 : 1); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
   const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
   for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
   gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
@@ -846,5 +882,5 @@ function boxes(data, count) {
 }
 function end() { if (film) finish(); gl.disable(gl.DEPTH_TEST); }
 
-return { look, sunny, cast, get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { look, stains, sunny, cast, get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

@@ -628,6 +628,7 @@ function die(e, dir) {
   e.dead = true;
   const T = e.T, c = chest(e), far = toPlayer(e), v = dir ? [dir[0] * .35, .12, dir[2] * .35] : [0, .15, 0];
   G.cmds.push({ k: 'gibs', x: c[0], y: c[1], z: c[2], n: T.bits, t: T.gore, v, wide: T.big ? .55 : .32, size: Math.max(1, T.half * .8) });
+  Marks.died(e, c, dir);
   Fx.burst(c, T.big ? 60 : 18, { c: T.col, c2: T.gore === GORE ? [.6, .1, .3] : [1, .7, .2], speed: T.big ? 45 : 24, up: 10, life: .8, size: T.big ? .5 : .3, glow: T.gore === GORE ? 0 : 1 });
   if (T.onDie) T.onDie(e, c, far, v);                           // a kind that another file added says for itself what its death does
   else if (e.type === 'spitter') {

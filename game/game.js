@@ -456,7 +456,7 @@ const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStar
 function restart() {
   if (worker) G.epoch = (G.epoch || 0) + 1;                 // the map is built afresh: what the old one still reports is not about this one
   tell({ level: G.epoch, paused: false });
-  G.enemies.length = G.shots.length = G.pickups.length = live.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
+  G.enemies.length = G.shots.length = G.pickups.length = live.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear(); Marks.clear();
   G.player = newPlayer(); G.msg = null; G.shake = 0; G.marks.length = 0; G.tips.length = 0;
   G.zapAt = G.beamAt = 0;
   G.kills = 0; G.time = 0; G.phase = 'intro'; G.intro = true; G.seen.clear();
@@ -507,7 +507,7 @@ function setLevel(n, carry, menu) {
   if (worker) { worker.terminate(); worker = null; }
   G.ready = false; G.epoch = 0; G.marksNow = null; fresh = false; changed.clear();
   if (World.vox) World.vox.fill(0);
-  G.enemies.length = G.shots.length = G.pickups.length = live.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear();
+  G.enemies.length = G.shots.length = G.pickups.length = live.length = 0; G.cmds.length = 0; G.dirs.length = 0; Fx.clear(); Marks.clear();
   G.player = newPlayer(); G.msg = null; G.shake = 0; G.marks.length = 0; G.tips.length = 0; G.zapAt = G.beamAt = 0;
   G.kills = 0; G.time = 0; G.phase = 'intro'; G.intro = true; G.seen.clear();
   newJourney();
@@ -638,6 +638,7 @@ function fire() {
     const shielded = who.shield > 0, r = Enemies.damage(who, hurt, d, end, cut ? sears(who) : undefined);
     G.hitMark = r === 3 ? .35 : .14; G.hitKind = r;
     if (hotGun) ablaze(who);
+    if (!shielded && who.T.gore !== 6 && Math.random() < .3) Marks.splash(end, 1, who.T.gore === 28 ? Marks.BLOOD : Marks.OIL, 1.2, d, 12);
     Fx.burst(end, shielded ? 5 : 4, shielded ? { c: [.3, .6, 1], speed: 14, life: .25, size: .18 } : { c: who.T.col, c2: who.T.gore === 28 ? [.6, .1, .3] : [1, .8, .3], speed: 16, dir: [-d[0], .3, -d[2]], life: .4, size: .22, glow: who.T.gore === 28 ? 0 : 1 });
     if (G.time - (G.lastHitSound || 0) > .07) { G.lastHitSound = G.time; Sound.hit(shielded ? 'shield' : who.T.gore === 28 ? 'flesh' : 'metal', 0); }
     if (!shielded && who.T.gore === 28 && Math.random() < .35) G.cmds.push({ k: 'gibs', x: end[0], y: end[1], z: end[2], n: 1, t: 28, v: [d[0] * .2, .1, d[2] * .2], wide: .15, size: .5 });
@@ -683,6 +684,7 @@ function fire() {
     const k = P.heat, c = [.85 + k * .15, .5 + k * .35, 1];
     Fx.tracer([m[0] + d[0] * 2, m[1] + d[1] * 2, m[2] + d[2] * 2], end, c, .2 + k * .12, .09);
     Fx.cube(m, .5 + rand(.25), c, 2.2); Fx.light(m, 16, [1.4, .8, 2], .07); Fx.light(end, 22, [1.6, 1, 2.4], .12);
+    if (!who && hit && Math.random() < .5) Marks.put(end, 1.6, Marks.BURN, .8);
     if (Math.random() < .5) Fx.burst(end, 2, { c: [.9, .7, 1], c2: [1, .8, .4], speed: 16, life: .35, size: .2 });
     Sound.cutter(G.has.heavy);
   } else {
@@ -1275,6 +1277,7 @@ function onBlast(b) {
   const P = G.player, c = [P.x, P.y + 5, P.z], d = [c[0] - b.x, c[1] - b.y, c[2] - b.z], far = Math.hypot(...d) || 1, mine = b.r0 || b.r, reach = mine * 2.3 + 3;
   if (G.time - lastBoom > .05) { lastBoom = G.time; Sound.boom(b.r, far); }
   G.shake = Math.max(G.shake, clamp(b.r / 5 * (1 - far / (b.r * 14)), 0, 1.3));
+  Marks.blast(b);
   Fx.light([b.x, b.y, b.z], b.r * 8, [3, 1.7, .6], .4);
   Fx.burst([b.x, b.y, b.z], Math.min(50, 12 + b.r * 5), { c: [1, .7, .25], c2: [1, .95, .7], speed: b.r * 10, up: 6, life: .7, size: .3 });
   if (far < reach && G.state === 'play') {
@@ -1806,7 +1809,7 @@ function frame(now) {
     if (playing) { Enemies.update(dt); director(dt); } else if (G.state === 'won' && G.rescue && G.rescue.aboard) rescueStep(dt);      // the ship keeps climbing behind the end screen
     shotsStep(dt);
     Sound.beam(G.beamNear < 1e8 && playing ? G.beamNear : -1);
-    Fx.update(dt);
+    Fx.update(dt); Marks.update();
     G.shake = Math.max(0, G.shake - dt * 2.2);
     G.hitMark = Math.max(0, G.hitMark - dt);
     G.flashHurt = Math.max(0, (G.flashHurt || 0) - dt * 1.4); G.flashShield = Math.max(0, (G.flashShield || 0) - dt * 2.5);
