@@ -556,8 +556,9 @@ const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol
 function setVoice(on) { Story.voice = on; $('voice').textContent = 'Spoken read-outs: ' + (on ? 'on' : 'off'); $('voice').setAttribute('aria-pressed', on); }
 function setFine(on) { Render.fine = Lights.on = on; $('fine').textContent = 'Room light and glow: ' + (on ? 'on' : 'off'); $('fine').setAttribute('aria-pressed', on); }
 $('fine').onclick = () => { setFine(!Render.fine); keep(); };
-function setDetail(on) { Render.detail = on; $('detail').textContent = 'Surface detail: ' + (on ? 'on' : 'off'); $('detail').setAttribute('aria-pressed', on); }
-$('detail').onclick = () => { setDetail(!Render.detail); keep(); };
+function setDetail(on) { Render.detail = on; $('detail').textContent = 'Surface detail: ' + (!on ? 'off' : Render.sick ? 'could not load' : 'on'); $('detail').setAttribute('aria-pressed', on); }
+$('detail').onclick = () => { if (Render.detail && Render.sick) { Render.again(); setDetail(true); } else setDetail(!Render.detail); keep(); };      // pressed when it could not load: tries again
+Render.told = () => setDetail(Render.detail); setDetail(Render.detail);
 $('voice').onclick = () => { setVoice(!Story.voice); keep(); };
 function setHard(h) { G.hard = h; for (const b of document.querySelectorAll('[data-hard]')) b.classList.toggle('on', +b.dataset.hard === h); }
 try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.fine === false) setFine(false); if (o.detail === false) setDetail(false); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }

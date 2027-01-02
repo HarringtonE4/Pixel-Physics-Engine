@@ -60,6 +60,7 @@ vec3 spaceSky(vec3 rd){
   return col;
 }
 vec3 fogOf(vec3 rd);
+bool ship(){return space>.5;}
 bool desert(){return space<-.5&&space>-1.5;}
 bool frost(){return space<-1.5;}
 float fogk(){return space>.5?.0009:desert()?(eye.y<under?.0016:.0021):frost()?.0011:.0028;}
@@ -126,14 +127,23 @@ void roomLight(vec3 p,vec3 n,float ao,inout vec3 skyl,inout vec3 glow){
 vec3 tone(vec3 col){if(film)return min(col,vec3(30.));col=col/(1.+.18*max(col-.6,0.));return pow(clamp(col,0.,1.),vec3(1./2.2));}
 float depthOf(float z){return clamp((${ZA.toFixed(6)}-${ZB.toFixed(6)}/max(z,.001))*.5+.5,0.,1.);}
 `;
-const FRAG = `#version 300 es
+// Made from one text: plain, and rich (patterns and mirrors). See enrich().
+// Keep the walk along the ray short: nothing with a loop of its own belongs inside it. Windows builds this by writing loops out, and with
+// the mirrors inside the walk it needed over two minutes, and the page did not open.
+// The rich one is made for one kind of place at a time, which leaves the card's compiler less than half the work.
+const KINDS = ['forest', 'ship', 'desert', 'frost'], kindOf = () => space > .5 ? 'ship' : space < -1.5 ? 'frost' : space < -.5 ? 'desert' : 'forest';
+const only = (text, kind) => text.replace('return space<-.5&&space>-1.5;', `return ${kind === 'desert'};`).replace('return space<-1.5;', `return ${kind === 'frost'};`).replaceAll('space>.5', String(kind === 'ship'));
+const worldCode = kind => `#version 300 es
+${kind ? '#define RICH' : ''}
 precision highp float;precision highp int;precision highp sampler3D;
 uniform sampler3D vox,info;uniform vec3 eye,fwd;uniform mat3 cam;uniform vec2 res;
 uniform float focal,time,skip;uniform bool shadows;uniform vec4 pal[40];
 uniform vec4 blob[${MOST_BLOBS}];uniform int blobs;
+#ifdef RICH
 uniform int surf;                                                // 0 plain cubes, 1 patterns, 2 patterns and mirrors
+#endif
 out vec4 outC;
-${SHARED}
+${kind ? only(SHARED, kind) : SHARED}
 const ivec3 TOP=ivec3(${W - 1},${H - 1},${D - 1});
 int mat(ivec3 c){return int(texelFetch(vox,c.xzy,0).r*255.+.5);}
 bool solid(ivec3 c){int m=mat(c);return m!=0&&pal[m].a==0.;}
@@ -184,27 +194,29 @@ vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
   if(rooms){roomLight(p,n,ao,skyl,glow);sun*=1.15;}
   return base*((skyl*ao+sun*sunCol())*blobShade(p)+glow+lampLight(p,n));
 }
-// What a mirror shows: a short look along the mirrored ray, lit simply.
-vec3 mirror(vec3 p,vec3 rd,int most){
+#ifdef RICH
+// What a mirror shows: a short look along the mirrored ray, lit simply. False: nothing near, so it shows the sky.
+bool mirror(vec3 p,vec3 rd,out vec3 col){
+  col=vec3(0);
   rd+=vec3(lessThan(abs(rd),vec3(1e-4)))*2e-4;
-  vec3 inv=1./rd,s=step(0.,rd),n=-rd;ivec3 c=ivec3(floor(p));float t=0.;
-  for(int i=0;i<most;i++){
+  vec3 inv=1./rd,s=step(0.,rd),n=-rd;ivec3 c=ivec3(floor(p));float t=0.,shade=0.;int m=0;
+  for(int i=0;i<48;i++){
     if(any(greaterThanEqual(c,TOP))||any(lessThan(c,ivec3(1))))break;
     bool jump=texelFetch(info,(c>>3).xzy,0).r<.5;
     if(!jump){
-      vec4 v=texelFetch(vox,c.xzy,0);int m=int(v.r*255.+.5);
-      if(m!=0&&(pal[m].a==0.||m==13||m==33)){
-        vec3 h=p+rd*t,b=pal[m].rgb*(.8+.4*v.g);
-        if(m==1&&frost()&&h.y>=under)b=vec3(.6,.78,.93);
-        if(m==10||m==13||m==16||m==26||m==33)return (m==26&&desert()?vec3(1.,.66,.26):b)*1.6;
-        lightY=h.y;vec3 sl=skyLight(n),glow=vec3(0);float sun=max(dot(n,SUN),0.)*.6;
-        if(rooms){roomLight(h,n,1.,sl,glow);sun*=airHere(h+n*2.6).a;}
-        return haze(b*(sl+sun*sunCol()+glow),rd,t);
-      }
+      vec4 v=texelFetch(vox,c.xzy,0);int k=int(v.r*255.+.5);
+      if(k!=0&&(pal[k].a==0.||k==13||k==33)){m=k;shade=v.g;break;}
     }
     t=advance(c,p,rd,inv,s,jump,n);
   }
-  return space>.5||rd.y<.02||(desert()&&p.y<under)?fogOf(rd)*.8:sky(rd);      // nothing near: the sky, or indoors the dark
+  vec3 h=p+rd*t;
+  if(m==0)return false;
+  vec3 b=pal[m].rgb*(.8+.4*shade);
+  if(m==1&&frost()&&h.y>=under)b=vec3(.6,.78,.93);
+  if(m==10||m==13||m==16||m==26||m==33){col=(m==26&&desert()?vec3(1.,.66,.26):b)*1.6;return true;}
+  lightY=h.y;vec3 sl=skyLight(n),glow=vec3(0);float sun=max(dot(n,SUN),0.)*.6;
+  if(rooms){roomLight(h,n,1.,sl,glow);sun*=airHere(h+n*2.6).a;}
+  col=haze(b*(sl+sun*sunCol()+glow),rd,t);return true;
 }
 // Each material's own fine pattern, in squares a quarter of a cube wide, fading out where those would be smaller than the picture's dots.
 // gloss: how much of a mirror it is, seen straight on. rough: how uneven.
@@ -232,7 +244,7 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   else if(m==20||m==31||m==21){k=.74+.46*h;if(big>.9)base=mix(base,vec3(.30,.27,.25),.65);if(m==21)gloss=.08;}      // earth, with pebbles
   else if(m==2||m==5||m==37){k=.84+.28*h;if(big>.86)k*=.82;far=(.84+.30*vnoise(q*.3+3.))*(1.-.5*crack(q));}      // stone: lighter and darker patches, and cracks
   else if(m==1){
-    if(space>.5){k=.95+.08*h21(vec2(iq.y*3.,float(c.x)));gloss=.14;rough=.02;}      // the ship's frame
+    if(ship()){k=.95+.08*h21(vec2(iq.y*3.,float(c.x)));gloss=.14;rough=.02;}      // the ship's frame
     else if(frost()&&p.y>=under){                                 // glacier: pressed in layers, split by deep blue cracks
       k=.94+.10*h;gloss=.10;float l=a.y>.5?vnoise(q*.16):vnoise(vec2(q.x*.05,q.y*.55+vnoise(q*.09)*3.));
       vec3 deep=mix(vec3(1),vec3(.50,.74,.95),max(smoothstep(.52,.72,l)*.7,crack(q*.8)*.95));base*=mix(vec3(1),deep,wide)*(1.+.10*wide);was=base;
@@ -266,13 +278,17 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   }
   return base;
 }
+#endif
 void main(){
   vec2 q=(gl_FragCoord.xy*2.-res)/res.y;
   vec3 ro=eye,rd=normalize(cam*vec3(q,focal));
   rd+=vec3(lessThan(abs(rd),vec3(1e-5)))*2e-5;
   vec3 inv=1./rd,s=step(0.,rd),sum=vec3(0);float clear=1.,far=1e9,veil=1e9;
   vec3 fog=fogOf(rd);float fk=fogk();        // worked out once a ray, not once a wisp of smoke
-  vec3 lo=vec3(1),hi=vec3(TOP);
+  vec3 lo=vec3(1),hi=vec3(TOP);int hit=0;float shade=0.;
+#ifdef RICH
+  vec3 look=ro,along=rd,share=vec3(0);bool near=false;               // where a mirror was met, which way it shows, how much of it counts, and whether to look for things in it
+#endif
   vec3 a=(lo-ro)*inv,b=(hi-ro)*inv,nr=min(a,b),fr=max(a,b);float t=max(max3(nr),skip),tf=min3(fr);
   if(t<tf){
     vec3 n=vec3(0);if(t>0.){int k=nr.x==t?0:nr.y==t?1:2;n[k]=s[k]>.5?-1.:1.;}
@@ -280,16 +296,52 @@ void main(){
     for(int i=0;i<460;i++){
       bool jump=texelFetch(info,(c>>3).xzy,0).r<.5;int m=0;vec4 v;vec3 n0=n;
       if(!jump){v=texelFetch(vox,c.xzy,0);m=int(v.r*255.+.5);}
-      if(m!=0&&pal[m].a==0.){
-        vec3 p=ro+rd*t,base=pal[m].rgb*(.80+.40*v.g);far=t;
-        if(m==10||m==16)base=mix(vec3(1.,.09,.005),vec3(1.,.55,.08),.5+.5*sin(time*1.7+v.g*30.))*(m==16?1.25:1.05)*(.8+.25*max(n.y,0.)+.1*n.x);
+      if(m!=0&&pal[m].a==0.){hit=m;shade=v.g;far=t;break;}                       // a solid cube: coloured below
+      float t2=advance(c,ro,rd,inv,s,jump,n);
+      if(m!=0){
+        float len=min(t2,tf)-t,al=1.-exp(-pal[m].a*len);vec3 col=pal[m].rgb;
+        if(m==13)col=mix(vec3(1.,.1,.01),vec3(1.,.68,.12),min(v.g*4.5,1.))*1.35;
+        else if(m==11)col*=1.15;
+        else col*=.75+.3*n0.y+.25*max(dot(n0,SUN),0.);
+        if(before!=m&&(m==8||m==9||m==11||m==6)){           // the surface catches the sky
+          vec3 p=ro+rd*t;float f=pow(1.-abs(dot(rd,n0)),3.);
+          float w=n0.y>.5?.5+.5*sin(p.x*.55+time*1.3)*sin(p.z*.6-time):.3;
+#ifdef RICH
+          if(surf>0&&(m==8||m==9)&&clear>.4){                    // water and oil: small waves, and what stands round them upside down
+            vec3 wn=n0;if(n0.y>.5)wn=normalize(n0+vec3(sin(p.x*.9+time*1.4)+.6*sin(p.z*1.7+p.x*.4-time),0.,cos(p.z*1.1-time*1.2)+.6*sin(p.x*1.9+time*.8))*(m==9?.012:.035));
+            vec3 r=reflect(rd,wn),see;float g=.10+.80*pow(1.-abs(dot(rd,wn)),4.);
+            bool first=max3(share)==0.;lightY=p.y;see=first?vec3(0):skyLight(r);
+            see+=sunCol()*pow(max(dot(r,SUN),0.),180.)*6.;
+            vec3 deep=m==8?vec3(.03,.17,.27):col*.5;
+            if(rooms){vec4 v=airHere(p+n0*2.);float k=inAir(p);deep*=mix(1.,.5+.5*v.a,k);deep+=v.rgb*.25*k;}
+            col=mix(deep,see,g);al=max(al,.55+.4*g);
+            if(first){look=p+n0*.02;along=r;near=surf>1&&n0.y>.5&&t<260.;share=vec3(clear*al*g*exp(-t*fk));}
+          }else
+#endif
+          {
+#ifdef RICH
+            if(surf>0&&m==6)col*=.90+.22*h31(floor((p-n0*.01)*4.));       // ice: frosted
+#endif
+            col=mix(col,vec3(.75,.78,.9),(.12+.5*f)*(m==9?.35:1.)+.1*w);al=max(al,.42+.3*f);
+          }
+        }
+        if(before!=m&&m==19){float f=pow(1.-abs(dot(rd,n0)),2.);al=max(al,.1+.5*f);}
+        if(veil>1e8&&al>.3)veil=t;
+        sum+=clear*al*mix(col,fog,1.-exp(-t*fk));clear*=1.-al;
+      }
+      before=m;t=t2;
+      if(clear<.03||t>=tf-1e-4)break;
+    }
+    if(hit>0){
+      int m=hit;vec3 p=ro+rd*t,base=pal[m].rgb*(.80+.40*shade);
+        if(m==10||m==16)base=mix(vec3(1.,.09,.005),vec3(1.,.55,.08),.5+.5*sin(time*1.7+shade*30.))*(m==16?1.25:1.05)*(.8+.25*max(n.y,0.)+.1*n.x);
         else if(m==12)base=mix(vec3(.25,.02,.01),vec3(1.,.25,.03),.45+.55*sin(time*6.+float(c.x*7+c.y*13+c.z*5)));
         else if(m==18)base=mix(vec3(.75,.05,.02),vec3(1.,.95,.8),step(.0,sin(time*28.)));
         else if(m==26)base=desert()?vec3(1.,.66,.26)*(1.25+.2*sin(time*2.1+float(c.x+c.z))):mix(vec3(.05,.55,.75),vec3(.55,1.,1.),.5+.5*sin(time*2.4+float(c.y)*.9))*1.25;      // in the desert a core is a lantern
         else{
           if(m==17&&(c.y&3)==3)base=vec3(.8,.72,.6);
           if(m==27)base*=.86+.28*fract(sin(float(c.x*13+c.z*7))*43.7);                 // patchy grass
-          if(m==1&&space>.5){ivec3 q=c&7;base*=(q.x==0||q.y==0||q.z==0?.74:1.)*vec3(.92,.97,1.06);}      // the ship's frame: plates with seams
+          if(m==1&&ship()){ivec3 q=c&7;base*=(q.x==0||q.y==0||q.z==0?.74:1.)*vec3(.92,.97,1.06);}      // the ship's frame: plates with seams
           else if(m==1&&desert()){                                           // sandstone
             base*=(.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3))*vec3(1.22,1.02,.84);
             if(p.y<under){                                                    // inside the temple: dressed blocks in courses, flagstones underfoot, and a painted band along the walls of each deck
@@ -311,55 +363,41 @@ void main(){
             }else base=vec3(.20,.21,.25)*(.8+.4*h);                             // the rock under it
           }
           else if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
+#ifdef RICH
           float gloss=0.,rough=0.;if(surf>0)base=surface(m,base,p,n,c,t,gloss,rough);
-          vec3 raw=base;base=light(base,p,n,c);
+          vec3 raw=base;
+#endif
+          base=light(base,p,n,c);
+#ifdef RICH
           if(surf>0){
             if(gloss>0.){
               vec3 r=reflect(rd,n);float graze=pow(1.-abs(dot(rd,n)),4.);
               // Floors are true mirrors, near by. Walls only take a sheen from the air before them: a mirror there costs much and shows little.
-              float f=n.y>.5&&gloss>.12&&surf>1?(gloss+(.62-gloss)*graze)*smoothstep(190.,90.,t):0.;
-              if(f>.05){vec3 jit=vec3(h31(floor(p*4.)+1.),0.,h31(floor(p*4.)+3.))-vec3(.5,0.,.5);base=mix(base,mirror(p+n*.02,normalize(r+jit*rough*2.),40)*mix(vec3(1),raw*1.6,.35),f);}
+              float f=n.y>.5&&gloss>.12&&surf>1&&max3(share)==0.?(gloss+(.62-gloss)*graze)*smoothstep(190.,90.,t):0.;
+              if(f>.05){vec3 jit=vec3(h31(floor(p*4.)+1.),0.,h31(floor(p*4.)+3.))-vec3(.5,0.,.5);base*=1.-f;look=p+n*.02;near=true;along=normalize(r+jit*rough*2.);share=clear*exp(-t*fk)*f*mix(vec3(1),raw*1.6,.35);}
               else if(n.y>-.5){lightY=p.y;vec3 sl=skyLight(r),gl=vec3(0);if(rooms)roomLight(p+r*4.,n,1.,sl,gl);base+=(sl*.5+gl*.6)*gloss*(.35+graze);}
               base+=sunCol()*pow(max(dot(r,SUN),0.),60.)*inSun*gloss*9.;
             }
             if((m==39||(m==1&&frost()&&p.y>=under))&&t<90.&&h31(floor(p*4.)+floor(rd*26.))>.9975)base+=vec3(1.5,1.8,2.3)*(.2+inSun);      // snow glitters as you move
             if(m==32||m==7)base+=raw*sunCol()*.3*max(0.,dot(rd,SUN))*(1.-inSun);                                                       // leaves with the sun behind them
           }
+#endif
         }
         if(film&&(m==10||m==12||m==16||m==18||m==26))base*=1.8;          // bright enough to glow
-        sum+=clear*mix(base,fog,1.-exp(-t*fk));clear=0.;break;
-      }
-      float t2=advance(c,ro,rd,inv,s,jump,n);
-      if(m!=0){
-        float len=min(t2,tf)-t,al=1.-exp(-pal[m].a*len);vec3 col=pal[m].rgb;
-        if(m==13)col=mix(vec3(1.,.1,.01),vec3(1.,.68,.12),min(v.g*4.5,1.))*1.35;
-        else if(m==11)col*=1.15;
-        else col*=.75+.3*n0.y+.25*max(dot(n0,SUN),0.);
-        if(before!=m&&(m==8||m==9||m==11||m==6)){           // the surface catches the sky
-          vec3 p=ro+rd*t;float f=pow(1.-abs(dot(rd,n0)),3.);
-          float w=n0.y>.5?.5+.5*sin(p.x*.55+time*1.3)*sin(p.z*.6-time):.3;
-          if(surf>0&&(m==8||m==9)&&clear>.4){                    // water and oil: small waves, and what stands round them upside down
-            vec3 wn=n0;if(n0.y>.5)wn=normalize(n0+vec3(sin(p.x*.9+time*1.4)+.6*sin(p.z*1.7+p.x*.4-time),0.,cos(p.z*1.1-time*1.2)+.6*sin(p.x*1.9+time*.8))*(m==9?.012:.035));
-            vec3 r=reflect(rd,wn),see;float g=.10+.80*pow(1.-abs(dot(rd,wn)),4.);
-            if(surf>1&&n0.y>.5&&t<260.)see=mirror(p+n0*.02,r,48);else{lightY=p.y;see=space>.5||(desert()&&p.y<under)?skyLight(r):sky(r)*.9;}
-            see+=sunCol()*pow(max(dot(r,SUN),0.),180.)*6.;
-            vec3 deep=m==8?vec3(.03,.17,.27):col*.5;
-            if(rooms){vec4 v=airHere(p+n0*2.);float k=inAir(p);deep*=mix(1.,.5+.5*v.a,k);deep+=v.rgb*.25*k;}
-            col=mix(deep,see,g);al=max(al,.55+.4*g);
-          }else{
-            if(surf>0&&m==6)col*=.90+.22*h31(floor((p-n0*.01)*4.));       // ice: frosted
-            col=mix(col,vec3(.75,.78,.9),(.12+.5*f)*(m==9?.35:1.)+.1*w);al=max(al,.42+.3*f);
-          }
-        }
-        if(before!=m&&m==19){float f=pow(1.-abs(dot(rd,n0)),2.);al=max(al,.1+.5*f);}
-        if(veil>1e8&&al>.3)veil=t;
-        sum+=clear*al*mix(col,fog,1.-exp(-t*fk));clear*=1.-al;
-      }
-      before=m;t=t2;
-      if(clear<.03||t>=tf-1e-4)break;
+        sum+=clear*mix(base,fog,1.-exp(-t*fk));clear=0.;
     }
   }
-  vec3 col=sum+clear*sky(rd);
+  vec3 toward=rd,much=vec3(clear);
+#ifdef RICH
+  // One mirror a ray: water first, else the floor. The sky is worked out once, for the ray or for its mirror.
+  if(max3(share)>0.){
+    vec3 got;
+    if(near&&mirror(look,along,got))sum+=share*got;
+    else if(ship()||along.y<.02||(desert()&&look.y<under)){lightY=look.y;sum+=share*(near?fogOf(along)*.8:skyLight(along));}
+    else{sum+=clear*fog;toward=along;much=share;}
+  }
+#endif
+  vec3 col=sum+much*sky(toward);
   outC=vec4(tone(col),1);
   gl_FragDepth=far>1e8?1.:depthOf(far*dot(rd,fwd));
 }`;
@@ -504,7 +542,7 @@ function how(u) {
   if (on) { gl.uniform3fv(u.airAt, airBox); gl.uniform3f(u.airBy, 256, H, 256); }
 }
 
-let gl, world, mesh, U = {}, M = {}, blank, boxVao, boxBuf, error = '';
+let gl, world, mesh, plainU = {}, M = {}, blank, boxVao, boxBuf, error = '';
 // How models are drawn: 0 the full way, 1 plain colours, 2 plain colours in front of everything, 3 nothing worked.
 let plain = 0, query = null, asked = false, counting = false, empty = 0, seen = 0, sure = false, trouble = '';
 const models = new Map();
@@ -528,7 +566,7 @@ function setup(canvas, palette) {
   gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, powerPreference: 'high-performance' });
   if (!gl) { error = 'This page needs WebGL 2, which this browser does not offer.'; return false; }
   try {
-    world = program(VERT, FRAG); U = locs(world);
+    world = program(VERT, worldCode('')); plainU = locs(world); rich = {};
     mesh = program(MESH_VERT, plain ? MESH_PLAIN : MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh); query = null; asked = false;
   } catch (e) { error = 'The graphics card refused the drawing code: ' + String(e.message).split('\n')[0].slice(0, 200); console.error(e); return false; }
   blank = gl.createVertexArray(); soft = page = airTex = airBox = null; can = true;
@@ -540,14 +578,40 @@ function setup(canvas, palette) {
     for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, filter);
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
   }
-  gl.useProgram(world);
-  gl.uniform1i(U.vox, 0); gl.uniform1i(U.info, 1);
-  gl.uniform4fv(U['pal[0]'], palette);
+  pal = palette; settle(world, plainU);
   gl.useProgram(mesh);
   gl.uniform1i(M.info, 1);
   [boxVao, boxBuf] = array(null);
   for (const m of models.values()) [m.vao] = array(m.data);
   return true;
+}
+// What never changes for the map's drawing code.
+function settle(p, u) { gl.useProgram(p); gl.uniform1i(u.vox, 0); gl.uniform1i(u.info, 1); gl.uniform4fv(u['pal[0]'], pal); }
+// The rich way to draw the map is built on the side while the plain one is already at work, and takes over once it is ready. So the
+// game opens whatever the card makes of it. If it fails, takes too long, or the page died over it last time (a note is kept while it
+// is being built), the map stays plain. Pressing the switch tries again.
+let rich = {}, sick = false, told = null, pal = null;
+const LONG = 90000, NOTE = 'ironwood-surfaces';
+const note = v => { try { v ? localStorage.setItem(NOTE, v) : localStorage.removeItem(NOTE); } catch { /* not allowed here */ } };
+try { sick = !!localStorage.getItem(NOTE); } catch { /* not allowed here */ }
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (!sick && Object.values(rich).every(r => r.u || performance.now() - r.t < 20000)) note(''); });
+function giveUp(why) { sick = true; note('no'); console.warn('Surfaces stay plain on this graphics card: ' + why); told?.(); }
+function enrich(kind) {
+  if (sick) return null;
+  let r = rich[kind];
+  if (r) { if (r.u) return r; }
+  else {
+    const p = gl.createProgram(); r = rich[kind] = { p, u: null, t: performance.now() }; note('trying');
+    for (const [k, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, worldCode(kind)]]) { const s = gl.createShader(k); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
+    gl.linkProgram(p); gl.flush();                            // asks nothing yet: asking would wait for it
+    return null;
+  }
+  const side = gl.getExtension('KHR_parallel_shader_compile');
+  if (side && !gl.getProgramParameter(r.p, side.COMPLETION_STATUS_KHR)) { if (performance.now() - r.t > LONG) giveUp('not ready in time'); return null; }
+  if (gl.isContextLost()) return null;
+  if (!gl.getProgramParameter(r.p, gl.LINK_STATUS)) { giveUp(gl.getProgramInfoLog(r.p) || gl.getAttachedShaders(r.p).map(s => gl.getShaderInfoLog(s)).join(' ') || 'it did not build'); return null; }
+  r.u = locs(r.p); settle(r.p, r.u); note(''); r.ms = performance.now() - r.t; told?.();
+  return r;
 }
 // Vertices are 11 numbers: place, direction it faces, colour, which part it belongs to, and how much it glows.
 function array(data) {
@@ -598,12 +662,13 @@ function begin(v, w, h, time, shadows, blobs, lamps, mirrors = true) {
   film = fine && can && !plain && sheets(w, h);
   gl.bindFramebuffer(gl.FRAMEBUFFER, film ? page.main.f : null);
   gl.viewport(0, 0, w, h);
-  gl.useProgram(world); gl.bindVertexArray(blank);
+  const r = detail ? enrich(kindOf()) : null, U = r ? r.u : plainU;
+  gl.useProgram(r ? r.p : world); gl.bindVertexArray(blank);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
   gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f);
   gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
-  how(U); gl.uniform1i(U.surf, !detail ? 0 : mirrors ? 2 : 1); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
+  how(U); if (r) gl.uniform1i(U.surf, mirrors ? 2 : 1); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
   const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
   for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
   gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
@@ -670,5 +735,5 @@ function boxes(data, count) {
 }
 function end() { if (film) finish(); gl.disable(gl.DEPTH_TEST); }
 
-return { get detail() { return detail; }, set detail(v) { detail = v; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { get detail() { return detail; }, set detail(v) { detail = v; }, again() { sick = false; rich = {}; note(''); }, get rich() { return !!(detail && !sick && rich[kindOf()]?.u); }, get sick() { return sick; }, set told(f) { told = f; }, light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();
