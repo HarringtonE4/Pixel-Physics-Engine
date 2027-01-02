@@ -1,7 +1,10 @@
 // The characters: each is a few parts built from small cubes, and a rule for how the parts move.
 // A model's own directions: x to its left, y up, z forward. Sizes are in model cubes; U says how big one is on the map.
 const Models = (() => {
-const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
+// made: what a colour is made of, for the wear drawn on it (see worn() in render.js). 0 plain, 1 painted metal, 2 cloth, 3 shell or hide, 4 bone and stone.
+const made = new Map();
+const rgb = (h, kind = 0) => { const c = [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2); made.set(c, kind); return c; };
+const OF = { under: 2, maroon2: 2, khaki: 2, skin: 0, shell: 3, shell2: 3, gum: 3, eye: 3, pink: 3, hide: 3, hide2: 3, rust: 3, rust2: 3, bone: 4, pale: 4, plate: 4, stone: 4, ice: 3 };
 const C = Object.fromEntries(Object.entries({
   armor: '#d5dae2', under: '#465064', dark: '#23272f', teal: '#22d3d8', orange: '#f08a24', skin: '#e2b08e',
   shell: '#3d2545', shell2: '#62386a', bone: '#d8cfb6', eye: '#ffb020', gum: '#8f3050',
@@ -9,7 +12,7 @@ const C = Object.fromEntries(Object.entries({
   olive: '#66753f', olive2: '#4c5a30', steel: '#30343c', steel2: '#4a505c', acid: '#a8ff3a',
   maroon: '#7a2c2c', maroon2: '#531d1f', red: '#ff3a2a', ice: '#a6e4ff', flame: '#ff9a20', stone: '#9a948f', khaki: '#7c7a4a',
   rust: '#84503c', rust2: '#55322a', plate: '#d2c7ab', yellow: '#ffe14a', white: '#f4f4f0', green: '#44e06a', blue: '#4aa8ff'
-}).map(([k, v]) => [k, rgb(v)]));
+}).map(([k, v]) => [k, rgb(v, OF[k] ?? 1)]));
 
 // ---- Building a model ----
 // parts: [{ at: [x, y, z] where the part hinges, fill(set) }]. set(x, y, z, colour, glow) puts a cube, measured from the hinge.
@@ -25,7 +28,10 @@ function build(U, parts) {
       const n = [0, 0, 0]; n[a] = s;
       if (m.has(key(v.x + n[0], v.y + n[1], v.z + n[2]))) continue;
       const tint = .92 + .16 * ((v.x * 7 + v.y * 13 + v.z * 5 & 7) / 7);
-      face(out, [v.x, v.y + .5, v.z], .5, a, s, v.glow ? v.c : v.c.map(q => q * tint), id, v.glow);
+      // Which of this face's four sides are bare edges, where paint wears off first.
+      let bare = 0;
+      for (let k = 0; k < 4; k++) { const e = [0, 0, 0]; e[(a + 1 + (k >> 1)) % 3] = k & 1 ? 1 : -1; if (!m.has(key(v.x + e[0], v.y + e[1], v.z + e[2])) && !m.has(key(v.x + e[0] + n[0], v.y + e[1] + n[1], v.z + e[2] + n[2]))) bare |= 1 << k; }
+      face(out, [v.x, v.y + .5, v.z], .5, a, s, v.glow ? v.c : v.c.map(q => q * tint), id + 16 * (made.get(v.c) || 0) + 128 * bare, v.glow);
     }
   });
   return { U, data: new Float32Array(out), hinges: parts.map(p => p.at) };
@@ -229,7 +235,7 @@ const MODELS = {
   // A raider drop pod on its way down: the same shape, cube for cube, as the one that stands where it lands (podShape in level.js),
   // with its doors still on and its brakes burning under it.
   droppod: build(1, [
-    { at: [0, 0, 0], fill: set => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let y = 0; y <= 13; y++) { const t = podShape(a, y, b, true); if (t) set(a, y, b, t === 2 ? rgb('#d2402f') : t === 3 ? rgb('#cfd3d9') : rgb('#3b404b'), 0); } } },
+    { at: [0, 0, 0], fill: set => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let y = 0; y <= 13; y++) { const t = podShape(a, y, b, true); if (t) set(a, y, b, t === 2 ? rgb('#d2402f', 1) : t === 3 ? rgb('#cfd3d9', 1) : rgb('#3b404b', 1), 0); } } },
     { at: [0, 0, 0], fill: set => { set.box(-2, -2, -2, 2, -1, 2, C.flame, 1); set.box(-1, -5, -1, 1, -3, 1, C.yellow, 1); set.box(0, -8, 0, 0, -6, 0, C.white, 1); } }
   ]),
   rock: build(.5, [{ at: [0, 0, 0], fill: set => set.ball(0, 0, 0, 1.7, 1.5, 1.7, C.stone) }]),

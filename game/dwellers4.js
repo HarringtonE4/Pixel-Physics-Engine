@@ -8,7 +8,7 @@
 const { TYPES, BRAINS, WEAK } = Enemies, C = Models.C;
 const game = () => GAME.G;                                    // game.js fills this in after this file has loaded
 const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
-const K = { frost: rgb('#d6f1fb'), frost2: rgb('#8fc3e0'), deep: rgb('#3a5878'), vein: rgb('#35e0e6'), iron: rgb('#56606e'), iron2: rgb('#39414d'), lamp: rgb('#ffb020'), crown: rgb('#f4fbff') };
+const K = { frost: rgb('#d6f1fb', 3), frost2: rgb('#8fc3e0', 3), deep: rgb('#3a5878', 3), vein: rgb('#35e0e6'), iron: rgb('#56606e', 1), iron2: rgb('#39414d', 1), lamp: rgb('#ffb020'), crown: rgb('#f4fbff', 3) };
 const HOT = new Set([10, 12, 13, 16]);                         // lava, embers, fire, burning oil
 
 const turn4 = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + Math.max(-k, Math.min(k, d)); };
@@ -145,7 +145,7 @@ BRAINS.cinder = (e, dt, P, dx, dz, far) => {
   if (far < 110) { Fx.glow([e.x, e.y + 1.5, e.z], 16, [2.4, 1, .25]); if (Math.random() < dt * 10) Fx.burst([e.x, e.y + 2, e.z], 1, { c: [1, .6, .15], speed: 4, up: 9, life: .5, size: .28, g: -14 }); }
 };
 {
-  const K2 = { coal: rgb('#2a1c18'), coal2: rgb('#4a2a1e'), glow: rgb('#ff7a1a'), hot: rgb('#ffd24a') };
+  const K2 = { coal: rgb('#2a1c18', 4), coal2: rgb('#4a2a1e', 4), glow: rgb('#ff7a1a'), hot: rgb('#ffd24a') };
   const leg = (s, z) => ({ at: [2 * s, 3, z], fill: Models.side(s, set => { set.box(0, 0, 0, 1, 0, 0, K2.coal2); set.box(2, -2, 0, 2, 0, 0, K2.coal); }) });
   Models.MODELS.cinder = Models.build(.5, [
     { at: [0, 3, 0], fill: set => {
@@ -283,7 +283,7 @@ BRAINS.hailer = (e, dt, P, dx, dz, far) => {
   ]);
   // Down: the same bulb on its back with the plates burst open and the heart showing, its hooks waving in the air. And on the run:
   // right way up on four hooked legs, the heart still bare on its back until the ice has grown over it again on the next ledge.
-  const red = rgb('#ff4a3a'), red2 = rgb('#ff9a7a'), flesh = rgb('#7a2a34');
+  const red = rgb('#ff4a3a'), red2 = rgb('#ff9a7a'), flesh = rgb('#7a2a34', 3);
   const limb = (s, z, up) => ({ at: [3 * s, up ? 4 : 5, z], fill: Models.side(s, set => { set.box(0, 0, 0, 1, 0, 0, K.frost2); if (up) { set.box(2, 0, 0, 2, 3, 0, K.frost2); set.box(1, 4, 0, 2, 4, 0, K.crown); } else { set.box(2, -3, 0, 2, 0, 0, K.frost2); set.box(3, -5, 0, 3, -3, 0, K.crown); } }) });
   const open = (y0, up) => ({ at: [0, y0, 0], fill: set => {
     set.ball(0, 0, 0, 3.6, 2.9, 3.8, (x, y, z) => y < 1 ? ((x + y + z + 30) % 3 === 0 ? K.frost2 : K.frost) : Math.hypot(x, z) < 2.6 ? flesh : K.frost2);
@@ -423,8 +423,8 @@ BRAINS.queen = (e, dt, P, dx, dz, far) => {
   ]);
   Models.MODELS.queen = queenIn(K);
   // Without her coat: dark hide, red veins, and the spines broken off short of their frost.
-  const hide = rgb('#3a2430'), hide2 = rgb('#54303c');
-  legK = { frost: hide2, frost2: hide, deep: rgb('#1c1218'), vein: rgb('#ff4a3a'), crown: rgb('#8a6a72') };
+  const hide = rgb('#3a2430', 3), hide2 = rgb('#54303c', 3);
+  legK = { frost: hide2, frost2: hide, deep: rgb('#1c1218', 3), vein: rgb('#ff4a3a'), crown: rgb('#8a6a72', 4) };
   Models.MODELS.queenbare = queenIn(legK);
   Models.RIGS.queenbare = Models.RIGS.skitter;
   Models.RIGS.queen = Models.RIGS.skitter;

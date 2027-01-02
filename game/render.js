@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 // Sky, haze and light are shared by both programs, so a character always matches the ground it stands on.
 // What can be switched on and off in Settings, one by one (the list with names is in looks.js). The shaders see them as bits of `looks`, each under its name in capitals.
-const LOOKS = ['tint', 'dark', 'faint', 'casts'];
+const LOOKS = ['tint', 'dark', 'faint', 'casts', 'worn', 'bumps'];
 const look = Object.fromEntries(LOOKS.map(k => [k, true]));
 const bits = () => LOOKS.reduce((v, k, i) => v | (look[k] ? 1 << i : 0), 0);
 const SHARED = `
@@ -200,16 +200,20 @@ float blobShade(vec3 p){
   for(int i=0;i<${MOST_BLOBS};i++){if(i>=blobs)break;vec3 d=p-blob[i].xyz;if(d.y>.5||d.y<-14.)continue;float r=blob[i].w*(1.+.05*-d.y);k*=1.-.55*smoothstep(r,r*.45,length(d.xz+SUN.xz*d.y*.5))*smoothstep(-14.,-4.,d.y);}
   return k;
 }
+vec2 tilt=vec2(0);                                             // how the surface leans, along the face: surface() sets it, for seams, rivets and cracks
 float inSun=0.;                                                  // what light() found: how much sun falls here
 vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
-  float sun=max(dot(n,SUN),0.);
-  if(sun>0.&&shadows)sun*=sunlight(p+n*.02);
+  float sun=max(dot(n,SUN),0.);vec3 face=n;
+#ifdef RICH
+  if(BUMPS&&tilt!=vec2(0)){vec3 a=abs(n);n=normalize(n+(a.x>.5?vec3(0,tilt.y,tilt.x):a.y>.5?vec3(tilt.x,0,tilt.y):vec3(tilt,0))*.8);if(sun>0.)sun=max(dot(n,SUN),0.);base*=1.+.95*(dot(n,normalize(vec3(.3,1.,.4)))-dot(face,normalize(vec3(.3,1.,.4))));}
+#endif
+  if(sun>0.&&shadows)sun*=sunlight(p+face*.02);
   // A character's own shape for a shadow. The soft spot underfoot stays too: full where no sun falls, faint where the sharp one shows.
   bool known=false;float soft=1.;if(shadows){float f=figures(p,known);if(known&&sun>0.)soft=.35;sun*=f;}
   inSun=sun;
   float g=texture(info,(p+n*4.).xzy/vec3(${W},${D},${H})).g;
   lightY=p.y;
-  vec3 skyl=skyLight(n),glow=g*g*glowLight();float ao=corners(c,n,p);
+  vec3 skyl=skyLight(n),glow=g*g*glowLight();float ao=corners(c,face,p);
   if(rooms){roomLight(p,n,ao,skyl,glow);sun*=1.15;}
   return base*((skyl*ao+sun*sunCol())*mix(1.,blobShade(p),soft)+glow+lampLight(p,n));
 }
@@ -240,13 +244,14 @@ bool mirror(vec3 p,vec3 rd,out vec3 col){
 // Each material's own fine pattern, in squares a quarter of a cube wide, fading out where those would be smaller than the picture's dots.
 // gloss: how much of a mirror it is, seen straight on. rough: how uneven.
 // Cracks in rock and ice, drawn in quarter cubes: each runs one way in a zigzag, and thins out to nothing at its ends.
-float split(vec2 q){
+vec2 lean=vec2(0);                                             // the sides of a crack slope into it
+float split(vec2 q,vec2 way){
   float x=q.x*.085+.34*vnoise(vec2(q.y*.28,3.))+.10*vnoise(vec2(q.y*1.1,8.)),id=floor(x),live=smoothstep(.50,.80,vnoise(vec2(id*7.3,q.y*.11+id*3.1)));
-  return live>0.?1.-smoothstep(.5,1.,abs(x-id-.5)/(.010+.022*live)):0.;
+  if(live<=0.)return 0.;float s=(x-id-.5)/(.010+.022*live);lean+=sign(s)*smoothstep(3.,1.,abs(s))*way;return 1.-smoothstep(.5,1.,abs(s));
 }
-float crack(vec2 q){return max(split(q),split(vec2(q.y+q.x*.45,q.x-q.y*.3)+31.));}
+float crack(vec2 q){return max(split(q,vec2(-.5,0.)),split(vec2(q.y+q.x*.45,q.x-q.y*.3)+31.,vec2(-.2,-.45)));}
 vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out float rough){
-  gloss=rough=0.;vec3 plainBase=base;
+  gloss=rough=0.;tilt=lean=vec2(0);vec3 plainBase=base;
   float dots=.125*focal*res.y/max(t,1.),near=smoothstep(1.2,3.2,dots),wide=smoothstep(.25,.9,dots);
   if(wide<=0.)return base;
   vec3 a=abs(n),in1=p-n*.01;vec2 uv=a.y>.5?p.xz:a.x>.5?p.zy:p.xy,iq=floor(uv*4.);
@@ -277,7 +282,10 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
     vec2 o=min(e,size-e);
     float seam=min(o.x,o.y),own=h21(id*2.+float(m));
     far=.86+.26*own;far*=mix(1.,.5,step(seam,.25));if(seam>.25&&(e.y<.5||e.x<.5))far*=1.22;
-    if(o.x>.5&&o.x<1.&&o.y>.5&&o.y<1.)k*=1.55;
+    vec2 to=vec2(lessThan(e,size*.5))*2.-1.;                                       // toward the near edge is minus
+    tilt=-to*vec2(lessThan(o,vec2(.5)))*vec2(.8)*sign(o-.25);                     // the lips of a seam lean into it, its far side leans back
+    if(o.x>.5&&o.x<1.&&o.y>.5&&o.y<1.){k*=1.55;tilt=(o-.75)*4.*to*.9;}
+    else tilt.y+=(h21(vec2(iq.y*3.1+own*5.,2.))-.5)*.10;                                // brushed
     if(a.y<.5)far*=1.-.26*smoothstep(.55,.8,vnoise(vec2(q.x*1.7,q.y*.16+own*9.)))*smoothstep(0.,2.,e.y);
     else far*=1.-.16*smoothstep(.5,.75,vnoise(q*.45));          // and scuffed where it is walked on
     gloss=m==30?.17:.22;rough=.006+.012*h21(vec2(iq.y,7.));
@@ -286,6 +294,10 @@ vec3 surface(int m,vec3 base,vec3 p,vec3 n,ivec3 c,float t,out float gloss,out f
   else if(m==35)k=.72+.46*h21(vec2(iq.x+iq.y,floor(uv.y-uv.x))); // husk: woven
   else if(m==28||m==34){k=.80+.35*big;gloss=.12;}                // wet
   else k=.90+.2*h;
+  if(m==3)tilt.x=(h21(vec2(iq.x*1.7,5.))-.5)*.5;                 // grain
+  else if(m==4||m==22)tilt=vec2(.35,.75)*a.y*-.30*cos((p.x*.7+p.z*1.5+sin(p.x*.35)*1.6)*2.2);
+  else if(gloss==0.&&m!=39)tilt+=(vec2(h,big)-.5)*.34;           // rock, earth and leaves: every chip its own way
+  tilt=(tilt+lean*1.6)*near;
   base=mix(was,base*k,near)*mix(1.,far,wide);
   if(FAINT)base=mix(plainBase,base,.55);                         // Eric: calmer than the first version
   // An edge worn light, only where the cube beside is empty and this face ends.
@@ -391,12 +403,12 @@ void main(){
 #ifdef RICH
           if(surf>0){
             if(gloss>0.){
-              vec3 r=reflect(rd,n);float graze=pow(1.-abs(dot(rd,n)),4.);
+              vec3 a=abs(n),nb=BUMPS?normalize(n+(a.x>.5?vec3(0,tilt.y,tilt.x):a.y>.5?vec3(tilt.x,0,tilt.y):vec3(tilt,0))*.5):n,r=reflect(rd,n);float graze=pow(1.-abs(dot(rd,n)),4.);
               // Floors are true mirrors, near by. Walls only take a sheen from the air before them: a mirror there costs much and shows little.
               float f=n.y>.5&&gloss>.12&&surf>1&&max3(share)==0.?(gloss+(.62-gloss)*graze)*smoothstep(190.,90.,t):0.;
               if(f>.05){vec3 jit=vec3(h31(floor(p*4.)+1.),0.,h31(floor(p*4.)+3.))-vec3(.5,0.,.5);base*=1.-f;look=p+n*.02;near=true;along=normalize(r+jit*rough*2.);share=clear*exp(-t*fk)*f*mix(vec3(1),raw*1.6,.35);}
               else if(n.y>-.5){lightY=p.y;vec3 sl=skyLight(r),gl=vec3(0);if(rooms)roomLight(p+r*4.,n,1.,sl,gl);base+=(sl*.5+gl*.6)*gloss*(.35+graze);}
-              base+=sunCol()*pow(max(dot(r,SUN),0.),60.)*inSun*gloss*9.;
+              base+=sunCol()*pow(max(dot(reflect(rd,nb),SUN),0.),60.)*inSun*gloss*9.;
             }
             if((m==39||(m==1&&frost()&&p.y>=under))&&t<90.&&h31(floor(p*4.)+floor(rd*26.))>.9975)base+=vec3(1.5,1.8,2.3)*(.2+inSun);      // snow glitters as you move
             if(m==32||m==7)base+=raw*sunCol()*.3*max(0.,dot(rd,SUN))*(1.-inSun);                                                       // leaves with the sun behind them
@@ -424,9 +436,12 @@ void main(){
 
 const MESH_VERT = `#version 300 es
 in vec3 aP,aN,aC;in vec2 aK;uniform mat4 part[${MOST_PARTS}];uniform vec3 eye;uniform mat3 cam;uniform vec2 res;uniform float focal;
-out vec3 vP,vN,vC;out float vG;
+out vec3 vP,vN,vC,vM;out float vG;flat out ivec3 vK;flat out vec3 vA,vT,vB;
 void main(){
-  mat4 m=part[int(aK.x)];vP=(m*vec4(aP,1)).xyz;vN=mat3(m)*aN;vG=aK.y;vC=aC;
+  int k=int(aK.x+.5);mat4 m=part[k&15];vK=ivec3(k&15,(k>>4)&7,k>>7);
+  // Where on the model this is, in its own cubes, and the two directions along the face: for wear and bumps.
+  vM=aP+vec3(.5,0.,.5);vA=aN;vec3 a=abs(aN);vT=mat3(m)*(a.x>.5?vec3(0,1,0):a.y>.5?vec3(0,0,1):vec3(1,0,0));vB=mat3(m)*(a.x>.5?vec3(0,0,1):a.y>.5?vec3(1,0,0):vec3(0,1,0));
+  vP=(m*vec4(aP,1)).xyz;vN=mat3(m)*aN;vG=aK.y;vC=aC;
   vec3 d=(vP-eye)*cam;
   gl_Position=vec4(focal*d.x*res.y/res.x,focal*d.y,${ZA.toFixed(6)}*d.z-${ZB.toFixed(6)},d.z);
 }`;
@@ -435,26 +450,56 @@ const SUN_VERT = `#version 300 es
 in vec3 aP,aN,aC;in vec2 aK;uniform mat4 part[${MOST_PARTS}];uniform vec4 sunMapAt;
 void main(){
   const vec3 SUN=normalize(vec3(.42,.7,.58)),R=normalize(vec3(SUN.z,0.,-SUN.x)),U=cross(SUN,R);
-  vec3 d=(part[int(aK.x)]*vec4(aP,1)).xyz-sunMapAt.xyz;gl_Position=vec4(dot(d,R)/sunMapAt.w,dot(d,U)/sunMapAt.w,-dot(d,SUN)/${SUNFAR}.,1.);
+  vec3 d=(part[int(aK.x+.5)&15]*vec4(aP,1)).xyz-sunMapAt.xyz;gl_Position=vec4(dot(d,R)/sunMapAt.w,dot(d,U)/sunMapAt.w,-dot(d,SUN)/${SUNFAR}.,1.);
 }`;
 const SUN_FRAG = `#version 300 es
 precision mediump float;void main(){}`;
 const MESH_FRAG = `#version 300 es
 precision highp float;precision highp sampler3D;
 uniform sampler3D info;uniform vec3 eye;uniform vec4 flash;uniform float lit,fade;
-in vec3 vP,vN,vC;in float vG;out vec4 outC;
+in vec3 vP,vN,vC,vM;in float vG;flat in ivec3 vK;flat in vec3 vA,vT,vB;out vec4 outC;
 ${SHARED}
+// Wear on a model, in squares a quarter of its own cubes wide: paint scratched to bare metal, first along the edges; woven cloth; shells
+// in shiny segments; bone with long fibres. tilt: how the surface leans along the face. gloss: how much it shines. near: 0 from afar.
+vec3 worn(vec3 base,float near,out vec2 tilt,out float gloss){
+  vec3 in1=vM-vA*.02,a=abs(vA);vec2 uv=a.x>.5?in1.yz:a.y>.5?in1.zx:in1.xy,iq=floor(uv*4.),f=fract(uv);int kind=vK.y,e=vK.z;
+  float h=h31(floor(in1*4.)+float(vK.x)*7.+17.),k=1.,seed=float(vK.x)*3.7+floor(dot(in1,a)+.5)*1.3,b=.26;
+  tilt=vec2(0);gloss=0.;
+  float lo1=float((e&1)!=0&&f.x<b),hi1=float((e&2)!=0&&f.x>1.-b),lo2=float((e&4)!=0&&f.y<b),hi2=float((e&8)!=0&&f.y>1.-b),edge=max(max(lo1,hi1),max(lo2,hi2));
+  tilt=vec2(hi1-lo1,hi2-lo2)*(kind==2?.15:.38);                  // edges are a little rounded
+  if(kind==1){
+    gloss=.30;float bare=edge*step(.60,h),patchy=vnoise(uv*.55+seed*5.);
+    if(h21(vec2(iq.x-iq.y+seed*11.,floor((iq.x+iq.y)/7.+seed)))>.955)bare=1.;      // a scratch runs slantwise for a few squares
+    if(patchy>.80&&h>.35)bare=1.;                                                  // a chip
+    k=.93+.10*h-.16*smoothstep(.45,.8,vnoise(uv*.9+seed*9.+3.));                     // and grime
+    float l=dot(base,vec3(.3,.6,.1));base=mix(base*k,mix(base*1.5+.022,vec3(.30,.31,.33),smoothstep(.02,.5,l))*(.85+.3*h),bare*.8);gloss+=bare*.25;tilt+=bare*(h21(iq+seed)-.5)*.3;
+  }else if(kind==2){
+    float w=mod(iq.x+iq.y,2.);k=(.86+.20*w)*(.84+.30*vnoise(vec2(uv.x*.9,uv.y*2.3)+seed))+.06*h;tilt+=vec2(w-.5,.5-w)*.22;base*=k;
+  }else if(kind==3){
+    gloss=.55;k=(.82+.26*smoothstep(0.,.9,a.y>.5?1.-abs(f.x-.5)*2.:f.y))*(.94+.12*h);tilt+=(f-.5)*.55;base*=k;
+    base=mix(base,base.brg*1.15+.01,.16*vnoise(uv*1.3+seed));                                // a hint of another colour, as beetles have
+  }else if(kind==4){
+    gloss=.12;k=.80+.30*h21(vec2(iq.x+seed,floor(uv.y*1.3)));if(h21(vec2(floor(iq.x*.5)+seed,floor(uv.y*.7)))>.9)k*=.68;tilt.x+=(h21(vec2(iq.x,seed))-.5)*.25;base*=k;
+  }else base*=.95+.1*h;
+  gloss*=.35+.65*near;tilt*=near;return mix(vC*mix(1.,.97,float(kind==1)),base,near);
+}
 void main(){
-  vec3 n=normalize(vN),rd=normalize(vP-eye),col;
+  vec3 n=normalize(vN),rd=normalize(vP-eye),col,paint=vC,face=n;float gloss=0.,fine=4.*length(fwidth(vM));
+  if(WORN&&vG<.5){vec2 tilt;paint=worn(vC,smoothstep(1.3,.45,fine),tilt,gloss);if(BUMPS)n=normalize(n+normalize(vT)*tilt.x+normalize(vB)*tilt.y);}
   if(vG>.5)col=vC*(1.2+vG*.6)*(film?1.6:1.);
   else{
     float g=texture(info,(vP+n*3.).xzy/vec3(${W},${D},${H})).g;
     lightY=vP.y;
     vec3 skyl=skyLight(n),glow=g*g*glowLight();
     if(rooms)roomLight(vP,n,1.,skyl,glow);
-    bool known;float sun=max(dot(n,SUN),0.)*lit;if(sun>0.)sun*=mix(.25,1.,figures(vP+n*.3,known));      // an arm shades the chest, one raider the next
-    col=vC*(skyl+sun*sunCol()+glow+lampLight(vP,n));
-    col+=pow(1.-max(dot(n,-rd),0.),3.)*.07;                    // a thin rim, so characters stand out from the ground
+    bool known;float sun=dot(face,SUN)>0.?max(dot(n,SUN),0.)*lit:0.;if(sun>0.)sun*=mix(.25,1.,figures(vP+face*.3,known));      // an arm shades the chest, one raider the next
+    col=paint*(skyl+sun*sunCol()+glow+lampLight(vP,n));
+    if(gloss>0.){                                                // a shine: the sun's, and a little of what stands round it
+      vec3 r=reflect(rd,n),sl=skyLight(r),gl=vec3(0);if(rooms)roomLight(vP+r*3.,r,1.,sl,gl);
+      float f=pow(1.-max(dot(n,-rd),0.),4.);
+      col+=(sl*.7+gl*.8)*gloss*(.10+.6*f)*mix(vec3(1),paint*2.,.4)+sunCol()*step(.001,sun)*lit*pow(max(dot(r,SUN),0.),vK.y==3?40.:18.)*gloss*1.1;
+    }
+    col+=pow(1.-max(dot(face,-rd),0.),3.)*.07;                    // a thin rim, so characters stand out from the ground
   }
   col=mix(col,flash.rgb,flash.a);
   if(fade<1.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.)>=fade*4.)discard;
