@@ -17,6 +17,11 @@ uniform vec4 lamp[${MOST_LAMPS}];uniform vec3 lampCol[${MOST_LAMPS}];uniform int
 // space -2: the ice asteroid of level four. No air: a black sky full of stars and tumbling rocks, a small hard sun. Bedrock from the
 // height called under upward is glacier ice, and below it dark rock, where the mine is and little light reaches.
 uniform float space,ptime,under;
+// rooms: the light in the air has been worked out (light.js). air: red, green, blue, and how much open sky each place sees, for the
+// box of the map from airAt, airBy wide. film: the picture is finished afterwards (see FINISH), so colours leave here as plain light.
+uniform bool rooms,film;uniform highp sampler3D air;uniform vec3 airAt,airBy;
+float inAir(vec3 p){vec3 q=(p-airAt)/airBy,e=min(q,1.-q);return clamp(min(e.x,e.z)*10.,0.,1.);}          // fades out toward the edge of that box
+vec4 airHere(vec3 p){vec4 v=texture(air,((p-airAt)/airBy).xzy);return vec4(v.rgb*v.rgb*4.,v.a);}
 float lightY=1e3;                                              // how high the thing being lit is: set before skyLight is asked
 float h21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
@@ -109,7 +114,16 @@ vec3 lampLight(vec3 p,vec3 n){
   for(int i=0;i<${MOST_LAMPS};i++){if(i>=lamps)break;vec3 d=lamp[i].xyz-p;float l=length(d),k=max(0.,1.-l/lamp[i].w);sum+=lampCol[i]*k*k*(.35+.65*max(dot(n,d/max(l,.01)),0.));}
   return sum;
 }
-vec3 tone(vec3 col){col=col/(1.+.18*max(col-.6,0.));return pow(clamp(col,0.,1.),vec3(1./2.2));}
+// The light of the sky and of glowing things at a place, from the plain values that reach everywhere. ao: how open the corner is.
+void roomLight(vec3 p,vec3 n,float ao,inout vec3 skyl,inout vec3 glow){
+  bool below=desert()&&p.y<under;float k=inAir(p);
+  vec3 dim=space>.5?vec3(.46):below?vec3(.85):frost()?vec3(.30,.33,.40):vec3(.26,.30,.38);      // what is left where no sky is seen
+  float far=space>.5?.55:below?.85:1.;                                                            // past the edge, where nobody knows
+  vec4 v=airHere(p+n*2.6);
+  skyl*=mix(vec3(far),mix(dim,vec3(1.04),v.a)*(.55+.45*ao),k);
+  glow=mix(glow,v.rgb*(space>.5?1.5:frost()?1.8:below?3.:2.2)*ao,k);
+}
+vec3 tone(vec3 col){if(film)return min(col,vec3(30.));col=col/(1.+.18*max(col-.6,0.));return pow(clamp(col,0.,1.),vec3(1./2.2));}
 float depthOf(float z){return clamp((${ZA.toFixed(6)}-${ZB.toFixed(6)}/max(z,.001))*.5+.5,0.,1.);}
 `;
 const FRAG = `#version 300 es
@@ -163,8 +177,9 @@ vec3 light(vec3 base,vec3 p,vec3 n,ivec3 c){
   if(sun>0.&&shadows)sun*=sunlight(p+n*.02);
   float g=texture(info,(p+n*4.).xzy/vec3(${W},${D},${H})).g;
   lightY=p.y;
-  vec3 skyl=skyLight(n);
-  return base*((skyl*corners(c,n,p)+sun*sunCol())*blobShade(p)+g*g*glowLight()+lampLight(p,n));
+  vec3 skyl=skyLight(n),glow=g*g*glowLight();float ao=corners(c,n,p);
+  if(rooms){roomLight(p,n,ao,skyl,glow);sun*=1.15;}
+  return base*((skyl*ao+sun*sunCol())*blobShade(p)+glow+lampLight(p,n));
 }
 void main(){
   vec2 q=(gl_FragCoord.xy*2.-res)/res.y;
@@ -213,6 +228,7 @@ void main(){
           else if(m==1)base*=.85+.2*fract(sin(float(c.x*5+c.y*17+c.z*11))*17.3);             // rough rock
           base=light(base,p,n,c);
         }
+        if(film&&(m==10||m==12||m==16||m==18||m==26))base*=1.8;          // bright enough to glow
         sum+=clear*mix(base,fog,1.-exp(-t*fk));clear=0.;break;
       }
       float t2=advance(c,ro,rd,inv,s,jump,n);
@@ -254,12 +270,13 @@ in vec3 vP,vN,vC;in float vG;out vec4 outC;
 ${SHARED}
 void main(){
   vec3 n=normalize(vN),rd=normalize(vP-eye),col;
-  if(vG>.5)col=vC*(1.2+vG*.6);
+  if(vG>.5)col=vC*(1.2+vG*.6)*(film?1.6:1.);
   else{
     float g=texture(info,(vP+n*3.).xzy/vec3(${W},${D},${H})).g;
     lightY=vP.y;
-    vec3 skyl=skyLight(n);
-    col=vC*(skyl+max(dot(n,SUN),0.)*lit*sunCol()+g*g*glowLight()+lampLight(vP,n));
+    vec3 skyl=skyLight(n),glow=g*g*glowLight();
+    if(rooms)roomLight(vP,n,1.,skyl,glow);
+    col=vC*(skyl+max(dot(n,SUN),0.)*lit*sunCol()+glow+lampLight(vP,n));
     col+=pow(1.-max(dot(n,-rd),0.),3.)*.07;                    // a thin rim, so characters stand out from the ground
   }
   col=mix(col,flash.rgb,flash.a);
@@ -278,6 +295,104 @@ void main(){
   if(fade<1.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.)>=fade*4.)discard;
   outC=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1);
 }`;
+
+// ---- The finish ----
+// The picture is first drawn as plain light, with no limit to how bright. Then: what is brightest is spread out small and soft (SOFT,
+// twice, near and wide), laid over the picture, and the whole brought within what a screen can show, as film does it, with the level's
+// own tint (FINISH). Last, stair-stepped edges are smoothed (EDGES).
+const SOFT = `#version 300 es
+precision highp float;uniform sampler2D src;uniform vec2 dir,size;uniform float cut;out vec4 outC;
+void main(){
+  vec2 uv=gl_FragCoord.xy/size,px=dir/size;vec3 s=vec3(0);float w=0.;
+  for(int i=-5;i<=5;i++){
+    float k=exp(-float(i*i)*.09);vec3 c=texture(src,uv+px*float(i)).rgb;
+    if(cut>0.)c=min(c*smoothstep(cut,cut*1.9,max(c.r,max(c.g,c.b))),vec3(6.));
+    s+=c*k;w+=k;
+  }
+  outC=vec4(s/w,1);
+}`;
+const FINISH = `#version 300 es
+precision highp float;uniform sampler2D src,near,wide;uniform vec2 res;uniform float space;out vec4 outC;
+vec3 curve(vec3 x){x*=.78;return clamp(x*(2.51*x+.06)/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){
+  vec2 uv=gl_FragCoord.xy/res,v=uv-.5;
+  vec3 c=texture(src,uv).rgb+texture(near,uv).rgb*.34+texture(wide,uv).rgb*.30;
+  c=curve(c*(1.-.4*dot(v,v)));
+  bool ship=space>.5,desert=space<-.5&&space>-1.5,frost=space<-1.5;
+  vec3 tint=ship?vec3(.97,1.,1.05):desert?vec3(1.07,.97,.86):frost?vec3(.96,1.,1.06):vec3(1.04,1.,.95);
+  c=mix(c,c*tint,.8);c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,ship||frost?1.05:desert?1.10:1.);
+  outC=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1);
+}`;
+const EDGES = `#version 300 es
+precision highp float;uniform sampler2D src;uniform vec2 res;out vec4 outC;
+float L(vec3 c){return dot(c,vec3(.299,.587,.114));}
+void main(){
+  vec2 p=1./res,uv=gl_FragCoord.xy*p;
+  float a=L(texture(src,uv-p).rgb),b=L(texture(src,uv+p*vec2(1,-1)).rgb),c=L(texture(src,uv+p*vec2(-1,1)).rgb),d=L(texture(src,uv+p).rgb),e=L(texture(src,uv).rgb);
+  float lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d)));
+  vec2 g=vec2(c+d-a-b,a+c-b-d);g=clamp(g/(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.008)),-8.,8.)*p;
+  vec3 s=.5*(texture(src,uv-g/6.).rgb+texture(src,uv+g/6.).rgb),t=s*.5+.25*(texture(src,uv-g*.5).rgb+texture(src,uv+g*.5).rgb);
+  float l=L(t);outC=vec4(l<lo||l>hi?s:t,1);
+}`;
+let fine = true, can = true, film = false, page = null, soft, last, edges, SU, FU, EU;      // fine: wanted (Settings). can: this card is able to. film: done for this picture
+let airTex = null, airBox = null;
+function sheet(w, h, format, depth) {
+  const tex = gl.createTexture(), f = gl.createFramebuffer(), all = [tex];
+  const set = (t, fmt, filter) => { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
+  set(tex, format, gl.LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  let rb = null;
+  if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+  const good = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  return { w, h, tex, f, good, drop() { gl.deleteFramebuffer(f); gl.deleteTexture(tex); if (rb) gl.deleteRenderbuffer(rb); } };
+}
+// The sheets the finish is drawn on, made again when the picture changes size. False if this card can't.
+function sheets(w, h) {
+  if (page && page.w === w && page.h === h) return true;
+  try {
+    if (!soft) {
+      if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('no bright sheets');
+      soft = program(VERT, SOFT); last = program(VERT, FINISH); edges = program(VERT, EDGES); SU = locs(soft); FU = locs(last); EU = locs(edges);
+    }
+    if (page) for (const k of page.all) k.drop();
+    const part = k => [Math.max(2, Math.ceil(w / k)), Math.max(2, Math.ceil(h / k)), gl.RGBA16F];
+    const all = [sheet(w, h, gl.RGBA16F, true), sheet(w, h, gl.RGBA8), sheet(...part(4)), sheet(...part(4)), sheet(...part(16)), sheet(...part(16))];
+    page = { w, h, all, main: all[0], flat: all[1], near: [all[2], all[3]], wide: [all[4], all[5]] };
+    if (!all.every(k => k.good)) throw new Error('no bright sheets');
+    return true;
+  } catch (e) { if (!gl.isContextLost()) { can = false; console.warn('The picture is drawn without its finish: ' + e.message); } page = null; return false; }
+}
+function finish() {
+  const { w, h } = page, take = (unit, s) => { gl.activeTexture(gl.TEXTURE4 + unit); gl.bindTexture(gl.TEXTURE_2D, s.tex); };
+  const fill = s => { gl.bindFramebuffer(gl.FRAMEBUFFER, s ? s.f : null); gl.viewport(0, 0, s ? s.w : w, s ? s.h : h); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(blank);
+  gl.useProgram(soft); gl.uniform1i(SU.src, 4);
+  for (const [from, [a, b], cut] of [[page.main, page.near, space > .5 ? 1.45 : space > -.5 ? 1.6 : 2.3], [page.near[1], page.wide, 0]]) {
+    gl.uniform2f(SU.size, a.w, a.h);
+    take(0, from); gl.uniform1f(SU.cut, cut); gl.uniform2f(SU.dir, 1, 0); fill(a);
+    take(0, a); gl.uniform1f(SU.cut, 0); gl.uniform2f(SU.dir, 0, 1); fill(b);
+  }
+  gl.useProgram(last); take(0, page.main); take(1, page.near[1]); take(2, page.wide[1]);
+  gl.uniform1i(FU.src, 4); gl.uniform1i(FU.near, 5); gl.uniform1i(FU.wide, 6); gl.uniform2f(FU.res, w, h); gl.uniform1f(FU.space, space); fill(page.flat);
+  gl.useProgram(edges); take(0, page.flat); gl.uniform1i(EU.src, 4); gl.uniform2f(EU.res, w, h); fill(null);
+}
+// The light in the air, as light.js worked it out: 64 x 64 boxes of four cubes, from x, z, over the whole height.
+function light(data, x, z) {
+  if (!gl || gl.isContextLost()) return;
+  gl.activeTexture(gl.TEXTURE3);
+  if (!airTex) {
+    airTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, airTex); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, 64, 64, H >> 2);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE);
+  }
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, 64, 64, H >> 2, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  airBox = [x, 0, z];
+}
+function how(u) {
+  const on = fine && !!airBox;
+  gl.uniform1i(u.rooms, on); gl.uniform1i(u.film, film); gl.uniform1i(u.air, 3);
+  if (on) { gl.uniform3fv(u.airAt, airBox); gl.uniform3f(u.airBy, 256, H, 256); }
+}
 
 let gl, world, mesh, U = {}, M = {}, blank, boxVao, boxBuf, error = '';
 // How models are drawn: 0 the full way, 1 plain colours, 2 plain colours in front of everything, 3 nothing worked.
@@ -306,7 +421,7 @@ function setup(canvas, palette) {
     world = program(VERT, FRAG); U = locs(world);
     mesh = program(MESH_VERT, plain ? MESH_PLAIN : MESH_FRAG, ['aP', 'aN', 'aC', 'aK']); M = locs(mesh); query = null; asked = false;
   } catch (e) { error = 'The graphics card refused the drawing code: ' + String(e.message).split('\n')[0].slice(0, 200); console.error(e); return false; }
-  blank = gl.createVertexArray();
+  blank = gl.createVertexArray(); soft = page = airTex = airBox = null; can = true;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   for (const [unit, fmt, w, h, d, filter] of [[0, gl.RG8, W, D, H, gl.NEAREST], [1, gl.RGBA8, W >> 3, D >> 3, H >> 3, gl.LINEAR]]) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -370,13 +485,15 @@ function upload(vox, info, changed) {
 let view = null, size = [2, 2], space = 0, under = 0;
 function begin(v, w, h, time, shadows, blobs, lamps) {
   view = v; size = [w, h];
+  film = fine && can && !plain && sheets(w, h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, film ? page.main.f : null);
   gl.viewport(0, 0, w, h);
   gl.useProgram(world); gl.bindVertexArray(blank);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
   gl.uniform3fv(U.eye, v.eye); gl.uniform3fv(U.fwd, v.f);
   gl.uniformMatrix3fv(U.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(U.res, w, h); gl.uniform1f(U.focal, v.focal); gl.uniform1f(U.time, time % 1000); gl.uniform1f(U.skip, v.skip || 0);
-  gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
+  how(U); gl.uniform1i(U.shadows, shadows); gl.uniform1f(U.space, space); gl.uniform1f(U.under, under); gl.uniform1f(U.ptime, time % 4000);
   const nb = Math.min(MOST_BLOBS, blobs.length), bl = new Float32Array(MOST_BLOBS * 4);
   for (let i = 0; i < nb; i++) bl.set(blobs[i], i * 4);
   gl.uniform4fv(U['blob[0]'], bl); gl.uniform1i(U.blobs, nb);
@@ -395,7 +512,7 @@ function frame() {
   gl.uniform3fv(M.eye, v.eye); gl.uniformMatrix3fv(M.cam, false, [...v.r, ...v.u, ...v.f]);
   gl.uniform2f(M.res, size[0], size[1]); gl.uniform1f(M.focal, v.focal);
   if (plain) return;
-  gl.uniform1i(M.info, 1); gl.uniform1f(M.space, space); gl.uniform1f(M.under, under);
+  how(M); gl.uniform1i(M.info, 1); gl.uniform1f(M.space, space); gl.uniform1f(M.under, under);
   gl.uniform4fv(M['lamp[0]'], lit[0]); gl.uniform3fv(M['lampCol[0]'], lit[1]); gl.uniform1i(M.lamps, lit[2]);
 }
 // A model with one matrix per part. flash: [r, g, b, amount] laid over its colours. lit: 0 in shade to 1 in the sun. fade: 1 = whole.
@@ -441,7 +558,7 @@ function boxes(data, count) {
   gl.uniform4fv(M.flash, [0, 0, 0, 0]); gl.uniform1f(M.lit, 1); gl.uniform1f(M.fade, 1);
   gl.drawArrays(gl.TRIANGLES, 0, count);
 }
-function end() { gl.disable(gl.DEPTH_TEST); }
+function end() { if (film) finish(); gl.disable(gl.DEPTH_TEST); }
 
-return { get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
+return { light, noLight() { airBox = null; }, get fine() { return fine; }, set fine(v) { fine = v; }, get film() { return film; }, get space() { return space; }, set space(v) { space = v; }, get under() { return under; }, set under(v) { under = v; }, setup, upload, begin, draw, boxes, end, addModel, MOST_PARTS, get error() { return error; }, get trouble() { return trouble; }, get sent() { return sent; }, get card() { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }, get plain() { return plain; }, plainer, get lost() { return !gl || gl.isContextLost(); }, redo() { whole = true; } };
 })();

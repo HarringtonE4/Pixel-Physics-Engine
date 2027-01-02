@@ -205,6 +205,7 @@ async function connect() {
     worker = new Worker(URL.createObjectURL(new Blob(parts.flatMap(p => [p, '\n']), { type: 'text/javascript' })));
   } catch (e) { fail('The map could not start: ' + e.message); return; }
   worker.onerror = e => fail('The map stopped: ' + (e.message || 'unknown error'));
+  Lights.start(PAL, Render.space);
   const w = worker;
   worker.onmessage = ({ data: m }) => {
     if (w !== worker) return;
@@ -217,6 +218,7 @@ async function connect() {
       for (let y = y0; y < y0 + 16; y++) for (let z = z0; z < z0 + 16; z++, o += 32) vox.set(m.blocks.subarray(o, o + 32), (x0 + z * MAPW + y * UP) * 2);
       changed.add(k);
     }
+    Lights.take(m.changed, m.blocks);                          // they are copied: the room light can have them
     info = m.f; fresh = true;
     G.count = m.count; G.tick = m.tick; G.cost = m.cost; G.rate = m.rate; G.flying = m.flying;
     G.marksNow = m.epoch === (G.epoch || 0) ? m.marks : null;
@@ -486,7 +488,7 @@ function setLevel(n, carry, menu) {
   const M = MISSIONS[n] || null, from = M || ONE;
   // A level whose map is another height than the one the page was set up for: load the page again, and arrive there (see index.html).
   if (!!(M && M.tall) !== (typeof TALL !== 'undefined' && !!TALL)) {
-    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, save: Save.stored ? null : Save.carry(), set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1 } }); } catch (e) {}
+    try { window.name = 'ironwood:' + JSON.stringify({ level: M ? n : 1, carry: carry || null, menu: !!menu, save: Save.stored ? null : Save.carry(), set: { vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, fine: Render.fine } }); } catch (e) {}
     try { history.replaceState(null, '', M && M.tall ? '#level' + n : location.pathname + location.search); } catch (e) {}
     $('go').disabled = true; $('go').textContent = 'Loading';
     G.state = 'title';                                        // so that the page does not ask whether to leave
@@ -550,11 +552,13 @@ $('retry').onclick = revive;
 $('again').onclick = restart;
 $('restart').onclick = restart;
 // Sound, mouse speed and difficulty are remembered on this device, where the browser allows it.
-const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, voice: Story.voice })); } catch { /* not allowed here */ } };
+const keep = () => { try { localStorage.setItem('ironwood', JSON.stringify({ vol: Sound.volume, mus: Sound.musicVolume, sens: G.sens, hard: G.hard, res: G.res || 1, voice: Story.voice, fine: Render.fine })); } catch { /* not allowed here */ } };
 function setVoice(on) { Story.voice = on; $('voice').textContent = 'Spoken read-outs: ' + (on ? 'on' : 'off'); $('voice').setAttribute('aria-pressed', on); }
+function setFine(on) { Render.fine = Lights.on = on; $('fine').textContent = 'Room light and glow: ' + (on ? 'on' : 'off'); $('fine').setAttribute('aria-pressed', on); }
+$('fine').onclick = () => { setFine(!Render.fine); keep(); };
 $('voice').onclick = () => { setVoice(!Story.voice); keep(); };
 function setHard(h) { G.hard = h; for (const b of document.querySelectorAll('[data-hard]')) b.classList.toggle('on', +b.dataset.hard === h); }
-try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
+try { const o = JSON.parse(localStorage.getItem('ironwood') || '{}'); if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.voice === false) setVoice(false); if (o.fine === false) setFine(false); if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) G.hard = o.hard; if (o.res) { G.res = o.res; $('res').value = o.res * 100; } } catch { /* not allowed here */ }
 setHard(G.hard);
 for (const b of document.querySelectorAll('[data-hard]')) b.onclick = () => { setHard(+b.dataset.hard); keep(); };
 $('vol').oninput = e => { Sound.volume = e.target.value / 100; keep(); };
@@ -1825,6 +1829,7 @@ function frame(now) {
   // New cubes go to the graphics card. After a big load (fire and smoke over a wide area) the next one waits a frame, which halves the traffic.
   if (fresh) { if (Render.sent > 1e6 && !waited) waited = true; else { Render.upload(World.vox, info, changed); changed.clear(); fresh = waited = false; } }
 
+  Lights.near(cam.eye);
   const P = G.player, eye = cam.eye, seen = b => (b.x - eye[0]) * cam.f[0] + (b.y - eye[1]) * cam.f[1] + (b.z - eye[2]) * cam.f[2] > -12;
   const blobs = [], inGame = G.state !== 'title';
   if (inGame && !P.dead && !P.aboard) blobs.push([P.x, P.y + 1, P.z, 2.4]);
@@ -1859,7 +1864,7 @@ function arrive(a) {
   Sound.start();                                              // the sound was on before the page loaded again: most browsers let it carry on without another click
   if (a.save) { Save.restore(a.save); G.invuln = Save.debug.god; campaign(); }      // the campaign rode along, where the browser keeps nothing itself
   const o = a.set;                                            // the settings too, where the browser does not keep them itself
-  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
+  if (o) { if (o.vol >= 0) { Sound.volume = o.vol; $('vol').value = o.vol * 100; } if (o.mus >= 0) { Sound.musicVolume = o.mus; $('mus').value = o.mus * 100; } if (o.sens) { G.sens = o.sens; $('sens').value = o.sens * 100; } if (o.hard) setHard(o.hard); if (o.fine === false) setFine(false); if (o.res) { G.res = o.res; $('res').value = o.res * 100; } }
   if (a.level > 1 && MISSIONS[a.level]) setLevel(a.level, a.carry, a.menu); else if (a.level > 1) connect();
   else if (!a.menu) show('title');                            // level one, picked while another level's map was up
 }

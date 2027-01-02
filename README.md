@@ -24,7 +24,8 @@ A falling-pixel physics engine in the style of Noita, in 3D. The world is a glas
 | `story.js` | The spoken read-outs, as plain lines that are easy to change, and how they are read: a voice kept on the player's computer if the browser has one, and subtitles either way |
 | `save.js` | The campaign that is kept in the browser: which missions are finished, the best rating and time of each, what was carried out of each, where Continue leads, and the debug switches. `test-save.cjs` tests it by itself |
 | `world.js` | What bodies ask of the cubes: collisions, lines of sight, the way to the player |
-| `render.js` | Drawing: the cubes by ray, then the characters and effects |
+| `render.js` | Drawing: the cubes by ray, then the characters and effects, then the finish (a soft glow, film-like brightness, a tint for each level, smoothed edges) |
+| `light.js` | The light in the air: how much sky each place sees and the coloured light thrown by glowing cubes, worked out in a worker of its own. `node game/test-light.cjs` tests it |
 | `models.js` | The characters, built from small cubes, and how they move |
 | `fx.js`, `hud.js` | Sparks and beams, and the interface |
 | `audio.js` | All the sound, made from noise and tones with no sound files: each level's air and echo, the effects, and the music, which is written there as data (a theme for the title screen, one for each level and one for each boss, and the short pieces for an objective, a secret, a boss and the end of a mission). A level names its sound with `sound:` in its mission; the top of the file says how a new level brings its own |
